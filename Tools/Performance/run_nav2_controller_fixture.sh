@@ -2,7 +2,8 @@
 set -euo pipefail
 
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-astro_dir="${CRANE_ASTRO_DOCK:-/home/lunarz/astro_dock}"
+astro_dir="${CRANE_ASTRO_DOCK:-${root_dir}/../astro_dock}"
+astro_dir="$(cd "${astro_dir}" && pwd)"
 image="${CRANE_ROS_IMAGE:-lunarzdev/astro:cuda}"
 run_id="${CRANE_RUN_ID:-$$}"
 ros_port="${CRANE_ROS_PORT:-10000}"
@@ -10,10 +11,34 @@ ros_domain_id="${CRANE_ROS_DOMAIN_ID:-42}"
 worker_id="${CRANE_WORKER_ID:-0}"
 maximum_action_lag_ticks="${CRANE_MAX_ACTION_LAG_TICKS:-10}"
 command_timeout_ticks="${CRANE_COMMAND_TIMEOUT_TICKS:-25}"
+controller_extra_args="${CRANE_NAV2_CONTROLLER_EXTRA_ARGS:-}"
+bt_xml="${CRANE_NAV2_BT_XML:-}"
+runtime_profile="${CRANE_NAV2_PROFILE:-train-gpu}"
+scene="${CRANE_SCENE:-Roboboat Course}"
+command_flag="${CRANE_NAV2_COMMAND_FLAG:---crane-ros-cmd-vel}"
+goal_distance="${CRANE_NAV2_GOAL_DISTANCE:-0.5}"
+action_duration="${CRANE_NAV2_ACTION_DURATION:-20}"
+costmap_topic="${CRANE_NAV2_COSTMAP_TOPIC:-/local_costmap/costmap}"
 endpoint_name="crane-endpoint-${run_id}"
 controller_name="crane-controller-${run_id}"
 fixture_name="crane-fixture-${run_id}"
 result_root="${CRANE_RESULT_ROOT:-${root_dir}/PerformanceResults/nav2-controller-fixture}"
+params_file="${CRANE_NAV2_PARAMS:-${root_dir}/Tools/Performance/nav2_controller_fixture.yaml}"
+params_file="$(realpath "${params_file}")"
+if [[ "${params_file}" != "${root_dir}"/* ]]; then
+    echo "Nav2 params must be inside the CRANE repository: ${params_file}" >&2
+    exit 2
+fi
+params_container="/workspace/crane_sim/${params_file#"${root_dir}"/}"
+bt_xml_container=""
+if [[ -n "${bt_xml}" ]]; then
+    bt_xml="$(realpath "${bt_xml}")"
+    if [[ "${bt_xml}" != "${root_dir}"/* ]]; then
+        echo "Behavior tree XML must be inside the CRANE repository: ${bt_xml}" >&2
+        exit 2
+    fi
+    bt_xml_container="/workspace/crane_sim/${bt_xml#"${root_dir}"/}"
+fi
 mkdir -p "${result_root}"
 result_root="$(cd "${result_root}" && pwd)"
 resource_sampler_pid=""
@@ -38,8 +63,10 @@ sleep 1
 
 docker run -d --rm --name "${controller_name}" --network host --ipc host \
     -e ROS_DOMAIN_ID="${ros_domain_id}" \
+    -e CRANE_CONTROLLER_EXTRA_ARGS="${controller_extra_args}" \
+    -e CRANE_BT_XML_CONTAINER="${bt_xml_container}" \
     -v "${root_dir}:/workspace/crane_sim:ro" "${image}" bash -lc \
-    'source /opt/ros/jazzy/setup.bash; params=/workspace/crane_sim/Tools/Performance/nav2_controller_fixture.yaml; /opt/ros/jazzy/lib/nav2_controller/controller_server --ros-args --params-file "$params" -r cmd_vel:=/nav2/cmd_vel & p1=$!; /opt/ros/jazzy/lib/nav2_planner/planner_server --ros-args --params-file "$params" & p2=$!; /opt/ros/jazzy/lib/nav2_behaviors/behavior_server --ros-args --params-file "$params" -r cmd_vel:=/nav2/cmd_vel & p3=$!; /opt/ros/jazzy/lib/nav2_bt_navigator/bt_navigator --ros-args --params-file "$params" & p4=$!; sleep 1; /opt/ros/jazzy/lib/nav2_lifecycle_manager/lifecycle_manager --ros-args -r __node:=lifecycle_manager_controller --params-file "$params" & p5=$!; wait $p1 $p2 $p3 $p4 $p5' \
+    'source /opt/ros/jazzy/setup.bash; params='"${params_container}"'; controller_extra=(); bt_extra=(); if [[ -n "${CRANE_CONTROLLER_EXTRA_ARGS:-}" ]]; then read -r -a controller_extra <<<"${CRANE_CONTROLLER_EXTRA_ARGS}"; fi; if [[ -n "${CRANE_BT_XML_CONTAINER:-}" ]]; then bt_extra=(-p "default_nav_to_pose_bt_xml:=${CRANE_BT_XML_CONTAINER}"); fi; /opt/ros/jazzy/lib/nav2_controller/controller_server --ros-args --params-file "$params" -r cmd_vel:=/nav2/cmd_vel "${controller_extra[@]}" & p1=$!; /opt/ros/jazzy/lib/nav2_planner/planner_server --ros-args --params-file "$params" & p2=$!; /opt/ros/jazzy/lib/nav2_behaviors/behavior_server --ros-args --params-file "$params" -r cmd_vel:=/nav2/cmd_vel & p3=$!; /opt/ros/jazzy/lib/nav2_bt_navigator/bt_navigator --ros-args --params-file "$params" "${bt_extra[@]}" & p4=$!; sleep 1; /opt/ros/jazzy/lib/nav2_lifecycle_manager/lifecycle_manager --ros-args -r __node:=lifecycle_manager_controller --params-file "$params" & p5=$!; wait $p1 $p2 $p3 $p4 $p5' \
     >"${result_root}/controller.container-id"
 
 sample_external_resources() {
@@ -64,8 +91,9 @@ CRANE_RESULT_ROOT="${result_root}" \
 CRANE_DURATION="${CRANE_DURATION:-30}" CRANE_WARMUP="${CRANE_WARMUP:-3}" \
 CRANE_TIME_SCALE="${CRANE_TIME_SCALE:-1}" CRANE_DISABLE_ROS=0 \
 CRANE_ROS_PORT_BASE="$((ros_port - worker_id))" ROS_DOMAIN_ID="${ros_domain_id}" \
+CRANE_SCENE="${scene}" \
 CRANE_SCENARIO=nav2-controller-follow-path \
-CRANE_EXTRA_ARGS="--crane-profile train-gpu --crane-ros-nav-state --crane-ros-cmd-vel /crane/cmd_vel_stamped --crane-action-policy bounded --crane-max-action-lag-ticks ${maximum_action_lag_ticks} --crane-command-timeout-ticks ${command_timeout_ticks} ${CRANE_NAV2_UNITY_EXTRA_ARGS:-}" \
+CRANE_EXTRA_ARGS="--crane-profile ${runtime_profile} --crane-ros-nav-state ${command_flag} /crane/cmd_vel_stamped --crane-action-policy bounded --crane-max-action-lag-ticks ${maximum_action_lag_ticks} --crane-command-timeout-ticks ${command_timeout_ticks} ${CRANE_NAV2_UNITY_EXTRA_ARGS:-}" \
     "${root_dir}/Tools/Performance/run_worker.sh" "${worker_id}" &
 player_pid=$!
 
@@ -80,7 +108,7 @@ docker run --rm --name "${fixture_name}" --network host --ipc host \
     -e ROS_DOMAIN_ID="${ros_domain_id}" \
     -v "${root_dir}:/workspace/crane_sim:ro" -v "${result_root}:/results" \
     "${image}" bash -lc \
-    'source /opt/ros/jazzy/setup.bash; exec python3 /workspace/crane_sim/Tools/Performance/nav2_follow_path_fixture.py --input-type twist --action-mode '"${nav2_action_mode}"' --distance 0.5 --duration 20 --output /results/fixture-summary.json' \
+    'source /opt/ros/jazzy/setup.bash; exec python3 /workspace/crane_sim/Tools/Performance/nav2_follow_path_fixture.py --input-type twist --action-mode '"${nav2_action_mode}"' --distance '"${goal_distance}"' --duration '"${action_duration}"' --costmap-topic '"${costmap_topic}"' --episode-id '"${run_id}-worker-${worker_id}"' --run-id '"${run_id}"' --output /results/fixture-summary.json' \
     | tee "${result_root}/fixture.log"
 
 wait "${player_pid}"
@@ -90,8 +118,12 @@ resource_sampler_pid=""
 docker logs "${endpoint_name}" >"${result_root}/endpoint.log" 2>&1 || true
 docker logs "${controller_name}" >"${result_root}/controller.log" 2>&1 || true
 summary_args=()
+summary_args+=(--expected-navigation-status "${CRANE_EXPECTED_NAV_STATUS:-succeeded}")
 if [[ " ${CRANE_NAV2_UNITY_EXTRA_ARGS:-} " == *" --crane-reset-probe "* ]]; then
     summary_args+=(--require-reset)
+fi
+if [[ "${CRANE_REQUIRE_OCCUPIED_COSTMAP:-0}" == "1" ]]; then
+    summary_args+=(--require-occupied-costmap)
 fi
 python3 "${root_dir}/Tools/Performance/summarize_nav2_reset.py" \
     "${result_root}" --worker-id "${worker_id}" --ros-port "${ros_port}" \

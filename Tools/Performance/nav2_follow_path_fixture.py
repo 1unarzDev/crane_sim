@@ -14,9 +14,12 @@ import time
 import rclpy
 from geometry_msgs.msg import PoseStamped, Twist, TwistStamped
 from nav2_msgs.action import FollowPath, NavigateToPose
+from nav2_msgs.srv import GetCostmap
 from nav_msgs.msg import OccupancyGrid, Odometry, Path
 from rclpy.action import ActionClient
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
+from std_msgs.msg import String
 
 
 ACTION_STATUS = {
@@ -35,9 +38,14 @@ class FollowPathFixture(Node):
         self.initial_odom = None
         self.odom_count = 0
         self.command_count = 0
+        self.maximum_linear_command = 0.0
+        self.maximum_angular_command = 0.0
         self.output_count = 0
         self.costmap_count = 0
+        self.costmap_service_snapshot_count = 0
         self.maximum_occupied_costmap_cells = 0
+        self.costmap_request = None
+        self.next_costmap_request_wall = 0.0
         self.first_command_wall = None
         self.started_wall = time.monotonic()
         self.goal_sent_wall = None
@@ -46,11 +54,30 @@ class FollowPathFixture(Node):
         self.next_goal_attempt_wall = 0.0
         self.result_status = None
         self.done = False
+        self.goal_description = None
         self.publisher = self.create_publisher(
             TwistStamped, args.output_topic, 10)
+        harness_qos = QoSProfile(
+            history=HistoryPolicy.KEEP_LAST,
+            depth=20,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+        )
+        self.harness_publisher = self.create_publisher(
+            String, args.harness_topic, harness_qos)
         self.create_subscription(Odometry, args.odom_topic, self.on_odom, 20)
+        costmap_qos = QoSProfile(
+            history=HistoryPolicy.KEEP_LAST,
+            depth=1,
+            reliability=ReliabilityPolicy.RELIABLE,
+            # Topic delivery is optional evidence beside the bounded GetCostmap snapshots.
+            # Volatile durability matches the previously validated ROS-container path and avoids
+            # relying on cross-container transient-local replay behavior.
+            durability=DurabilityPolicy.VOLATILE,
+        )
         self.create_subscription(OccupancyGrid, args.costmap_topic,
-                                 self.on_costmap, 10)
+                                 self.on_costmap, costmap_qos)
+        self.costmap_client = self.create_client(GetCostmap, args.costmap_service)
         if args.input_type == 'stamped':
             self.create_subscription(
                 TwistStamped, args.input_topic, self.on_stamped_command, 20)
@@ -67,18 +94,76 @@ class FollowPathFixture(Node):
         self.odom_count += 1
         if self.initial_odom is None:
             self.initial_odom = message
+            self.publish_identity('initial_observation')
+
+    def publish_identity(self, reason):
+        """Republish bounded identity facts so late DDS discovery does not erase provenance."""
+        if self.initial_odom is None:
+            return
+        message = self.initial_odom
+        self.publish_event({
+            'type': 'crane_identity',
+            'episode_id': self.args.episode_id,
+            'run_id': self.args.run_id,
+            'publication_reason': reason,
+        })
+        self.publish_event({
+            'type': 'observation_identity',
+            'observation': 'initial_odometry',
+            'topic': self.args.odom_topic,
+            'stamp': stamp_dict(message.header.stamp),
+            'frame_id': message.header.frame_id,
+            'child_frame_id': message.child_frame_id,
+            'consumption_status': 'delivered_to_fixture_not_proven_consumed_by_nav2',
+            'publication_reason': reason,
+        })
+
+    def publish_event(self, event):
+        event['wall_time_ns'] = time.time_ns()
+        message = String()
+        message.data = json.dumps(event, sort_keys=True, separators=(',', ':'))
+        self.harness_publisher.publish(message)
 
     def on_costmap(self, message):
         self.costmap_count += 1
-        occupied = sum(1 for value in message.data if value > 0)
+        self.record_costmap(message.data)
+
+    def record_costmap(self, data):
+        occupied = sum(1 for value in data if value > 0)
         self.maximum_occupied_costmap_cells = max(
             self.maximum_occupied_costmap_cells, occupied)
+
+    def request_costmap(self):
+        if self.costmap_request is not None or not self.costmap_client.service_is_ready():
+            return
+        if time.monotonic() < self.next_costmap_request_wall:
+            return
+        self.next_costmap_request_wall = time.monotonic() + self.args.costmap_sample_period
+        self.costmap_request = self.costmap_client.call_async(GetCostmap.Request())
+        self.costmap_request.add_done_callback(self.on_costmap_service)
+
+    def on_costmap_service(self, future):
+        self.costmap_request = None
+        try:
+            response = future.result()
+        except Exception as error:  # pragma: no cover - depends on live ROS service failure
+            self.get_logger().warning(f'GetCostmap request failed: {error}')
+            return
+        if response is None:
+            self.get_logger().warning('GetCostmap request returned no response')
+            return
+        self.costmap_service_snapshot_count += 1
+        self.record_costmap(response.map.data)
 
     def forward(self, twist):
         # Ignore commands from an older/preempted action while this fixture is waiting to send.
         if self.goal_sent_wall is None:
             return
         self.command_count += 1
+        self.maximum_linear_command = max(
+            self.maximum_linear_command, abs(float(twist.linear.x)))
+        self.maximum_angular_command = max(
+            self.maximum_angular_command, abs(float(twist.angular.z)))
         if self.first_command_wall is None:
             self.first_command_wall = time.monotonic()
         if self.latest_odom is None:
@@ -101,6 +186,7 @@ class FollowPathFixture(Node):
         if self.done or elapsed >= self.args.duration:
             self.finish('timeout' if self.result_status is None else self.result_status)
             return
+        self.request_costmap()
         if self.goal_handle is not None or self.initial_odom is None:
             return
         if time.monotonic() < self.next_goal_attempt_wall:
@@ -127,6 +213,15 @@ class FollowPathFixture(Node):
         if self.args.action_mode == 'navigate-to-pose':
             goal = NavigateToPose.Goal()
             goal.pose = path.poses[-1]
+            self.goal_description = {
+                'frame_id': goal.pose.header.frame_id,
+                'stamp': stamp_dict(goal.pose.header.stamp),
+                'position': {
+                    'x': goal.pose.pose.position.x,
+                    'y': goal.pose.pose.position.y,
+                    'z': goal.pose.pose.position.z,
+                },
+            }
         else:
             goal = FollowPath.Goal()
             goal.path = path
@@ -149,12 +244,35 @@ class FollowPathFixture(Node):
             self.goal_sent_wall = None
             self.next_goal_attempt_wall = time.monotonic() + 0.5
             return
+        # The harness topic is volatile. Repeat identity after action discovery so a capture node
+        # that joined during fixture startup still receives the episode/observation boundary.
+        self.publish_identity('accepted_goal_republication')
+        self.publish_event({
+            'type': 'navigate_to_pose_goal',
+            'action_name': self.action_name,
+            'action_mode': self.args.action_mode,
+            'goal_id': bytes(self.goal_handle.goal_id.uuid).hex(),
+            'goal_attempt': self.goal_attempts,
+            'accepted': True,
+            'goal': self.goal_description,
+        })
         result = self.goal_handle.get_result_async()
         result.add_done_callback(self.on_result)
 
     def on_result(self, future):
-        status_code = future.result().status
+        response = future.result()
+        status_code = response.status
         self.result_status = ACTION_STATUS.get(status_code, f'action-status-{status_code}')
+        payload = response.result
+        self.publish_event({
+            'type': 'navigate_to_pose_result',
+            'action_name': self.action_name,
+            'goal_id': bytes(self.goal_handle.goal_id.uuid).hex(),
+            'status_code': status_code,
+            'status': self.result_status,
+            'error_code': getattr(payload, 'error_code', None),
+            'error_msg': getattr(payload, 'error_msg', None),
+        })
         self.finish(self.result_status)
 
     def finish(self, status):
@@ -162,6 +280,19 @@ class FollowPathFixture(Node):
             return
         self.done = True
         if status == 'timeout' and self.goal_handle is not None:
+            goal_id = bytes(self.goal_handle.goal_id.uuid).hex()
+            self.publish_event({
+                'type': 'client_deadline',
+                'action_name': self.action_name,
+                'goal_id': goal_id,
+                'duration_s': self.args.duration,
+            })
+            self.publish_event({
+                'type': 'client_cancel',
+                'action_name': self.action_name,
+                'goal_id': goal_id,
+                'reason': 'fixture_deadline',
+            })
             self.goal_handle.cancel_goal_async()
         final = self.latest_odom or self.initial_odom
         dx = dy = displacement = 0.0
@@ -182,10 +313,15 @@ class FollowPathFixture(Node):
             'outputTopic': self.args.output_topic,
             'odometryMessages': self.odom_count,
             'controllerCommands': self.command_count,
+            'maximumLinearCommand': self.maximum_linear_command,
+            'maximumAngularCommand': self.maximum_angular_command,
             'returnedCommands': self.output_count,
             'goalAttempts': self.goal_attempts,
             'costmapTopic': self.args.costmap_topic,
             'costmapMessages': self.costmap_count,
+            'costmapService': self.args.costmap_service,
+            'costmapServiceSnapshots': self.costmap_service_snapshot_count,
+            'costmapObservations': self.costmap_count + self.costmap_service_snapshot_count,
             'maximumOccupiedCostmapCells': self.maximum_occupied_costmap_cells,
             'goalToFirstCommandWallSeconds': (
                 self.first_command_wall - self.goal_sent_wall
@@ -196,6 +332,8 @@ class FollowPathFixture(Node):
             'deltaX': dx,
             'deltaY': dy,
             'provenance': 'latest-delivered-odometry-not-proven-internal-consumption',
+            'costmapProvenance': (
+                'nav2-get-costmap-snapshot-not-proven-controller-consumption'),
         }
         if self.args.output:
             with open(self.args.output, 'w', encoding='utf-8') as stream:
@@ -210,11 +348,17 @@ def yaw_from_quaternion(q):
                       1.0 - 2.0 * (q.y * q.y + q.z * q.z))
 
 
+def stamp_dict(value):
+    return {'sec': int(value.sec), 'nanosec': int(value.nanosec)}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--odom-topic', default='/crane/odom')
     parser.add_argument('--input-topic', default='/nav2/cmd_vel')
     parser.add_argument('--costmap-topic', default='/local_costmap/costmap')
+    parser.add_argument('--costmap-service', default='/local_costmap/get_costmap')
+    parser.add_argument('--costmap-sample-period', type=float, default=0.5)
     parser.add_argument('--input-type', choices=('twist', 'stamped'), default='stamped')
     parser.add_argument('--output-topic', default='/crane/cmd_vel_stamped')
     parser.add_argument('--action-mode', choices=('follow-path', 'navigate-to-pose'),
@@ -224,6 +368,9 @@ def main():
     parser.add_argument('--path-points', type=int, default=20)
     parser.add_argument('--duration', type=float, default=25.0)
     parser.add_argument('--output')
+    parser.add_argument('--harness-topic', default='/crane/explanation_event')
+    parser.add_argument('--episode-id', required=True)
+    parser.add_argument('--run-id', required=True)
     args = parser.parse_args()
     rclpy.init()
     node = FollowPathFixture(args)

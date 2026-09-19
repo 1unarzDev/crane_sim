@@ -1,5 +1,20 @@
 # CRANE performance engineering
 
+## Reference navigation scenes
+
+Use `Land Vehicle Validation` or `TurtleBot3 Warehouse Validation` for routine headless Nav2
+testing. Both publish simulated time; Nav2 timeouts and recovery behaviors are invalid if `/clock`
+is absent while `use_sim_time` is enabled. Aquatic HDRP scenes require graphics-backed execution
+and must not be substituted for these CPU fixtures.
+
+See [Reference environments](ReferenceEnvironments.md) for provenance, semantic IDs, layer
+separation, and current validation status.
+
+Generated reference scenes are not necessarily at build index zero. For graphics-free playback,
+pass both `--crane-profile train-cpu` and `--crane-scene "SCENE NAME"`; otherwise the player
+starts in the aquatic build scene and correctly rejects the strict CPU profile. The reference
+validator is itself an external scene loader and must not independently reload the requested scene.
+
 This document records the measured state of the Unity `6000.5.10f1` / HDRP `17.5.0`
 checkout. Repository metadata that names older releases is not authoritative.
 
@@ -72,6 +87,30 @@ resolved profile, graphics backend, sensor gates, camera ownership, and aquatic 
 render-independent `geometric` depth backend and exits with code 3 if an aquatic scene is selected
 rather than silently invalidating HDRP water physics. The geometric backend observes PhysX
 colliders, not arbitrary render-only/transparent/HDRP-water surfaces.
+
+### Graphics-free land Nav2 fixture
+
+`Tools/Performance/run_land_nav2_fixture.sh` is the dedicated non-aquatic Nav2 development path.
+It selects `Land Vehicle Validation`, `train-cpu`, `-batchmode`, and `-nographics`; starts the
+shared Jazzy Nav2/ROS-TCP harness with `nav2_land_fixture.yaml`; and mounts a runtime 360-degree
+LaserScan in a deterministic primitive corridor. Commands reach the existing PhysX
+`AckermannRoverDynamics` through the same queued fixed-step provenance seam used by other CRANE
+actions. The adapter converts feasible linear/angular velocity pairs to Ackermann steering and
+brakes on a zero-linear command; it does not synthesize an unphysical turn in place.
+
+The default 3 m no-blocker run is a vertical-slice smoke, not a benchmark scenario. A development
+run succeeded in 4.91 wall seconds at 1.00003 RTF with 301 scans and no stale/failed observations.
+Runtime corridor parameters written via
+`--crane-land-evaluator-output` are evaluator-only and must not enter robot-visible prompts.
+
+Nav2 Jazzy applies obstacle-height limits per observation source. The land configuration therefore
+sets `scan.min_obstacle_height` and `scan.max_obstacle_height` explicitly; omitting the latter uses
+the `0.0` default and discards every point from the elevated scanner. Full costmap topics did not
+deliver samples in the isolated multi-container fixture even though publisher endpoints were
+visible. The fixture consequently samples the stock `/local_costmap/get_costmap` service at a
+bounded rate and records topic and service counts separately. A valid land fixture requires at
+least one snapshot with occupied cells. Such a snapshot proves observable Nav2 state, not the
+controller's internal consumption of that exact map.
 
 ### Training with full visual sensors
 
@@ -230,6 +269,10 @@ Useful arguments:
 | `--crane-replay PATH` | Play an authoritative episode without live vehicle dynamics/controllers |
 | `--crane-land-validation` | Run the standalone Ackermann dynamics checks and exit with their result |
 | `--crane-aerial-validation` | Run the standalone multirotor dynamics checks and exit with their result |
+| `--crane-aerial-scene NAME` | Select the built aerial scene for that validator; use `PX4 Walls Validation` for the reference benchmark |
+| `--crane-reference-validation` | Validate a generated reference scene's collision/visual separation, semantic ray query, bounds, and contact |
+| `--crane-reference-scene NAME` | Select the generated scene for reference validation |
+| `--crane-extra-scene PATH` | Add one generated scene to a worker build without changing the standard committed scene list |
 | `--crane-fixture contact-heavy` | Add a deterministic 144-body contact fixture |
 | `--crane-contact-fixture-legacy-layers` | Benchmark that fixture on Default instead of classified layers for matched A/B tests |
 | `--crane-collision-validation` | Run matrix/contact/trigger/query coverage and exit with its result |
@@ -499,6 +542,24 @@ returned 782 telemetry packets at a 1.997× simulated clock rate, produced 2.768
 and sustained 2.000× worker RTF. This validates direct protocol-to-plant actuation, but the model
 remains unvalidated against a named real airframe or a real flight-controller process; ground
 effect and rotor/propeller aerodynamic lookup data are absent.
+
+The same validator can load `PX4 Walls Validation` with `--crane-aerial-scene`. Its 2026-09-19
+headless run verified all four source-derived box transforms, resolved `wall-box-01` at exactly
+4.5 m through a physics ray query, stopped the rigid body at the authoritative wall collider, and
+retained all aerial dynamics verdicts. This establishes scene geometry/contact/query integration,
+not PX4 SITL or Gazebo dynamics equivalence.
+
+The PX4 ArUco and windy variants use that same validator. ArUco proves its render-only marker does
+not intercept a ground physics query; camera marker recognition is not yet tested. Two windy runs
+were byte-identical under the pinned ENU `(5,2,0)` m/s input mapped to Unity `(5,0,2)`, with signed
+x/z displacement `(3.267,4.732)` m. The magnitude ratio is not calibrated, so only deterministic
+directional response is claimed.
+
+Reference playback now resolves stable semantic IDs to presentation renderers through
+`CraneSemanticEvidenceHighlighter`, using material-property blocks only. The headless Spielberg
+and Clearpath pipeline regressions highlighted one and ten renderers respectively while retaining
+their exact pre-highlight collider counts. This validates ID-to-renderer resolution and the
+non-authoritative presentation boundary; it does not establish that a robot observed the object.
 
 Collision ownership is explicit in fixtures and both production aquatic scenes. `Collision Validation` proves
 Vehicle↔Environment hull/dock contact, Vehicle↔DynamicObstacle transfer, a 40 m/s CCD thin-barrier

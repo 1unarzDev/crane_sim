@@ -109,8 +109,18 @@ collision coverage. These are repeatable qualification fixtures, not yet product
 environments:
 
 - `Assets/Scenes/Land Vehicle Validation.unity`
+- `Assets/Scenes/TurtleBot3 Warehouse Validation.unity`
 - `Assets/Scenes/Aerial Vehicle Validation.unity`
+- `Assets/Scenes/PX4 Walls Validation.unity`
+- `Assets/Scenes/PX4 ArUco Validation.unity`
+- `Assets/Scenes/PX4 Windy Validation.unity`
 - `Assets/Scenes/Collision Validation.unity`
+
+External SDF reference worlds are converted offline into Git-ignored generated assets; they are
+not runtime-loaded. See [Reference environments](Docs/ReferenceEnvironments.md) for the pinned
+Clearpath pipeline and F1TENTH occupancy-map procedures and their validation limits. The
+[source audit](Docs/ReferenceEnvironmentSourceAudit.md) records the reuse and licensing decisions
+for AWSIM, Flightmare, Unity's Nav2/SLAM example, and Robotics Warehouse.
 
 For ROS operation, configure the scene's `ROSConnection` object with the address of the machine
 running ROS. The [mhseals_docker repository](https://github.com/mhseals/mhseals_docker) contains
