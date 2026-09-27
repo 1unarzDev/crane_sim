@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """Static regression checks for the graphics-free land Nav2 launcher."""
 
+import ast
+import hashlib
+import json
+import math
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
 
 
@@ -43,6 +48,21 @@ PROVING_GROUND_PARAMETERS = (
 
 
 class LandNav2FixtureContractTests(unittest.TestCase):
+    def test_feedback_recovery_count_distinguishes_absent_field_from_zero(self):
+        source = FIXTURE.read_text(encoding="utf-8")
+        module = ast.parse(source)
+        function = next(
+            node
+            for node in module.body
+            if isinstance(node, ast.FunctionDef) and node.name == "feedback_recovery_count"
+        )
+        namespace = {}
+        exec(compile(ast.Module(body=[function], type_ignores=[]), "<feedback-helper>", "exec"), namespace)
+        extract = namespace["feedback_recovery_count"]
+        self.assertEqual(extract(SimpleNamespace(number_of_recoveries=0)), 0)
+        self.assertEqual(extract(SimpleNamespace(number_of_recoveries=3)), 3)
+        self.assertIsNone(extract(SimpleNamespace(speed=0.2)))
+
     def test_launcher_selects_the_land_scene_and_graphics_free_profile(self) -> None:
         text = LAUNCHER.read_text(encoding="utf-8")
         shared_text = SHARED_LAUNCHER.read_text(encoding="utf-8")
@@ -83,6 +103,51 @@ class LandNav2FixtureContractTests(unittest.TestCase):
         self.assertIn("'yaw': yaw_from_quaternion(goal.pose.pose.orientation)", text)
         self.assertIn("'incomingTangentYaw': terminal_tangent", text)
         self.assertIn("'planHistory': self.plan_history", text)
+        self.assertIn("'poses': plan_points", text)
+        self.assertIn("summarize_delivered_plan(", text)
+        self.assertIn("'pathId':", text)
+        self.assertIn("'plannedLengthMeters':", text)
+        self.assertIn("'maximumAbsLateralDeviationFromRequestedRouteMeters':", text)
+        self.assertIn("'minimumSignedLateralDeviationFromRequestedRouteMeters':", text)
+        self.assertIn("'maximumSignedLateralDeviationFromRequestedRouteMeters':", text)
+        self.assertIn("'planHistoryProvenance':", text)
+        self.assertIn(
+            "delivered-nav-msgs-path-not-proven-controller-consumed", text)
+
+    def test_delivered_plan_summary_measures_path_change_without_ros_import(self) -> None:
+        source = FIXTURE.read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        function = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "summarize_delivered_plan"
+        )
+        namespace = {"hashlib": hashlib, "json": json, "math": math}
+        exec(compile(ast.Module(body=[function], type_ignores=[]), str(FIXTURE), "exec"), namespace)
+        summarize = namespace["summarize_delivered_plan"]
+        points = [
+            {"x": 0.0, "y": 0.0, "yaw": 0.0},
+            {"x": 5.0, "y": 2.0, "yaw": 0.0},
+            {"x": 10.0, "y": -1.0, "yaw": 0.0},
+        ]
+
+        result = summarize(
+            points,
+            SimpleNamespace(x=0.0, y=0.0),
+            {"x": 10.0, "y": 0.0},
+        )
+
+        self.assertTrue(result["requestedRouteGeometryAvailable"])
+        self.assertAlmostEqual(result["maximumAbsLateralDeviationFromRequestedRouteMeters"], 2.0)
+        self.assertAlmostEqual(result["minimumSignedLateralDeviationFromRequestedRouteMeters"], -1.0)
+        self.assertAlmostEqual(result["maximumSignedLateralDeviationFromRequestedRouteMeters"], 2.0)
+        self.assertAlmostEqual(
+            result["plannedLengthMeters"], math.hypot(5.0, 2.0) + math.hypot(5.0, -3.0))
+        self.assertRegex(result["pathId"], r"^sha256:[0-9a-f]{64}$")
+
+        missing = summarize(points)
+        self.assertFalse(missing["requestedRouteGeometryAvailable"])
+        self.assertIsNone(missing["maximumAbsLateralDeviationFromRequestedRouteMeters"])
 
     def test_laser_sources_retain_points_above_the_ground_plane(self) -> None:
         text = PARAMETERS.read_text(encoding="utf-8")
@@ -346,6 +411,104 @@ class LandNav2FixtureContractTests(unittest.TestCase):
         self.assertNotIn(
             "(mobilityHoldAfter >= 0f) != (mobilityReleaseAfter >= 0f)", bootstrap
         )
+
+    def test_proving_ground_mobility_hold_is_separately_bound_into_truth(self) -> None:
+        bootstrap = (ROOT / "Assets/Scripts/Physics/Land/CraneLandNav2Bootstrap.cs").read_text(
+            encoding="utf-8"
+        )
+        proving = PROVING_GROUND_SOURCE.read_text(encoding="utf-8")
+
+        self.assertIn("--crane-land-proving-ground-mobility-hold-after", bootstrap)
+        self.assertIn("--crane-land-proving-ground-mobility-release-after", bootstrap)
+        self.assertIn("provingGroundMobilityHoldAfter", bootstrap)
+        self.assertIn("mobilityHoldAfterSeconds = mobilityHoldAfterSeconds", proving)
+        self.assertIn("mobilityHoldScheduledSimulationTime", proving)
+        self.assertIn("mobilityHoldActualSimulationTime", proving)
+        self.assertIn("AddComponent<CraneTimedMobilityHold>()", proving)
+        self.assertIn("Proving-ground mobility release requires", proving)
+        self.assertIn("mobilityHoldAfterSeconds, mobilityReleaseAfterSeconds", proving)
+
+    def test_proving_ground_accepts_separate_development_only_catalog(self) -> None:
+        proving = PROVING_GROUND_SOURCE.read_text(encoding="utf-8")
+        catalog = (
+            ROOT
+            / "Assets/Resources/ReferenceEnvironments/crane_land_proving_ground_v5.json"
+        )
+        payload = json.loads(catalog.read_text(encoding="utf-8"))
+
+        self.assertIn('catalogId != "v4" && catalogId != "v5" && catalogId != "v6"', proving)
+        self.assertEqual(payload["environmentId"], "crane-land-proving-ground-v5")
+        self.assertTrue(payload["generator"]["developmentOnly"])
+        self.assertEqual(
+            payload["generator"]["studyAdmission"],
+            "development-only-never-confirmatory-or-replication",
+        )
+
+    def test_proving_ground_accepts_reserved_physical_cohort_catalog(self) -> None:
+        proving = PROVING_GROUND_SOURCE.read_text(encoding="utf-8")
+        catalog = (
+            ROOT
+            / "Assets/Resources/ReferenceEnvironments/crane_land_proving_ground_v6.json"
+        )
+        payload = json.loads(catalog.read_text(encoding="utf-8"))
+
+        self.assertIn('catalogId != "v5" && catalogId != "v6"', proving)
+        self.assertEqual(payload["environmentId"], "crane-land-proving-ground-v6")
+        self.assertFalse(payload["generator"]["semanticConfirmationActive"])
+        self.assertEqual(
+            payload["generator"]["studyAdmission"],
+            "reserved-physical-evidence-only-until-separate-campaign-activation",
+        )
+
+    def test_proving_ground_accepts_contract_limit_development_catalog(self) -> None:
+        proving = PROVING_GROUND_SOURCE.read_text(encoding="utf-8")
+        catalog = (
+            ROOT
+            / "Assets/Resources/ReferenceEnvironments/crane_land_proving_ground_v7.json"
+        )
+        payload = json.loads(catalog.read_text(encoding="utf-8"))
+
+        # The player must resolve the same v7 catalog accepted by the capture runner.
+        # Otherwise scene construction aborts before evaluator truth and actuation exist.
+        self.assertRegex(
+            proving,
+            r'catalogId != "v6"\s*&&\s*catalogId != "v7"',
+        )
+        self.assertEqual(payload["environmentId"], "crane-land-proving-ground-v7")
+        self.assertTrue(payload["generator"]["developmentOnly"])
+        self.assertEqual(
+            payload["generator"]["studyAdmission"],
+            "p-contract-v4-development-only-never-confirmatory-or-replication",
+        )
+
+    def test_proving_ground_accepts_causal_restraint_reserved_catalog(self) -> None:
+        proving = PROVING_GROUND_SOURCE.read_text(encoding="utf-8")
+        catalog = (
+            ROOT
+            / "Assets/Resources/ReferenceEnvironments/crane_land_proving_ground_v8.json"
+        )
+        payload = json.loads(catalog.read_text(encoding="utf-8"))
+
+        self.assertRegex(
+            proving,
+            r'catalogId != "v7"\s*&&\s*catalogId != "v8"',
+        )
+        self.assertEqual(payload["environmentId"], "crane-land-proving-ground-v8")
+        self.assertFalse(payload["generator"]["developmentOnly"])
+        self.assertFalse(payload["generator"]["semanticConfirmationActive"])
+        self.assertEqual(
+            payload["generator"]["studyAdmission"],
+            "causal-restraint-reserved-until-parent-campaign-activation",
+        )
+
+    def test_worker_build_manifest_accepts_explicit_source_identity(self) -> None:
+        build = (ROOT / "Assets/Editor/CranePerformanceBuild.cs").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('ReadArgument("--crane-source-commit", string.Empty)', build)
+        self.assertIn('ReadArgument("--crane-source-dirty", "false")', build)
+        self.assertIn("public string sourceCommit;", build)
+        self.assertIn("public bool sourceDirty;", build)
 
 
 if __name__ == "__main__":

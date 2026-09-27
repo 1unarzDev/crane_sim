@@ -50,6 +50,12 @@ DEFAULT_RECOVERY_NODE_NAMES = (
     'Wait',
 )
 
+
+def feedback_recovery_count(feedback):
+    """Return a recovery count only for action feedback schemas that define one."""
+    value = getattr(feedback, 'number_of_recoveries', None)
+    return None if value is None else int(value)
+
 class FollowPathFixture(Node):
     def __init__(self, args):
         super().__init__('crane_nav2_follow_path_fixture')
@@ -80,6 +86,7 @@ class FollowPathFixture(Node):
         self.result_received_wall = None
         self.action_result_pose = None
         self.feedback_count = 0
+        self.recovery_count_feedback_available = False
         self.maximum_recovery_count = 0
         self.recovery_count_sequence = []
         self.bt_log_message_count = 0
@@ -173,6 +180,16 @@ class FollowPathFixture(Node):
             return
         first = message.poses[0].pose
         terminal = message.poses[-1].pose
+        plan_points = [{
+            'x': float(item.pose.position.x),
+            'y': float(item.pose.position.y),
+            'yaw': yaw_from_quaternion(item.pose.orientation),
+        } for item in message.poses]
+        plan_summary = summarize_delivered_plan(
+            plan_points,
+            self.initial_odom.pose.pose.position if self.initial_odom is not None else None,
+            self.goal_description.get('position') if self.goal_description else None,
+        )
         terminal_tangent = None
         if len(message.poses) >= 2:
             previous = message.poses[-2].pose.position
@@ -182,8 +199,11 @@ class FollowPathFixture(Node):
                 terminal_tangent = math.atan2(dy, dx)
         self.plan_history.append({
             'wallSeconds': time.monotonic() - self.started_wall,
+            'stamp': stamp_dict(message.header.stamp),
             'frameId': message.header.frame_id,
             'poseCount': len(message.poses),
+            **plan_summary,
+            'poses': plan_points,
             'first': {
                 'x': float(first.position.x),
                 'y': float(first.position.y),
@@ -283,7 +303,10 @@ class FollowPathFixture(Node):
     def on_feedback(self, message):
         self.feedback_count += 1
         feedback = message.feedback
-        recoveries = int(feedback.number_of_recoveries)
+        recoveries = feedback_recovery_count(feedback)
+        if recoveries is None:
+            return
+        self.recovery_count_feedback_available = True
         self.maximum_recovery_count = max(self.maximum_recovery_count, recoveries)
         if not self.recovery_count_sequence or self.recovery_count_sequence[-1] != recoveries:
             self.recovery_count_sequence.append(recoveries)
@@ -580,6 +603,8 @@ class FollowPathFixture(Node):
             'returnedCommands': self.output_count,
             'goalAttempts': self.goal_attempts,
             'navigateToPoseFeedbackMessages': self.feedback_count,
+            'actionFeedbackMessages': self.feedback_count,
+            'recoveryCountFeedbackAvailable': self.recovery_count_feedback_available,
             'maximumRecoveryCount': self.maximum_recovery_count,
             'recoveryCountSequence': self.recovery_count_sequence,
             'behaviorTreeTopic': self.args.bt_topic,
@@ -598,6 +623,8 @@ class FollowPathFixture(Node):
             'goal': self.goal_description,
             'planTopic': self.args.plan_topic,
             'planHistory': self.plan_history,
+            'planHistoryProvenance': (
+                'delivered-nav-msgs-path-not-proven-controller-consumed'),
             'costmapTopic': self.args.costmap_topic,
             'costmapMessages': self.costmap_count,
             'costmapService': self.args.costmap_service,
@@ -699,6 +726,50 @@ def stamp_seconds(value):
 
 def wrapped_angle(value):
     return math.remainder(value, 2.0 * math.pi)
+
+
+def summarize_delivered_plan(points, requested_start=None, requested_goal=None):
+    """Return bounded geometry for a delivered plan without retaining all poses.
+
+    Signed deviation is positive to the left of the requested start-to-goal direction.  These
+    measurements establish what the fixture received on the plan topic, not that a controller
+    consumed the plan or that a particular costmap observation caused its geometry.
+    """
+
+    canonical = json.dumps(points, sort_keys=True, separators=(',', ':')).encode('utf-8')
+    summary = {
+        'pathId': f"sha256:{hashlib.sha256(canonical).hexdigest()}",
+        'plannedLengthMeters': sum(
+            math.hypot(end['x'] - start['x'], end['y'] - start['y'])
+            for start, end in zip(points, points[1:])),
+        'requestedRouteGeometryAvailable': False,
+        'maximumAbsLateralDeviationFromRequestedRouteMeters': None,
+        'minimumSignedLateralDeviationFromRequestedRouteMeters': None,
+        'maximumSignedLateralDeviationFromRequestedRouteMeters': None,
+    }
+    if requested_start is None or requested_goal is None:
+        return summary
+    start_x = float(requested_start.x)
+    start_y = float(requested_start.y)
+    goal_x = float(requested_goal['x'])
+    goal_y = float(requested_goal['y'])
+    route_dx = goal_x - start_x
+    route_dy = goal_y - start_y
+    route_length = math.hypot(route_dx, route_dy)
+    if route_length <= 1e-9:
+        return summary
+    signed = [
+        (route_dx * (point['y'] - start_y) - route_dy * (point['x'] - start_x))
+        / route_length
+        for point in points
+    ]
+    summary.update({
+        'requestedRouteGeometryAvailable': True,
+        'maximumAbsLateralDeviationFromRequestedRouteMeters': max(map(abs, signed)),
+        'minimumSignedLateralDeviationFromRequestedRouteMeters': min(signed),
+        'maximumSignedLateralDeviationFromRequestedRouteMeters': max(signed),
+    })
+    return summary
 
 
 def path_metrics(path, trajectory):
