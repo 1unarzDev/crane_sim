@@ -13,6 +13,8 @@
 #   -b, --boat-profile NAME|PATH.json  boat plant: ideal, characterized or an asset name
 #                            (--crane-boat-profile), or a profile JSON (--crane-boat-profile-json)
 #                            [ideal]; the player's CRANE_PLANT_APPLIED line goes to the run log
+#   -r, --robot NAME         robot in place of the scene's boat: a URDF robot name from the
+#                            player's RobotCatalog (--crane-robot) [the scene's]
 #   -d, --duration S         seconds recorded after the course is ready [30]
 #   -p, --profile NAME|PATH  mhseals_testing profile [crane_full_stack]
 #   -o, --out DIR            session dir [sessions_dir/<profile>_<YYYYmmdd_HHMMSS>]
@@ -38,6 +40,8 @@
 #       --smoke              gate the bag with check.py; exit 1 when a gate fails
 #       --config PATH        rig YAML [rig.yaml next to this script], merged with rig.local.yaml
 #                            (or $CRANE_RIG_LOCAL) for this host's paths; see rigconf.py
+#       --sim-profile NAME   crane --crane-sim-profile: full|balanced|minimal [full]; the rig never
+#                            auto-benchmarks, so runs stay reproducible
 #   -h, --help
 #
 # The session dir gets player.log, the stack logs, bag/, course_truth.json,
@@ -50,8 +54,8 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 config="${here}/rig.yaml"
-course="" faults="" boat_profile="" duration="" profile="" out="" current="" run_cmd=""
-overlay="" domain="" port="" drive=1 drive_preset="" smoke=0 seed="" wind="" gps_sigma="" mode="" hardware="" task=""
+course="" faults="" boat_profile="" robot="" duration="" profile="" out="" current="" run_cmd=""
+overlay="" domain="" port="" drive=1 drive_preset="" smoke=0 seed="" wind="" gps_sigma="" sim_profile=full mode="" hardware="" task=""
 extra=()
 
 usage() { sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; exit "${1:-0}"; }
@@ -61,12 +65,14 @@ while (($#)); do
         -c|--course) course="$2"; shift 2 ;;
         -f|--faults) faults="$2"; shift 2 ;;
         -b|--boat-profile) boat_profile="$2"; shift 2 ;;
+        -r|--robot) robot="$2"; shift 2 ;;
         -d|--duration) duration="$2"; shift 2 ;;
         -p|--profile) profile="$2"; shift 2 ;;
         -o|--out) out="$2"; shift 2 ;;
         --current) current="$2"; shift 2 ;;
         --wind) wind="$2"; shift 2 ;;
         --gps-sigma) gps_sigma="$2"; shift 2 ;;
+        --sim-profile) sim_profile="$2"; shift 2 ;;
         --seed) seed="$2"; shift 2 ;;
         --mode) mode="$2"; shift 2 ;;
         --hardware) hardware="$2"; shift 2 ;;
@@ -395,10 +401,11 @@ if [[ "${boat_profile}" == *.json ]]; then
 elif [[ -n "${boat_profile}" ]]; then
     player_cmd+=(--crane-boat-profile "${boat_profile}")
 fi
+[[ -n "${robot}" ]] && player_cmd+=(--crane-robot "${robot}")
 [[ -n "${current}" ]] && player_cmd+=(--crane-water-current "${current}")
 [[ -n "${wind}" ]] && player_cmd+=(--crane-wind "${wind}")
 [[ -n "${gps_sigma}" ]] && player_cmd+=(--crane-gps-sigma "${gps_sigma}")
-player_cmd+=(--crane-seed "${seed}" --crane-contract-seed "${seed}")
+player_cmd+=(--crane-seed "${seed}" --crane-contract-seed "${seed}" --crane-sim-profile "${sim_profile}")
 player_cmd+=("${extra[@]}")
 
 log "player: ${course_path##*/}, seed ${seed}${faults:+, faults ${faults##*/}}${current:+, current ${current}}${wind:+, wind ${wind}}"
@@ -435,23 +442,29 @@ if [[ -n "${run_cmd}" ]]; then
 elif ((drive)); then
     cstart drive "python3 drive.py ${drive_topic} '${drive_schedule}'"
 fi
+hold_rc=0
 remaining=$((duration * 1000 - ($(now_ms) - ready)))
 # Hold in the background so that INT/TERM run the cleanup trap at once.
 if ((remaining > 0)); then
     # A --run that exits ends the recording early (its status file appears).
     hold_until=$(( $(now_ms) + remaining ))
     ( while (( $(now_ms) < hold_until )); do
+          kill -0 "${player_pid}" 2>/dev/null || exit 3
           [[ -n "${run_cmd}" ]] && docker exec "${container}" test -e "${cdir}/run.status" && exit 0
           sleep 1
       done ) &
     hold_pid=$!
-    wait "${hold_pid}" || true
+    wait "${hold_pid}" || hold_rc=$?
     hold_pid=""
 fi
 
 cstop INT run drive
 cstop INT recorder probe
 recorded_s=$(( ($(now_ms) - ready) / 1000 ))
+# The player must outlive the scenario and the stop steps: a crash after ready fails the run, whatever its status.
+if ((hold_rc == 3)) || ! kill -0 "${player_pid}" 2>/dev/null; then
+    log "player exited before the scenario finished"; exit 1
+fi
 log "recorded ${recorded_s}s"
 outcome=null
 if [[ -n "${task}" ]]; then
