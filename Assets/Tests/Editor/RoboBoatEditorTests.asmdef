@@ -2,7 +2,11 @@
     "name": "RoboBoatEditorTests",
     "references": [
         "ControllerAssembly",
+        "SensorsAssembly",
         "MotorsAssembly",
+        "PhysicsAssembly",
+        "PerformanceAssembly",
+        "UtilsAssembly",
         "Unity.Robotics.ROSTCPConnector.Messages"
     ],
     "includePlatforms": [
