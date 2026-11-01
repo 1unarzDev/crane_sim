@@ -6,6 +6,7 @@ runs (fake_run.py) that hang, stall, never move, fail and succeed. No ROS, Docke
 
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -318,6 +319,25 @@ def test_cli_json_submit_list_show(rig, tmp_path, capsys):
     assert 'belongs to the queue' in json.loads(capsys.readouterr().out)['error']
 
 
+def test_cli_options_after_the_command_unnamed_jobs_and_help(rig, tmp_path, capsys):
+    cfg = str(tmp_path / 'rig.yaml')
+    with pytest.raises(SystemExit):                                     # submit's options are its own
+        rigq.main(['submit', '--config', cfg, '--kind', 'cmd', '--no-start', '--', 'true'])
+    capsys.readouterr()
+    assert rigq.main(['--config', cfg, '--json', 'submit', '--kind', 'cmd', '--no-start', 'true', '--config', 'X']) == 0
+    assert json.loads(capsys.readouterr().out)['argv'] == ['true', '--config', 'X']
+    assert rigq.main(['list', '--config', cfg]) == 0                    # no --name: the id names it
+    capsys.readouterr()
+    assert rigq.main(['--config', cfg, 'list', '--json']) == 0
+    job = json.loads(capsys.readouterr().out)[0]
+    assert job['name'] == job['id']
+    with pytest.raises(SystemExit):
+        rigq.main(['-h'])
+    usage = capsys.readouterr().out
+    for cmd in ('submit', 'list', 'show', 'cancel', 'results', 'worker'):
+        assert re.search(rf'^    {cmd} +\S', usage, re.M), f'rigq {cmd} has no help'
+
+
 def test_worker_unit_install_uninstall(rig, tmp_path, monkeypatch, capsys):
     monkeypatch.setenv('XDG_CONFIG_HOME', str(tmp_path / 'xdg'))
     cfg = str(tmp_path / 'rig.yaml')
@@ -524,6 +544,14 @@ def test_resolved_components_skip_sensors_and_unstarted_and_quote_argv():
     out = stack.from_components(items)
     assert list(out) == ['stack_odometry', 'stack_watchdogs']
     assert out['stack_odometry'].endswith("only:=odometry 'overrides:={\"parts\":{}}'")
+
+
+def test_only_started_local_odometry_launches_publish_the_description():
+    items = [_component('odometry', launch='odom.launch.py'), _component('robot', start=False, launch='robot.launch.py'),
+             _component('far', launch='odom.launch.py', remote='jetson'), _component('watchdogs')]
+    assert stack.described(items) == ['odometry']
+    assert stack.described_profile(OLDER) == ['stack_odometry']
+    assert stack.described_profile(CURRENT) == []
 
 
 def test_a_component_placed_on_another_computer_is_refused():
