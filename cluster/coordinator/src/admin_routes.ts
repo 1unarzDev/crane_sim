@@ -1,8 +1,10 @@
 // Admin API (ADMIN_TOKEN) and read-only status views (viewer token or admin).
 import { Hono } from "hono";
+import { hotDays, hotDaysStmt } from "./archive";
 import { AppEnv, requireAdmin, requireViewer } from "./auth";
 import { CFG, getConfig, jobView, JobRow, rawRetentionDays, setConfigStmt } from "./db";
 import { jobInsert, JobInput } from "./jobs";
+import { scrub } from "./purpose";
 import { HttpError, compareVersions, isObject, isStringArray, json, nowIso, parseJson, randomToken, readJson, sha256Hex } from "./util";
 
 export const adminRoutes = new Hono<AppEnv>();
@@ -59,12 +61,24 @@ adminRoutes.post("/v1/admin/jobs/cancel", async (c) => {
   const b = await readJson(c.req.raw);
   if (!isStringArray(b.job_ids)) throw new HttpError(400, "job_ids must be a list of strings");
   const { results } = await c.env.DB.prepare(
-    `UPDATE jobs SET status = 'cancelled', lease_worker = NULL, lease_expires = NULL
+    `UPDATE jobs SET status = 'cancelled', lease_worker = NULL, lease_expires = NULL, ended_at = ?2
       WHERE status IN ('queued','leased') AND job_id IN (SELECT value FROM json_each(?1)) RETURNING job_id`,
   )
-    .bind(JSON.stringify(b.job_ids))
+    .bind(JSON.stringify(b.job_ids), nowIso())
     .all<{ job_id: string }>();
   return json({ cancelled: results.map((r) => r.job_id) });
+});
+
+/** A one-line verdict on a job (a judge's or the submitter's), shown in the public feed. */
+adminRoutes.post("/v1/admin/jobs/judge", async (c) => {
+  const b = await readJson(c.req.raw);
+  if (typeof b.job_id !== "string") throw new HttpError(400, "job_id required");
+  const line = typeof b.line === "string" ? b.line.replace(/\s+/g, " ").trim() : "";
+  if (!line || line.length > 200) throw new HttpError(400, "line must be 1..200 chars");
+  if (scrub(line) !== line) throw new HttpError(400, "line looks like it holds a secret, an address or a local path; the feed is public");
+  const r = await c.env.DB.prepare("UPDATE jobs SET judge = ?2 WHERE job_id = ?1").bind(b.job_id, line).run();
+  if (!r.meta.changes) throw new HttpError(404, "unknown job");
+  return json({ ok: true });
 });
 
 /** Requeues dead or failed jobs with a fresh attempt budget. */
@@ -72,7 +86,7 @@ adminRoutes.post("/v1/admin/jobs/requeue", async (c) => {
   const b = await readJson(c.req.raw);
   if (!isStringArray(b.job_ids)) throw new HttpError(400, "job_ids must be a list of strings");
   const { results } = await c.env.DB.prepare(
-    `UPDATE jobs SET status = 'queued', attempt = 0 WHERE status IN ('dead','failed')
+    `UPDATE jobs SET status = 'queued', attempt = 0, ended_at = NULL WHERE status IN ('dead','failed')
         AND job_id IN (SELECT value FROM json_each(?1)) RETURNING job_id`,
   )
     .bind(JSON.stringify(b.job_ids))
@@ -109,12 +123,19 @@ adminRoutes.put("/v1/admin/client_release", async (c) => {
   return json(await getConfig(c.env));
 });
 
-/** Retention for new raw artifacts, in days (existing artifacts keep their expiry). */
+/** Retention: raw_days for new raw artifacts (existing ones keep their expiry); hot_days {kind: days}, how
+ * long each kind stays in R2 once an archive node holds it (archive.ts; unset kinds keep their defaults). */
 adminRoutes.put("/v1/admin/retention", async (c) => {
   const b = await readJson(c.req.raw);
-  if (!Number.isInteger(b.raw_days) || (b.raw_days as number) < 1) throw new HttpError(400, "raw_days must be a positive integer");
-  await setConfigStmt(c.env, CFG.rawRetentionDays, String(b.raw_days)).run();
-  return json({ raw_days: await rawRetentionDays(c.env) });
+  if (b.raw_days === undefined && b.hot_days === undefined) throw new HttpError(400, "raw_days or hot_days required");
+  const stmts = [];
+  if (b.raw_days !== undefined) {
+    if (!Number.isInteger(b.raw_days) || (b.raw_days as number) < 1) throw new HttpError(400, "raw_days must be a positive integer");
+    stmts.push(setConfigStmt(c.env, CFG.rawRetentionDays, String(b.raw_days)));
+  }
+  if (b.hot_days !== undefined) stmts.push(hotDaysStmt(c.env, b.hot_days));
+  await c.env.DB.batch(stmts);
+  return json({ raw_days: await rawRetentionDays(c.env), hot_days: await hotDays(c.env) });
 });
 
 // ------------------------------------------------------------------ read-only views

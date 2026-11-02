@@ -53,6 +53,7 @@ container image driven by the `command` backend.
 | `crane_cluster/gitcache.py` | One bare mirror per repo; detached (optionally sparse) checkouts at exact commits. |
 | `crane_cluster/provision.py` | What a joining host gets (D-20261102-17): tools, repos, backends, `tools.json`. |
 | `install/` | `install.sh` (systemd user unit), `install.ps1` (scheduled task), `provision.yaml` (the plan). |
+| `archive/` | `crane-archive`, the cold storage node: a content-addressed, deduplicated store with scrubs and a quota, the pull loop, and the tunnel origin; storage tiers and hardware in `archive/README.md`. |
 | `examples/` | `worker.yaml`, `hypothesis.yaml`. |
 | `tests/` | Python unit tests and `e2e_local.py`. |
 
@@ -62,9 +63,54 @@ otherwise it parses the YAML subset the config files use.
 ## Concepts
 
 **Job**: one backend invocation over a list of seeds at exact repo refs:
-`{backend, repos: [{name, url, ref}], spec, seeds, needs, priority, max_attempts}`.
+`{backend, repos: [{name, url, ref}], spec, seeds, needs, priority, max_attempts,
+purpose, est_seconds, submitter, campaign}`.
 A ref of `@main` resolves at creation to the repo's `main_version`, which the
 webhook sets. Every job therefore records the commit it ran.
+
+**Purpose, estimate, submitter**: every submission (`POST /v1/admin/jobs`, `POST /v1/hyp`)
+must carry `purpose`, 1-2 sentences written by the submitting agent on what hypothesis the
+job tests or what it is for (20-600 chars; placeholders like "test" or "sweep" are refused,
+and so is text that looks like a secret, an address or a local path, because the feed is
+public), `est_seconds`, the estimated seconds per run (per seed), and `submitter`, the
+agent or session label. `campaign` (a boat test, a study) is optional. A hypothesis's
+stage jobs inherit them; a stage's own `est_seconds` overrides the hypothesis's. Rows
+from before migration `0003` read `(legacy)`. `POST /v1/admin/jobs/judge {job_id, line}`
+attaches a one-line verdict.
+
+**Run feed** (public, no token): `GET /v1/feed[?recent=N]` (schema `crane-feed/1`),
+`GET /v1/feed/jobs/:id` (one job and its runs) and `GET /v1/feed/stream` (SSE: an
+`event: feed` with the snapshot at connect and on change, `?interval=`, `?max_s=`,
+`?once=1`). Each job shows its state, purpose, submitter, campaign, hypothesis and
+stage, the submitter's estimate next to the duration model's (per backend: the median
+of `actual / estimate` over the last 2000 ok runs once it has 5, else the median run
+time), its queue position and ETA (a list-scheduling pass over the queue in lease
+order onto the live workers that can run it, each scaled by its own speed history),
+progress, worker alias, metric means, the judge line (or the latest run_meta insight)
+and replay availability (runs with a kept `.ctraj`). Nothing private leaves: no
+tokens, worker ids, specs, needs, repo URLs or paths; free text goes through a
+secret scrubber (`src/purpose.ts`). Snapshots are cached per colo for `FEED_CACHE_S`.
+
+**Dashboard** (`coordinator/public/`, Workers static assets at `/`, no build step): the
+public, read-only view of the feed. Now (one sentence, a berth per live worker, the
+queue with start times and a log-scale estimate glyph, recent results), Runs,
+Campaigns (each hypothesis arm as a line from fast to unity to real), Workers (with the
+duration model) and a job page per job (`#/job/:id`, `#/run/:run_id`) with a 2-D ghost
+replay: the run's `.ctraj` decoded in the browser (`public/traj.js`, tested on
+`theater/tests/golden`), the course, and the same seed from the study's other runs as
+ghosts; `#/fleet/:study` replays a study's per-iteration best and failures coloured by
+iteration. Its token-free reads: `GET /v1/feed/runs/:run_id/traj[?lod=1]` (header cut to
+public keys; `run.lod.ctraj` when the worker wrote one; read through the archive fallback,
+`503` while only an offline archive has it, `410` once gone), `GET /v1/feed/courses/:truth_sha256` (from `truths/<sha>` or a run's
+`course_truth.json`, kept reduced at `courses/<sha>.json`), `GET /v1/feed/ghosts?run=`,
+`GET /v1/feed/fleet?study=` and `/v1/feed/fleet.pack` (LODs as `u32 len, bytes`), and
+`GET /v1/feed/renders?job=|study=` with `.../renders/:id/video` (Range). The "Render in
+Unity theater" button needs an operator token (`POST /v1/admin/operator_token`, pasted
+into the page, kept for the tab): it records a request (`POST /v1/operator/renders`,
+with a purpose); whoever runs `theater.render` lists `GET /v1/admin/renders?status=requested`,
+reports `POST /v1/admin/renders/:id {status, render_job_id}` and attaches the video with
+`PUT /v1/admin/renders/:id/video/final.mp4`. The storage design's `/v1/replay/*` (handles,
+tiers) can take over the replay reads; the page only needs these paths.
 
 **Needs and capabilities**: a job's `needs` (`os`, `arch`, `gpu`, `vulkan`,
 `min_cpu`, `min_ram_gb`, `min_vram_gb`, `tags`, `est_minutes`) are matched against
