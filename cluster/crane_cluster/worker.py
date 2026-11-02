@@ -1,6 +1,6 @@
 """The worker daemon: lease a job, check out its exact refs, run its backend per
 seed, report metrics and artifacts, heartbeat throughout. Repos and images are
-updated only between jobs. ``crane-worker join|run|caps``.
+updated only between jobs. ``crane-worker join|run|caps|on|off|status``.
 """
 from __future__ import annotations
 
@@ -8,15 +8,18 @@ import argparse
 import hashlib
 import json
 import logging
+import os
 import shutil
 import signal
+import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, wait
 import urllib.parse
 from pathlib import Path
 
-from . import __version__, backends as backend_mod, config as config_mod, idle
+from . import __version__, backends as backend_mod, config as config_mod, idle, provision
 from .api import ApiError, Client
 from .gitcache import GitCache
 
@@ -38,7 +41,19 @@ class Worker:
         self.repo_seen: dict[str, str | None] = {}
         self.repo_urls: dict[str, str] = {}
         self.last_update = 0.0
+        self.paused: str | None = None
         self.caps = config_mod.detect_caps(cfg, sorted(self.backends))
+
+    def note(self, state: str, reason: str | None = None, job: str | None = None) -> None:
+        """What ``crane-worker status`` reports: <data_dir>/state.json."""
+        try:
+            path = self.cfg["data_dir"] / "state.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"state": state, "reason": reason, "job": job, "pid": os.getpid(), "at": time.time()}))
+            tmp.replace(path)
+        except OSError as e:
+            log.warning("state file: %s", e)
 
     # ------------------------------------------------------------ between jobs
 
@@ -66,11 +81,21 @@ class Worker:
         idle.lower_priority(self.policy)
         versions: dict[str, str | None] = {}
         while not self.stop.is_set():
-            reason = idle.unavailable_reason(self.policy)
+            reason = idle.unavailable_reason(self.policy, cfg=self.cfg)
             if reason:
+                if reason != self.paused:
+                    log.info("paused: %s", reason)
+                self.paused = reason
+                self.note("paused", reason)
                 self._safe_post("/v1/heartbeat", {"job_ids": [], "state": "paused", "stats": {"reason": reason}})
-                self.stop.wait(float(self.cfg["poll_s"]))
+                if once:
+                    return
+                self.stop.wait(min(float(self.cfg["poll_s"]), float(self.cfg["heartbeat_s"])))
                 continue
+            if self.paused:
+                log.info("resumed (%s cleared)", self.paused)
+                self.paused = None
+            self.note("idle")
             self.between_jobs(versions)
             try:
                 r = self.client.post("/v1/lease", {"caps": self.caps, "policy": self.policy, "max_jobs": 1, "state": "idle",
@@ -117,11 +142,22 @@ class Worker:
             "isolation_id": int(iso["id_base"]) + slot})
         revoked, released = threading.Event(), threading.Event()
         done = threading.Event()
+        self.note("running", job=jid)
 
         def heartbeat():
             period = max(1.0, min(float(self.cfg["heartbeat_s"]), ttl / 3))
-            while not done.wait(period):
-                if self.stop.is_set() or (self.policy.get("pause_on_activity") and idle.user_active(self.policy)):
+            tick, beat = min(1.0, period), time.monotonic() + period
+            while not done.wait(tick):
+                now = self.stop.is_set() or self.cfg["off_file"].exists()  # shutdown or `crane-worker off`: at once
+                if not now and time.monotonic() < beat:
+                    continue
+                beat = time.monotonic() + period
+                why = "stop" if self.stop.is_set() else "off" if now else \
+                    "user active" if self.policy.get("pause_on_activity") and idle.user_active(self.policy) else \
+                    "pause_when" if idle.pause_requested(self.cfg.get("pause_when"), float(self.cfg.get("pause_when_timeout_s", 20))) \
+                    else None
+                if why:
+                    log.info("releasing job %s (%s)", jid, why)
                     released.set()
                     backend.cancel()
                     return
@@ -135,6 +171,10 @@ class Worker:
         hb = threading.Thread(target=heartbeat, daemon=True)
         hb.start()
         error = None
+        # Artifact uploads (about 0.8 s each through the coordinator into R2) run in the background,
+        # overlapping the next seeds; the job completes only after they finish.
+        uploads = ThreadPoolExecutor(max_workers=int(self.cfg.get("upload_threads", 8)), thread_name_prefix="upload")
+        pending = []
         try:
             for repo in job.get("repos") or []:
                 self.repo_urls[repo["name"]] = repo["url"]
@@ -156,13 +196,17 @@ class Worker:
                     self._safe_post(f"/v1/jobs/{jid}/runs", {"seed": seed, "status": "failed", "error": str(e)[:2000],
                                                             "wall_s": time.time() - t0})
                     break
-                run = self.client.post(f"/v1/jobs/{jid}/runs", {"seed": seed, "metrics": metrics, "wall_s": time.time() - t0})
-                self.upload_artifacts(jid, run["run_id"], backend.artifacts(run_dir))
+                run = self._post_run(jid, backend, run_dir, {"seed": seed, "metrics": metrics, "wall_s": time.time() - t0})
+                for path, name, retention in backend.artifacts(run_dir):
+                    pending.append(uploads.submit(self._upload_file, jid, run["run_id"], path, name, retention))
                 prov = {"resolved": ctx.resolved, "backend": job["backend"], "worker": self.cfg["name"]}
-                self._upload_bytes(jid, run["run_id"], "provenance.json", json.dumps(prov).encode(), "summary")
+                pending.append(uploads.submit(self._upload_bytes, jid, run["run_id"], "provenance.json",
+                                              json.dumps(prov).encode(), "summary"))
         except Exception as e:
             error = error or f"{type(e).__name__}: {e}"
         finally:
+            wait(pending)
+            uploads.shutdown()
             done.set()
             hb.join(timeout=5)
             try:
@@ -182,9 +226,36 @@ class Worker:
             shutil.rmtree(work, ignore_errors=True)
         return outcome
 
+    def _post_run(self, jid: str, backend, run_dir, body: dict) -> dict:
+        """POST the run, with the backend's ``run_meta(run_dir, metrics)`` (the theater index) when it has one.
+        A meta the coordinator refuses (or one that fails to build) never costs the run: it is sent without."""
+        meta = None
+        if callable(getattr(backend, "run_meta", None)):
+            try:
+                meta = backend.run_meta(run_dir, body["metrics"])
+            except Exception as e:  # metadata is optional; the run's numbers are not
+                log.warning("run meta: %s", e)
+        if not meta:
+            return self.client.post(f"/v1/jobs/{jid}/runs", body)
+        try:
+            return self.client.post(f"/v1/jobs/{jid}/runs", {**body, "meta": meta})
+        except ApiError as e:
+            if e.status != 400:
+                raise
+            log.warning("run meta refused (%s); posting the run without it", e)
+            return self.client.post(f"/v1/jobs/{jid}/runs", body)
+
     def upload_artifacts(self, jid: str, run_id: str, items) -> None:
         for path, name, retention in items:
-            self._upload_bytes(jid, run_id, name, Path(path).read_bytes(), retention)
+            self._upload_file(jid, run_id, path, name, retention)
+
+    def _upload_file(self, jid, run_id, path, name, retention):
+        try:
+            data = Path(path).read_bytes()
+        except OSError as e:
+            log.warning("artifact %s unreadable: %s", name, e)
+            return
+        self._upload_bytes(jid, run_id, name, data, retention)
 
     def _upload_bytes(self, jid, run_id, name, data, retention):
         q = urllib.parse.urlencode({"run": run_id, "retention": retention})
@@ -210,6 +281,72 @@ def cmd_join(a, cfg):
     print(f"joined as {r['worker_id']}; token saved to {tf}")
 
 
+UNIT = "crane-worker.service"
+
+
+def _systemd_unit() -> bool:
+    """True when this user's systemd runs the worker as crane-worker.service (install.sh)."""
+    if not shutil.which("systemctl"):
+        return False
+    r = subprocess.run(["systemctl", "--user", "cat", UNIT], capture_output=True, text=True)
+    return r.returncode == 0
+
+
+TASK = "crane-worker"
+
+
+def _win_task() -> str | None:
+    """The scheduled task's state (Ready, Running, Disabled) when install.ps1 registered it, else None."""
+    if sys.platform != "win32":
+        return None
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", f"(Get-ScheduledTask -TaskName {TASK} -ErrorAction Stop).State"],
+                       capture_output=True, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return r.stdout.strip() or None if r.returncode == 0 else None
+
+
+def cmd_toggle(a, cfg):
+    """on/off: the off flag (honoured by any running worker, at once) plus, under systemd, enable/disable --now.
+    On Windows `off` disables the scheduled task (the running worker idles on the flag and is not restarted)
+    and `on` enables and starts it."""
+    flag: Path = cfg["off_file"]
+    if a.cmd == "off":
+        flag.parent.mkdir(parents=True, exist_ok=True)
+        flag.write_text(f"crane-worker off at {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
+    else:
+        flag.unlink(missing_ok=True)
+    if _systemd_unit():
+        subprocess.run(["systemctl", "--user", "disable" if a.cmd == "off" else "enable", "--now", "--quiet", UNIT], check=False)
+    elif _win_task():
+        verbs = f"Disable-ScheduledTask {TASK}" if a.cmd == "off" else f"Enable-ScheduledTask {TASK}; Start-ScheduledTask {TASK}"
+        subprocess.run(["powershell", "-NoProfile", "-Command", verbs + " | Out-Null"], check=False,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    cmd_status(a, cfg)
+
+
+def cmd_status(a, cfg):
+    service = None
+    if _systemd_unit():
+        service = subprocess.run(["systemctl", "--user", "is-active", UNIT], capture_output=True, text=True).stdout.strip()
+    try:
+        st = json.loads((cfg["data_dir"] / "state.json").read_text())
+    except (OSError, ValueError):
+        st = {}
+    running = service == "active" if service is not None else bool(st) and time.time() - st.get("at", 0) < 3 * float(cfg["poll_s"]) + 60
+    if cfg["off_file"].exists():
+        line = "off" + (" (worker still stopping)" if running and st.get("state") == "running" else "")
+    elif not running:
+        line = "on, but the worker is not running" + (f" (service {service})" if service else "")
+    elif st.get("state") == "paused":
+        line = f"paused ({st.get('reason')})"
+    elif st.get("state") == "running":
+        line = f"on, running job {st.get('job')}"
+    elif st.get("state") == "idle":
+        line = "on, idle"
+    else:
+        line = "on, starting"
+    print(line)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="crane-worker", description=__doc__)
     p.add_argument("--config", help="worker YAML (default: <config dir>/worker.yaml if present)")
@@ -221,12 +358,20 @@ def main(argv=None):
     r = sub.add_parser("run", help="run the daemon")
     r.add_argument("--once", action="store_true", help="one lease round, then exit")
     sub.add_parser("caps", help="print detected capabilities")
+    sub.add_parser("on", help="take jobs again (removes the off flag; starts and enables the service)")
+    sub.add_parser("off", help="take no jobs until `on`: releases the current job now, stops and disables the service")
+    sub.add_parser("status", help="on, off or paused (with the reason), and the current job")
     a = p.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     path = a.config or (config_mod.config_dir() / "worker.yaml")
+    provision.apply_tools_env(path)  # the installer's tools (git, ffmpeg, dotnet) on PATH for jobs
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     cfg = config_mod.load(path if Path(path).exists() else None)
     if a.cmd == "join":
         return cmd_join(a, cfg)
+    if a.cmd in ("on", "off"):
+        return cmd_toggle(a, cfg)
+    if a.cmd == "status":
+        return cmd_status(a, cfg)
     if a.cmd == "caps":
         print(json.dumps(config_mod.detect_caps(cfg, sorted(backend_mod.build(cfg["backends"]))), indent=2))
         return
@@ -236,6 +381,7 @@ def main(argv=None):
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: w.stop.set())
     w.loop(once=a.once)
+    w.note("stopped")
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ from pathlib import Path
 from . import miniyaml
 
 OS_NAMES = {"linux": "linux", "windows": "windows", "darwin": "darwin"}
+TOOL_TAGS = ("git", "ffmpeg", "dotnet", "docker")
 
 
 def config_dir() -> Path:
@@ -36,6 +37,8 @@ DEFAULTS = {
     "heartbeat_s": 60,
     "caps": {},
     "policy": {},
+    "pause_when": None,          # shell command; exit 0 = pause (see idle.py)
+    "pause_when_timeout_s": 20,
     "isolation": {"port_base": 20000, "port_stride": 100, "id_base": 1, "slot": 0},
     "backends": {"dummy": {"type": "dummy"}},
 }
@@ -53,6 +56,8 @@ def load(path: str | Path | None) -> dict:
     cfg["name"] = cfg["name"] or socket.gethostname()
     cfg["token_file"] = Path(os.path.expanduser(cfg["token_file"] or config_dir() / "token"))
     cfg["data_dir"] = Path(os.path.expanduser(cfg["data_dir"] or data_dir()))
+    # `crane-worker off` creates it beside the config; the worker takes no job while it exists.
+    cfg["off_file"] = Path(os.path.expanduser(cfg.get("off_file") or (Path(path).parent if path else config_dir()) / "off"))
     return cfg
 
 
@@ -116,6 +121,10 @@ def detect_caps(cfg: dict, backends: list[str]) -> dict:
         "vulkan": _vulkan(),
         "tags": [],
     }
-    caps.update(cfg.get("caps") or {})
+    own = dict(cfg.get("caps") or {})
+    caps.update(own)
+    # Tags: the YAML's plus what the host offers (its os, a GPU, Vulkan, the tools on PATH), so a job can ask for them.
+    found = [caps["os"]] + [t for t in ("gpu", "vulkan") if caps.get(t)] + [t for t in TOOL_TAGS if shutil.which(t)]
+    caps["tags"] = list(dict.fromkeys(list(own.get("tags") or []) + found))
     caps["backends"] = backends
     return caps

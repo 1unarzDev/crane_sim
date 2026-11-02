@@ -4,10 +4,13 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import threading
+import time
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
 
-from crane_cluster import backends, hyp, idle, miniyaml
+from crane_cluster import backends, config, hyp, idle, miniyaml, worker
 from crane_cluster.backends import JobContext
 from crane_cluster.gitcache import GitCache
 
@@ -83,6 +86,14 @@ class Idle(unittest.TestCase):
         self.assertIsNone(idle.unavailable_reason({}))
         with self.assertRaises(ValueError):
             idle.in_quiet_hours({"quiet_hours": ["9-5"]})
+
+    def test_a_desktop_probe_reports_idle_time_to_a_session_0_worker(self):
+        with tempfile.TemporaryDirectory() as t:
+            path = Path(t) / "input-idle.json"
+            self.assertIsNone(idle.probe_idle_seconds(path))  # nobody logged in
+            path.write_text(json.dumps({"idle_s": 30.0, "at": 1000.0}))
+            self.assertEqual(idle.probe_idle_seconds(path, now=1010.0), 40.0)
+            self.assertIsNone(idle.probe_idle_seconds(path, now=1500.0))  # stale: the probe stopped
 
 
 def ctx(tmp, **job):
@@ -179,6 +190,162 @@ class HypSpec(unittest.TestCase):
         body = hyp.normalize(miniyaml.load_file(example), resolve=False)
         json.dumps(body)
         self.assertEqual(body["direction"], "increase")
+
+
+class FakeClient:
+    """Records worker calls; leases ``jobs`` once."""
+    def __init__(self, jobs=()):
+        self.jobs, self.calls = list(jobs), []
+
+    def post(self, path, body):
+        self.calls.append((path, body))
+        if path == "/v1/lease":
+            jobs, self.jobs = self.jobs, []
+            return {"jobs": jobs, "repos": {}, "lease_ttl_s": 3}
+        if path.endswith("/runs"):
+            return {"run_id": "r1"}
+        return {}
+
+    def upload(self, *a):
+        pass
+
+    def paths(self):
+        return [p for p, _ in self.calls]
+
+
+class RunMeta(unittest.TestCase):
+    """The backend's run_meta rides on the run report; a refused or broken meta never costs the run."""
+
+    class Client(FakeClient):
+        def __init__(self, refuse):
+            super().__init__()
+            self.refuse = refuse
+
+        def post(self, path, body):
+            if self.refuse and "meta" in body:
+                self.calls.append((path, body))
+                raise worker.ApiError(400, {"error": "meta.outcome must be one of ..."})
+            return super().post(path, body)
+
+    def post(self, backend, refuse=False):
+        w = worker.Worker.__new__(worker.Worker)
+        w.client = self.Client(refuse)
+        run = w._post_run("j", backend, "/run", {"seed": 1, "metrics": {"m": 1.0}})
+        return run, [b for _, b in w.client.calls]
+
+    def test_meta_is_sent_and_a_refusal_falls_back(self):
+        meta = SimpleNamespace(run_meta=lambda run_dir, metrics: {"study": "s", "score": metrics["m"]})
+        run, bodies = self.post(meta)
+        self.assertEqual((run, bodies[0]["meta"]), ({"run_id": "r1"}, {"study": "s", "score": 1.0}))
+        run, bodies = self.post(meta, refuse=True)
+        self.assertEqual((run, ["meta" in b for b in bodies]), ({"run_id": "r1"}, [True, False]))
+
+    def test_a_backend_without_meta_or_a_failing_one_posts_the_run(self):
+        def boom(run_dir, metrics):
+            raise ValueError("no traj")
+        for backend in (SimpleNamespace(), SimpleNamespace(run_meta=boom)):
+            run, bodies = self.post(backend)
+            self.assertEqual((run, bodies), ({"run_id": "r1"}, [{"seed": 1, "metrics": {"m": 1.0}}]))
+
+
+class PauseWhen(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.flag = Path(self.tmp.name) / "live"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def worker(self, jobs=(), **extra):
+        cfg = config.load(None)
+        cfg.update({"data_dir": Path(self.tmp.name) / "data", "off_file": Path(self.tmp.name) / "off", "poll_s": 0.05,
+                    "heartbeat_s": 0.1, "policy": {"nice": 0}, "pause_when": f"test -e '{self.flag}'",
+                    "backends": {"dummy": {"type": "dummy"}}, **extra})
+        return worker.Worker(cfg, client=FakeClient(jobs))
+
+    def test_command_exit_status(self):
+        self.assertFalse(idle.pause_requested(None))
+        self.assertTrue(idle.pause_requested("true"))
+        self.assertFalse(idle.pause_requested("false"))
+        self.assertTrue(idle.pause_requested("sleep 5", timeout_s=0.2))  # a hung check pauses
+        self.assertEqual(idle.unavailable_reason({}, cfg={"pause_when": "true"}), "pause_when")
+        self.assertIsNone(idle.unavailable_reason({}, cfg={"pause_when": "false"}))
+
+    def test_paused_worker_leases_nothing_then_resumes(self):
+        self.flag.touch()
+        w = self.worker()
+        w.loop(once=True)
+        self.assertEqual(w.client.paths(), ["/v1/heartbeat"])
+        self.assertEqual(w.client.calls[0][1]["state"], "paused")
+        self.flag.unlink()
+        w.loop(once=True)
+        self.assertEqual(w.client.paths()[-1], "/v1/lease")
+
+    def test_running_job_is_released_on_pause(self):
+        job = {"job_id": "j1", "backend": "dummy", "attempt": 1, "seeds": [1, 2], "spec": {"sleep_s": 30}}
+        w = self.worker([job])
+        threading.Timer(0.3, self.flag.touch).start()
+        t0 = time.time()
+        w.loop(once=True)
+        self.assertLess(time.time() - t0, 10)
+        self.assertIn(("/v1/release", {"job_ids": ["j1"]}), w.client.calls)
+        self.assertFalse([p for p in w.client.paths() if p.endswith("/complete") or p.endswith("/runs")])
+
+
+    def test_off_flag_releases_at_once_and_status_reports_it(self):
+        job = {"job_id": "j2", "backend": "dummy", "attempt": 1, "seeds": [1], "spec": {"sleep_s": 30}}
+        w = self.worker([job], heartbeat_s=60, pause_when=None)
+        off = w.cfg["off_file"]
+        threading.Timer(0.3, off.touch).start()
+        t0 = time.time()
+        w.loop(once=True)
+        self.assertLess(time.time() - t0, 5)  # well inside one 60 s heartbeat
+        self.assertIn(("/v1/release", {"job_ids": ["j2"]}), w.client.calls)
+        w.loop(once=True)
+        self.assertEqual(w.client.calls[-1][1]["stats"], {"reason": "off"})
+        status = lambda: self._status(w.cfg)
+        self.assertEqual(status(), "off")
+        off.unlink()
+        self.assertEqual(status(), "paused (off)")  # the daemon's last word until its next round
+        w.note("running", job="j3")
+        self.assertEqual(status(), "on, running job j3")
+
+    def _status(self, cfg):
+        import contextlib
+        import io
+        from unittest import mock
+        buf = io.StringIO()
+        with mock.patch.object(worker, "_systemd_unit", return_value=False), contextlib.redirect_stdout(buf):
+            worker.cmd_status(None, cfg)
+        return buf.getvalue().strip()
+
+
+class InputWatch(unittest.TestCase):
+    def test_key_events_count_and_sync_events_do_not(self):
+        from unittest import mock
+        import os
+        r, wfd = os.pipe()
+        os.set_blocking(r, False)
+        watch = idle._InputWatch()
+        with mock.patch.object(watch, "_open", side_effect=lambda: {r: "fake"}):
+            first = watch.idle_seconds()
+            self.assertIsNotNone(first)
+            time.sleep(0.3)
+            os.write(wfd, watch.EVENT.pack(0, 0, 0, 0, 0))  # EV_SYN only: not user input
+            time.sleep(0.2)
+            self.assertGreater(watch.idle_seconds(), 0.4)
+            os.write(wfd, watch.EVENT.pack(0, 0, 1, 30, 1))  # EV_KEY
+            for _ in range(50):
+                if watch.idle_seconds() < 0.2:
+                    break
+                time.sleep(0.05)
+            self.assertLess(watch.idle_seconds(), 0.2)
+
+    def test_unknown_without_devices(self):
+        from unittest import mock
+        watch = idle._InputWatch()
+        with mock.patch.object(watch, "_open", return_value={}):
+            self.assertIsNone(watch.idle_seconds())
 
 
 if __name__ == "__main__":

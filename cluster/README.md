@@ -50,8 +50,9 @@ container image driven by the `command` backend.
 | `crane_cluster/promotion.py` | Paired Wilcoxon signed-rank test (exact for n ≤ 30), Holm correction, successive halving, and the promote/extend/reject decision. |
 | `crane_cluster/hyp.py` | `crane-hyp submit|status|report`. |
 | `crane_cluster/idle.py` | Nice/ionice, quiet hours, user-idle detection (X11, logind, Windows, macOS). |
-| `crane_cluster/gitcache.py` | One bare mirror per repo; detached checkouts at exact commits. |
-| `install/` | `install.sh` (systemd user unit) and `install.ps1` (scheduled task). |
+| `crane_cluster/gitcache.py` | One bare mirror per repo; detached (optionally sparse) checkouts at exact commits. |
+| `crane_cluster/provision.py` | What a joining host gets (D-20261102-17): tools, repos, backends, `tools.json`. |
+| `install/` | `install.sh` (systemd user unit), `install.ps1` (scheduled task), `provision.yaml` (the plan). |
 | `examples/` | `worker.yaml`, `hypothesis.yaml`. |
 | `tests/` | Python unit tests and `e2e_local.py`. |
 
@@ -70,7 +71,10 @@ webhook sets. Every job therefore records the commit it ran.
 what each worker reports (detected, then overridden by its YAML `caps`) and the
 backends it offers. The worker's availability `policy` adds two coordinator-side
 rules: `max_est_minutes` refuses long jobs, and `require_tags` reserves a machine
-for tagged jobs. Quiet hours and pause-on-activity are enforced by the worker.
+for tagged jobs. Quiet hours and pause-on-activity are enforced by the worker, as is
+a host's own rule: `pause_when: <shell command>` in the worker YAML runs between jobs
+and on every heartbeat, and while it exits 0 the worker releases its lease (no attempt
+penalty) and leases nothing; it resumes once the command exits nonzero.
 
 **Leases**: a lease lasts `LEASE_TTL_SECONDS`, and each heartbeat extends it. When a
 worker vanishes, its lease expires and the job is requeued. A job that has used
@@ -89,6 +93,16 @@ bags) expires after `raw_retention_days` (`PUT /v1/admin/retention`, default
 cron sweep deletes expired raw objects and keeps their rows with `deleted_at`.
 Uploads are proxied, so a single file must fit the Workers request-body limit
 (`MAX_ARTIFACT_MB`, default 95).
+
+**Run meta and trajectories**: a backend may also report a run's `run_meta(run_dir, metrics)`, sent
+with the run (`meta`) and stored in `run_meta` (migration `0002`): study, iteration, params, score,
+outcome, progress, validity, course and build hashes and the name of its trajectory artifact. The
+`unity` and `fastsim` backends record a `run.ctraj` (crane-traj/1, `theater/traj.py`, a few hundred KB
+at most), stamp it with the job's `theater` spec (study, iteration, insight, score_metric) or its
+hypothesis and stage, and upload it as a `summary` artifact, so it never expires. `GET /v1/runs/query`
+(viewer) selects runs by study or hypothesis, iterations, outcome and per-iteration top k; the ghost
+theater's `python3 -m theater select` turns that into a render manifest. A coordinator that refuses a
+meta never costs the run: the worker posts it again without.
 
 **Hypothesis**: a claim, a metric, a direction, a baseline ref, variants (refs plus
 optional params), a scenario family, seeds, a run budget, and a list of stages,
@@ -116,12 +130,54 @@ powershell -ExecutionPolicy Bypass -File install\install.ps1 -Coordinator https:
 ```
 
 The installer copies `crane_cluster` (no pip), writes `~/.config/crane-cluster/worker.yaml`
-if missing, joins with the invite (the token goes to `~/.config/crane-cluster/token`,
-mode 600) and starts the service. Configure backends, caps and policy in the YAML
+if missing, provisions the host, joins with the invite (the token goes to `~/.config/crane-cluster/token`,
+mode 600) and starts the service.
+
+Provisioning (`install/provision.yaml`, run by `python -m crane_cluster.provision`; `--minimal` /
+`-Minimal` skips it) is user-level and idempotent, so a re-run upgrades: uv and a venv with the
+packages (numpy, pyyaml, py_trees, mcap, mcap-ros2-support); git (Windows: portable MinGit from the
+latest git-for-windows release in `%USERPROFILE%\Tools\MinGit`; Linux: the system git, else an owner
+step); a static ffmpeg (BtbN) unless one is on PATH; the .NET SDK (`dotnet-install`, for crane's course
+generator) unless the system has it; a Vulkan check; a Unity player (`--player ZIP|DIR|URL`; none is
+published on the coordinator, a player is over its artifact limit) and `UnityEngine.CoreModule.dll`
+(`--unity-managed DIR|DLL|URL`, else a Unity editor or a Mono player on the host); and the plan's repos,
+mirrored in the worker's git cache and checked out at main under `<data dir>/repos/<name>`. Each plan
+backend whose requirements are met and that the YAML lacks is added to it (`fastsim`, `fastsim_roboboat`,
+`unity`). Tool folders and environment go to `tools.json` beside the config, which the worker puts on
+its PATH at start (no system PATH change). Detected tags join the YAML's: the os, `gpu`, `vulkan` and the
+tools found (`git`, `ffmpeg`, `dotnet`, `docker`). A re-run restarts the worker when it holds no job. Configure backends, caps and policy in the YAML
 (see `examples/worker.yaml`), then restart the service. Re-run the installer
 without `--invite` to update the code. A host that must never run jobs opts out
 with an empty `/etc/crane-cluster/deny`. On macOS without systemd, the installer
-prints the run command.
+prints the run command. `--memory-max 6G` caps the service and its jobs (systemd
+`MemoryMax`, no swap).
+
+Turning a worker on and off (`crane-worker` is in `~/.local/share/crane-cluster/bin`):
+
+```sh
+crane-worker off      # no jobs until `on`: the current job is released now (no attempt penalty),
+                      # survives reboots (flag ~/.config/crane-cluster/off; the service is stopped and disabled)
+crane-worker on       # removes the flag, enables and starts the service
+crane-worker status   # off | paused (reason) | on, running job J | on, idle
+```
+
+On Windows it is `%LOCALAPPDATA%\crane-cluster\bin\crane-worker.cmd on|off|status`: `off` writes the flag
+and disables the scheduled task (the running worker releases its job and idles), `on` enables and starts it.
+
+Pause rules a host can set in its YAML: `policy.quiet_hours`, `policy.pause_on_activity`
+with `policy.idle_seconds` (Linux reads keyboard/mouse activity from `/dev/input`
+when the user may, e.g. the `input` group, so it works under Wayland; else
+`xprintidle` or logind), and `pause_when: <shell command>` (exit 0 = pause).
+
+Windows: `install.ps1` takes Python from `-Python`, else makes a uv venv
+(`%LOCALAPPDATA%\crane-cluster\venv`; uv is downloaded to `~\.local\bin` when missing), else uses
+`python`/`py` (the Microsoft Store stubs don't count).
+`-Background` registers `crane-worker` as an S4U task: it runs whether or not anyone is logged in,
+in session 0, so no window it or a player opens ever reaches a desktop, and a repeating trigger
+restarts it after a reboot. Session 0 can't see the user's input, so `-Background` also registers
+`crane-idleprobe` (at logon, hidden, in the desktop session); it writes the desktop's idle time to
+`%LOCALAPPDATA%\crane-cluster\input-idle.json` and `pause_on_activity` reads it (no fresh report:
+nobody is logged in, never paused).
 
 Isolation: each job gets `CRANE_PORT_BASE` and `CRANE_ISOLATION_ID` (template fields
 `{port_base}`, `{isolation_id}`), so a backend can derive non-overlapping ports or
@@ -144,6 +200,38 @@ class MyBackend(Backend):
 
 Register it in the worker YAML as `mine: {type: "my_pkg.module:MyBackend", ...options}`.
 
+### crane backends (`backends/`, outside the domain-agnostic core)
+
+- `fastsim` (`backends.fastsim:ClusterBackend`): the fast-sim core per seed. With a spec `repo` the
+  workdir is inside that checkout; on a host without git, the option `root` (the host's crane copy)
+  resolves a relative `workdir`, so one job runs anywhere. A copy names its commit in a `COMMIT`
+  file at its root (`<sha>[ dirty]`), which goes into every run identity.
+- `unity` (`backends.unity:ClusterBackend`): a crane player per seed, without ROS or SITL: the
+  course comes from `--crane-course-family` and the seed, the run is the player's benchmark, and
+  the metrics are the numeric leaves of `result.json` plus `course_ready` and `player_s`
+  (`course_truth.json`, `player.log` are artifacts). `batchmode: true` (default) renders on the
+  GPU without a window; `false` is refused where a window would be visible. Full-stack jobs (Nav2,
+  MAVROS, the ROS TCP endpoint) need the ROS workspace and stay Linux-only: give them `needs.os: linux`.
+  A player is a few hundred MB, over the artifact limit, so it is copied to each host (scp) and
+  named by `player:`; multipart or presigned R2 upload would let workers fetch it themselves.
+
+### Hosts
+
+- **innovation** (Linux): `crane-worker.service`, `~/.config/crane-cluster/worker.yaml`,
+  tags `innovation, nlc`; fastsim from a crane checkout (`path`/`root`).
+- **simwin** (`ssh simwin`, Windows 11 "COLLIN", user Mrmag, i7-12700 20 threads, RTX 3060 12 GB,
+  16 GB): `install.ps1 -Background -UnityManaged <UnityEngine.CoreModule.dll of 6000.5.10f1>`, tags
+  `simwin, windows, nlc`, backends `fastsim`, `fastsim_nlc`, `fastsim_roboboat` and `unity`. Tools in
+  `%USERPROFILE%\Tools` (MinGit, ffmpeg, dotnet, unity-managed), repos in `%LOCALAPPDATA%\crane-cluster\repos`.
+  The crane copy for `fastsim`/`unity` is `%LOCALAPPDATA%\crane-cluster\crane` (`cluster/` and `fastsim/`
+  plus `COMMIT`). The `unity` player `%LOCALAPPDATA%\crane-cluster\players\CRANE-Worker-Windows\CRANE.exe`
+  (`CranePerformanceBuild.BuildLinuxWorker --crane-build-target windows64`, built on Linux) is not on the
+  host as of 2026-11-02: give it with `-Player`. Config `%APPDATA%\crane-cluster\worker.yaml`, log
+  `%LOCALAPPDATA%\crane-cluster\worker.log`. Update: copy `cluster/` there and re-run the installer.
+  Its ALD (Ollama) LLM tasks are paused for the cluster (owner, 2026-11-02). To resume them:
+  `Enable-ScheduledTask ald-worker; Enable-ScheduledTask ald-wake; Start-ScheduledTask ald-worker`
+  (`ald-install-once` was left as is). To pause the cluster there instead: `Disable-ScheduledTask crane-worker`.
+
 ## Testing
 
 ```sh
@@ -160,14 +248,16 @@ halving, stage 1 and stage 2 to `candidate`.
 
 ## Deploying
 
-Nothing is deployed by default, and `wrangler.toml` carries a placeholder database id.
-From `coordinator/`:
+The coordinator runs at `https://crane.lunarz.dev`; `wrangler.toml` holds its database id,
+bucket and custom domain, and the admin token and webhook secret live in
+`~/.config/crane-cluster/secrets.env` on the deploying machine. A fresh deployment, from
+`coordinator/`:
 
 ```sh
 npm ci
 npx wrangler login
 npx wrangler d1 create crane-cluster            # copy database_id into wrangler.toml
-npx wrangler r2 bucket create crane-cluster
+npx wrangler r2 bucket create crane-cluster-artifacts
 npx wrangler d1 migrations apply crane-cluster --remote
 openssl rand -base64 32 | npx wrangler secret put ADMIN_TOKEN
 openssl rand -hex 32    | tee /dev/stderr | npx wrangler secret put GITHUB_WEBHOOK_SECRET
