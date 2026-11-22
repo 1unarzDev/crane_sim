@@ -5,6 +5,66 @@ simulation platform for developing navigation systems that can be reused across 
 underwater, ground, and surface vehicles. Unity supplies environment physics and simulated
 sensors; ROS 2 supplies the planning, navigation, estimation, and control stack.
 
+## Screenshots
+
+<p align="center"><img src="Docs/media/readme/render_master.jpg" alt="Boat, AUV and drone in one scene" width="80%"></p>
+
+Two kinds of picture are shown and each caption says which. **Sim** frames are rendered by CRANE
+(Unity HDRP) from recorded or live simulation runs. **Render** frames are offline key art
+(Blender Cycles) built from the same CAD and URDF assets; they are illustrations, not simulation
+output. Nothing here is measured on hardware.
+
+<table>
+  <tr>
+    <td width="33%"><img src="Docs/media/readme/roboboat_route_wide.jpg" alt="RoboBoat route from above"><br><sub><b>Surface · sim.</b> Gate, U-turn and slip dock: one recorded run replayed with HDRP water.</sub></td>
+    <td width="33%"><img src="Docs/media/readme/roboboat_dock_close.jpg" alt="Boat entering the slip"><br><sub><b>Surface · sim.</b> Final approach into the slip, close view.</sub></td>
+    <td width="33%"><img src="Docs/media/readme/roboboat_unity_vs_numpy.jpg" alt="Unity and NumPy plants overlaid"><br><sub><b>Surface · sim.</b> Unity plant (gold) against the fast NumPy plant (silver), same controller and seed.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="Docs/media/readme/render_boat_golden.jpg" alt="RoboBoat at golden hour in a buoy course"><br><sub><b>Surface · render.</b> The team boat in a RoboBoat-style course at golden hour.</sub></td>
+    <td><img src="Docs/media/readme/render_boat_dock_night.jpg" alt="RoboBoat docking at night"><br><sub><b>Surface · render.</b> Night docking with harbour lights.</sub></td>
+    <td><img src="Docs/media/readme/render_boat_uncertainty.jpg" alt="RoboBoat in rain with uncertainty rings along its route"><br><sub><b>Surface · render.</b> Position uncertainty drawn along the planned route, in rain (illustrative).</sub></td>
+  </tr>
+  <tr>
+    <td><img src="Docs/media/readme/sub_course_top.jpg" alt="RoboSub course in a pool from above"><br><sub><b>Underwater · sim.</b> RoboSub-style course in CRANE-Sub: gate, slalom, bins and octagon, from above.</sub></td>
+    <td><img src="Docs/media/readme/sub_rov_pool.jpg" alt="BlueROV2 Heavy in the pool"><br><sub><b>Underwater · sim.</b> BlueROV2 Heavy in the competition pool.</sub></td>
+    <td><img src="Docs/media/readme/sub_course_view.jpg" alt="Underwater course view with slalom poles"><br><sub><b>Underwater · sim.</b> Course view at depth: slalom poles, task boards, octagon.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="Docs/media/readme/render_sub_gate.jpg" alt="Two AUVs passing a gate"><br><sub><b>Underwater · render.</b> The team AUV and a BlueROV2 Heavy at the gate task.</sub></td>
+    <td><img src="Docs/media/readme/render_sub_window.jpg" alt="AUVs seen from below through Snell's window"><br><sub><b>Underwater · render.</b> Seen from below, through Snell's window.</sub></td>
+    <td><img src="Docs/media/readme/render_sub_split.jpg" alt="Split-waterline view of an AUV"><br><sub><b>Underwater · render.</b> Split waterline, open water.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="Docs/media/readme/forest_aerial_wide.jpg" alt="Procedural forest from the air"><br><sub><b>Aerial · sim.</b> Procedural forest, wide aerial view.</sub></td>
+    <td><img src="Docs/media/readme/forest_search_orbit.jpg" alt="Drone search orbit with a detection"><br><sub><b>Aerial · sim.</b> Forest search: orbit around a detected person.</sub></td>
+    <td><img src="Docs/media/readme/forest_onboard_rgb.jpg" alt="Onboard camera view under the canopy"><br><sub><b>Aerial · sim.</b> Onboard RGB camera under the canopy.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="Docs/media/readme/render_drone_chase.jpg" alt="Quadrotor flying through a pine forest"><br><sub><b>Aerial · render.</b> AOS 7 V5 search drone threading a pine forest.</sub></td>
+    <td><img src="Docs/media/readme/render_drone_hero.jpg" alt="Quadrotor studio shot"><br><sub><b>Aerial · render.</b> The drone from its parts-level CAD (1.784 kg).</sub></td>
+    <td><img src="Docs/media/readme/render_drone_exploded.jpg" alt="Exploded view of the drone"><br><sub><b>Aerial · render.</b> Exploded view: frame, flight controller, Jetson, depth camera, lidar, motors.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="Docs/media/readme/render_real_to_sim.jpg" alt="Drone half rendered, half as a point-cloud twin"><br><sub><b>Digital twin · render.</b> One drone, split between its model and its point-cloud twin.</sub></td>
+    <td><img src="Docs/media/readme/render_lidar.jpg" alt="Forest lidar point cloud with a flight path"><br><sub><b>Data art · render.</b> Forest lidar point cloud coloured by height, with a flight path.</sub></td>
+    <td><img src="Docs/media/readme/render_search_routes.jpg" alt="Two drones with route ribbons over a forest"><br><sub><b>Multi-robot · render.</b> Two search drones' routes over the canopy, a beacon at the found person (illustrative).</sub></td>
+  </tr>
+</table>
+
+More frames, with run identifiers and render notes, live on the research branches:
+[`research/decisioncal`](../../tree/research/decisioncal/Tools/DecisionCal/sprint/images) (surface),
+[`research/drone-sim`](../../tree/research/drone-sim/Docs/DroneVisuals) (aerial) and
+[`research/crane-sub`](../../tree/research/crane-sub) (underwater).
+
+## Modular fleet (CRANE)
+
+The modular mecanum ground fleet (docking, coupled carry, reconfiguration) is simulated in CRANE and in
+a fast Python model. Its pictures are withdrawn while the rover CAD is revised. Code:
+[`research/fleet`](../../tree/research/fleet) (CRANE integration),
+[`research/fleet-cad`](../../tree/research/fleet-cad) (CAD, URDFs, C# capability and docking libraries) and
+[`research/fleet-scenes`](../../tree/research/fleet-scenes) (test scene families).
+
 The project is currently strongest in aquatic simulation. Its production scenes use Unity
 HDRP water for both the rendered environment and physical water queries used by buoyancy and
 hydrodynamics. The same component model also supports land and aerial robots through reusable
