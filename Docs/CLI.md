@@ -86,6 +86,27 @@ What you'll see: the down line.
 
 raw: `Tools/RoboBoat/sim_up down`; --json: `crane.sim.down/1`
 
+### crane sim restart
+
+```sh
+crane sim restart nav
+crane sim restart player --json
+```
+
+Restart one part of the running world and keep the rest: nav (only the Nav2 nodes, so new nav2_limits in the state take effect), ros (the ROS container; the player stays) or player.
+
+What you'll see: one line per step, then `crane sim: PART restarted, ready: ...` and next:. --json: {schema, restarted, ready, at, status}.
+
+nav stops the nav nodes named by the domain recipe (tiers.T2.ros.restart.nav) inside the ROS container, starts them again from the same launch (only:=navigation), and waits up to the recipe's ready_s (90 s) for bt_navigator to be active; a domain without the recipe refuses and names `restart ros`. ros re-runs the saved docker run, waits up to 60 s for the endpoint and 120 s for the ready nodes. player re-runs the saved player argv, waits up to 300 s (SIM_UP_READY_S) for the course. Nav goals in flight are lost. Exit 0 ok, 1 failed, 2 usage, config or nothing running, 75 timed out waiting.
+
+| Param | Type | Description |
+|---|---|---|
+| `what` | str | The part to restart. One of `nav`, `ros`, `player`. |
+| `--json` | bool | One JSON document. |
+| `--domain` | str | config/domains/DOMAIN.yaml (default boat). |
+
+raw: `docker exec CONTAINER pkill ...; docker exec -d CONTAINER ros2 launch ...`; --json: `crane.sim.restart/1`
+
 ### crane sim status
 
 ```sh
@@ -164,6 +185,10 @@ What you'll see: one line per seed (run dir, outcome, sim and wall time), then r
 | `--generate` | bool | Regenerate the seeds' scenarios (missing ones are always made). |
 | `--allow-dirty` | bool | Run an adapter tree with uncommitted changes. |
 | `--force` | bool | Move a run dir holding another run (or an incomplete one) to <dir>.stale-N and rerun it; without it such a dir is refused and matching ones are reused. |
+| `--engine` | str | fastsim: one scalar episode per seed; batched: every seed at once on the batched engine (Docs/Engine.md). One of `fastsim`, `batched`. (default `fastsim`) |
+| `--backend` | str | With --engine batched: numpy (float64 reference), numba (every core) or jax (GPU). One of `numpy`, `numba`, `jax`. (default `numba`) |
+| `--dtype` | str | With --engine batched: default float64; jax on a consumer GPU wants float32 (bench/RESULTS.md). One of `float64`, `float32`. |
+| `--record` | int | With --engine batched: also write traj.ctraj with every K-th track row (default: run.json, events.jsonl, metrics.json only). |
 | `--astro-test` | str | An astro test or group (still, couple-*, speed-*, steps-*, nav2, all) at T0/T1, with metrics named as astro's result fields. |
 | `--card` | str | With --astro-test: a profile JSON, a plant card or a factorial manifest (repeatable). |
 | `--tests` | path | With --astro-test: astro's tests file or a bundle holding one. |
@@ -182,62 +207,185 @@ A study spec: arms x axes x seed blocks, run locally or on the cluster.
 ### crane study init
 
 ```sh
-crane study init --domain boat > study.yaml
+crane study init --out study.yaml
+crane study init --domain boat > boat_study.yaml
 ```
 
-Write a study spec (crane.study/1) to start from.
+Write a commented crane.study/1 spec to start from (stdout, or --out FILE).
 
-Not yet available; today use `a hypothesis.yaml beside your runs`.
+What you'll see: the spec on stdout, or `wrote FILE` and next:.
+
+| Param | Type | Description |
+|---|---|---|
+| `--domain` | str | The domain its sim arms run (default toy). |
+| `--out` | path | Write the spec here instead of stdout. |
+| `--force` | bool | Overwrite FILE. |
+| `--json` | bool | One JSON document on stdout (JSONL for streams). |
+
+--json: `crane.study.init/1`
 
 ### crane study plan
 
 ```sh
-crane study plan study.yaml
+crane study plan examples/studies/toy_paired.yaml
+crane study plan examples/studies/boat_cards.yaml --json
 ```
 
-Print the jobs a study spec compiles to (local batch or rc-job/1).
+Count what a study spec compiles to: cells, units, jobs and estimated time per stage, with what is already cached. Nothing runs.
 
-Not yet available; today use `crane run --domain D --seeds A:B --dry-run`.
+What you'll see: one row per stage (tiers, cells, units, done, held-out units, jobs, est, per job), the seed blocks and splits, pending adaptive stages, then next:. --json adds jobs[] (job_id, cell, seeds, est_seconds, kind, campaign, purpose, expect, pin, argv): the cluster compiler's input.
+
+A spec error is one line naming the key and the fix (exit 2). Estimates use pack.unit_s; jobs pack a cell's seeds to about pack.target_s (default 900 s) each.
+
+| Param | Type | Description |
+|---|---|---|
+| `spec` | path | The study spec (YAML). |
+| `--stage` | str | Only this stage. |
+| `--block` | str | Only this seed block or split. |
+| `--out` | path | The study output to count done units in (default ~/.cache/crane/studies/NAME). |
+| `--json` | bool | One JSON document with jobs[]. |
+
+--json: `crane.study.plan/1`
 
 ### crane study run
 
 ```sh
-crane study run study.yaml
+crane study run examples/studies/toy_paired.yaml --max-workers 4
+crane study run examples/studies/toy_paired.yaml --block test --confirm
+crane study run examples/studies/adaptive.yaml --stage V
 ```
 
-Run a study: resume, progress, held-out guard.
+Run a study locally: every stage in order (or --stage), resuming from the unit cache; held-out blocks wait for --block B --confirm and a committed targets file.
 
-Not yet available; today use `crane run --domain D --tier T --seeds A:B per arm`.
+What you'll see: a progress line per minute, then one row per stage (cells, units, ran, reused, failed), the held-out blocks skipped, where the rows and manifest are, and next:.
+
+OUT/progress.json is rewritten at least every 60 s (CRANE_RUN_DIR overrides where). Units are cached in OUT/cache/records.jsonl on (study, stage, arm, cell hash, seed, card hash, code commit) as each finishes; rerunning the same command runs only the missing ones. A held-out block refuses (exit 2) without --confirm, or when the spec's targets file is not committed, has local changes or is not older than now. Exit 0 ok, 1 units failed, 2 spec, usage or refusal.
+
+| Param | Type | Description |
+|---|---|---|
+| `spec` | path | The study spec (YAML). |
+| `--stage` | str | Only this stage (its select stage must be done). |
+| `--block` | str | Only this seed block or split (a held-out one needs --confirm). |
+| `--where` | str | local runs here; cluster: use crane study compile, then research submit. One of `local`, `cluster`. (default `local`) |
+| `--confirm` | bool | Run held-out blocks (needs the committed targets file). |
+| `--max-workers` | int | Worker processes. (default `1`) |
+| `--out` | path | The study output (default ~/.cache/crane/studies/NAME). |
+| `--json` | bool | One summary document; progress lines go to stderr. |
+| `--dry-run` | bool | Print the plan (as study plan); run nothing. |
+| `--quiet` | bool | Only results and failures. |
+
+--json: `crane.study.run/1`
 
 ### crane study status
 
 ```sh
-crane study status study.yaml
+crane study status examples/studies/toy_paired.yaml
+crane study status ~/.cache/crane/studies/toy_paired
 ```
 
-A study's progress per cell.
+A study's progress per stage and block, failures with a sample traceback, and interim per-arm means on dev blocks only (held-out blocks: progress only).
 
-Not yet available; today use `crane heavy status, or crane cluster status`.
+What you'll see: one row per stage and block (role, units, done, %), the progress.json line, the latest failure and its traceback tail, interim dev means per arm, then next:. Exit 1 when units failed.
+
+| Param | Type | Description |
+|---|---|---|
+| `target` | path | A spec, or a study output dir. |
+| `--out` | path | With a spec: its output (default ~/.cache/crane/studies/NAME). |
+| `--json` | bool | One JSON document. |
+
+--json: `crane.study.status/1`
 
 ### crane study report
 
 ```sh
-crane study report study.yaml
+crane study report ~/.cache/crane/studies/toy_paired
+crane study report /tmp/study --metric succeeded --json
 ```
 
-Paired analysis per cell (bootstrap, sign-flip, Holm) through judge.stats.
+Paired analysis of a study output: each arm minus the baseline per cell, paired on the seed (bootstrap CI, sign-flip permutation, Holm across cells), via judge.stats.
 
-Not yet available; today use `crane compare A B`.
+What you'll see: the pooled table (stage, block, arm-baseline, metric, seeds, cells, diff, 95% CI, p, cells with Holm p < 0.05), held-out blocks still running, and where report.md / report.json went.
+
+Reads OUT/manifest.json and its rows (or every */manifest.json under OUT, as a fetched cluster output). A held-out block enters only when all its units are done.
+
+| Param | Type | Description |
+|---|---|---|
+| `out` | path | A study output dir. |
+| `--baseline` | str | The arm the others are compared with (default the spec's). |
+| `--metric` | str | Only these metrics (repeatable). |
+| `--bootstrap` | int | Bootstrap resamples. (default `2000`) |
+| `--json` | bool | One JSON document (also written to OUT/report.json). |
+
+--json: `crane.study.report/1`
 
 ### crane study promote
 
 ```sh
-crane study promote study.yaml --top 5
+crane study promote examples/studies/adaptive.yaml --stage V
 ```
 
-Rerun a stage's top-k at a higher tier.
+Freeze an adaptive stage's selection (top-k of the stage it reads) into a spec whose stage names the chosen arms, to run here or send to the cluster.
 
-Not yet available; today use `crane run --tier T1 on the chosen seeds`.
+What you'll see: the ranking (rank, group, mean, n, chosen) and the written spec, then next:.
+
+| Param | Type | Description |
+|---|---|---|
+| `spec` | path | The study spec (YAML). |
+| `--stage` | str | The stage with select:. |
+| `--out` | path | The study output holding the source stage (default ~/.cache/crane/studies/NAME). |
+| `--write` | path | Where the promoted spec goes (default SPEC.STAGE.yaml beside the spec). |
+| `--json` | bool | One JSON document. |
+
+--json: `crane.study.promote/1`
+
+### crane study run-cell
+
+```sh
+crane study run-cell study.yaml --cell JOB_ID --out /workspace/out/STUDY/JOB_ID
+```
+
+Run one cell or one packed job of a study into DIR: what a cluster job runs (rows, manifest.json with sha256, metrics.json, progress.json).
+
+What you'll see: one line: ran, reused, failed, rows and DIR. Exit 1 when units failed, 2 a refusal.
+
+JOB_ID is a jobs[].job_id of crane study plan --json (CELL_ID, or CELL_ID.jK for one seed chunk). Held-out cells need --confirm and the committed targets file, as study run, or on a box with no git checkout --targets-sha256 from the compiled job. metrics.json holds at most 1000 finite numbers; for held-out cells only unit counts.
+
+| Param | Type | Description |
+|---|---|---|
+| `spec` | path | The study spec (YAML). |
+| `--cell` | str | The cell or job id. |
+| `--out` | path | The job output dir. |
+| `--seeds` | str | Only these of its seeds. |
+| `--confirm` | bool | Run a held-out cell. |
+| `--targets-sha256` | str | The targets file hash the submit side checked in git (crane study compile pins it); stands in for git on a box. |
+| `--json` | bool | One JSON document. |
+
+--json: `crane.study.run_cell/1`
+
+### crane study compile
+
+```sh
+crane study compile examples/studies/toy_paired.yaml --write /tmp/jobs.json
+crane study compile examples/studies/toy_paired.yaml --block test --confirm --json
+```
+
+Compile a study's jobs to rc-job/1 bodies for the research cluster: one crane_batch or gpu_command job per cell seed chunk (5-30 min), each running crane study run-cell through crane-batch. The compiler crane cluster submit uses.
+
+What you'll see: {jobs: [rc-job/1 ...]} on stdout, or `N jobs in FILE` and next: research submit.
+
+Needs purpose (20-600 chars, no local path) and pack.unit_s. Jobs pin crane_ml (and the spec's repo) at the exact commit, carry dedup ids from the unit keys and the commit, needs from pin:, campaign and expect; units in the study's unit cache are left out; field data is refused. Held-out jobs are left out without --confirm; with it the targets file must be committed, clean and older than now (checked here in git), and each held-out job pins its sha256, which crane-batch passes to run-cell as --targets-sha256 for the box to check. Exit 2 on a refusal.
+
+| Param | Type | Description |
+|---|---|---|
+| `spec` | path | The study spec (YAML). |
+| `--stage` | str | Only this stage. |
+| `--block` | str | Only this seed block or split. |
+| `--confirm` | bool | Include held-out jobs (needs the committed targets file). |
+| `--allow-dirty` | bool | Compile with uncommitted changes (jobs run the commit). |
+| `--write` | path | Write {jobs: [...]} here instead of stdout. |
+| `--json` | bool | One JSON document with jobs[]. |
+
+--json: `crane.study.compile/1`
 
 ## runs
 
@@ -246,52 +394,109 @@ The local run index: list, show, query, diff.
 ### crane runs ls
 
 ```sh
-crane runs ls --domain boat
+crane runs ls --domain boat --tier T1
+crane runs ls --study nlc08 --metric time --limit 20
 ```
 
-List local runs, newest first.
+List indexed runs, newest first: crane.run/1 dirs, fastsim run dirs and study outputs (manifest.json).
 
-Not yet available; today use `crane board ~/.cache/crane/runs`.
+What you'll see: an aligned table (run, domain, tier, seed, outcome, arm, created, any --metric columns, path), then shown/matched/indexed counts and next:. A new, empty index first indexes ~/.cache/crane/runs.
 
-### crane runs show
+The index is ~/.cache/crane/index.sqlite (CRANE_INDEX moves it); crane runs index ROOT adds roots. --cluster adds the coordinator's runs of --study (GET /v1/runs/query, read-only; CRANE_COORDINATOR, and CRANE_VIEWER_TOKEN or CRANE_TOKEN); offline it says so on stderr and lists the local runs. A held-out run that is not done is sealed: outcome and metrics read `sealed`, none are stored, and stderr says how many.
 
-```sh
-crane runs show RUN_ID
-```
+| Param | Type | Description |
+|---|---|---|
+| `--domain` | str | Only this domain. |
+| `--tier` | tier | Only this tier. One of `T0`, `T1`, `T2`, `abstract`, `dynamic`, `unity`. |
+| `--study` | str | Only this study. |
+| `--where` | str | A condition, as crane runs query --where. |
+| `--metric` | str | Show this metric as a column (repeatable). |
+| `--limit` | int | At most this many rows (0: all). (default `50`) |
+| `--cluster` | bool | Also the coordinator's runs of --study. |
+| `--json` | bool | One JSON document: {schema, index, n, matched, indexed, runs}. |
 
-One run's header, metrics and files.
-
-Not yet available; today use `cat RUN/run.json`.
+raw: `sqlite3 ~/.cache/crane/index.sqlite "SELECT * FROM runs"`; --json: `crane.runs.list/1`
 
 ### crane runs query
 
 ```sh
-crane runs query --where tier=T1
+crane runs query --where "outcome=TIMEOUT and tier=T1 and metric.time>120"
+crane runs query --where "arm in (a, b) and not dirty=true" --metric min_clearance_m
 ```
 
-Runs matching --where.
+Runs matching --where: FIELD OP VALUE joined by and / or / not and parentheses; FIELD is a column or metric.NAME.
 
-Not yet available; today use `crane board ~/.cache/crane/runs`.
+What you'll see: the crane runs ls table for the matching runs. A bad expression is one line naming the column and an example (exit 2).
+
+OP is = != < <= > >= or ~ (glob; a value without * or ? matches anywhere) or in (A, B). Columns: run_id, path, source, domain, tier, kind, seed, card, backend, dtype, commit, dirty, outcome, created, study, stage, arm, block, run_sha256, sealed. A sealed (held-out, not done) run has no outcome or metrics, so metric terms never match it. `null` tests for a missing value; commit= and run_id= take a hex prefix. Parsed to SQL with bound parameters, never evaluated.
+
+| Param | Type | Description |
+|---|---|---|
+| `--where` | str | The condition. |
+| `--metric` | str | Show this metric as a column (repeatable). |
+| `--limit` | int | At most this many rows (0: all). (default `50`) |
+| `--study` | str | With --cluster: the study the coordinator selects. |
+| `--cluster` | bool | Also the coordinator's runs of --study. |
+| `--json` | bool | One JSON document, as crane runs ls. |
+
+--json: `crane.runs.list/1`
+
+### crane runs show
+
+```sh
+crane runs show 3fa2c1d0
+crane runs show ~/.cache/crane/runs/toy/T0/base-1a2b3c4d/base/s3
+```
+
+One run: its meta, metrics and files.
+
+What you'll see: meta (run, path, source, domain, tier, seed, card, commit, outcome, study fields, identity hashes), the metrics, the files with sizes, then next: crane view RUN.
+
+| Param | Type | Description |
+|---|---|---|
+| `run` | str | A run dir, or a run_id (a prefix will do) from the index. |
+| `--json` | bool | One JSON document: {schema, run, meta, files, next}. |
+
+--json: `crane.runs.show/1`
 
 ### crane runs diff
 
 ```sh
-crane runs diff RUN_A RUN_B
+crane runs diff 3fa2c1d0 77b0e9aa
 ```
 
-Two runs' configs and metrics side by side.
+Two runs' meta and metric deltas, and why their identities differ (config, scenario, adapter, seed, core).
 
-Not yet available; today use `crane compare A B`.
+What you'll see: `identity: the same run` or which identity parts differ with the changed keys (config and adapter keys old -> new, the scenario names, the seeds, the core commits), the meta fields that differ, then each differing metric with A, B and B-A.
+
+| Param | Type | Description |
+|---|---|---|
+| `a` | str | A run dir or run_id. |
+| `b` | str | A run dir or run_id. |
+| `--json` | bool | One JSON document: {schema, same_run, identity, meta, metrics}. |
+
+--json: `crane.runs.diff/1`
 
 ### crane runs index
 
 ```sh
-crane runs index
+crane runs index ~/.cache/crane/runs /tmp/study-out
+crane runs index --rebuild
 ```
 
-Rebuild the local run index.
+Index the runs under ROOTs (default: the roots indexed before, else ~/.cache/crane/runs); incremental by mtime, then sha256.
 
-Not yet available; today use `crane board ~/.cache/crane/runs`.
+What you'll see: each root, then `N records under R root(s): added, changed, unchanged, removed; total indexed`.
+
+Reads crane.run/1 dirs, fastsim run dirs (their crane.run/1 meta, nothing written) and study outputs (manifest.json crane.data.manifest/1 with metrics.json). Records gone from a root are dropped, and so is a remembered root that is gone. Hidden and *.stale-N dirs are skipped. Held-out records stay sealed until done (the record says complete, or every progress.json up to the root is phase done) and are reread each time.
+
+| Param | Type | Description |
+|---|---|---|
+| `roots` | list | Directories to index. |
+| `--rebuild` | bool | Drop every row first and read everything again. |
+| `--json` | bool | One JSON document with the counts. |
+
+--json: `crane.runs.index/1`
 
 ## repro
 
@@ -300,12 +505,24 @@ Rerun one run and check it reproduces.
 ### crane repro
 
 ```sh
-crane repro RUN_ID --check
+crane repro 3fa2c1d0 --check
+crane repro ~/.cache/crane/runs/toy/T0/base-1a2b3c4d/base/s3
 ```
 
-Rerun one run from its record and check it reproduces.
+Rerun one run at its recorded commit (a temporary git worktree) and compare run_sha256, the files and the metrics.
 
-Not yet available; today use `crane run with the run.json seed, config and overrides, then crane compare`.
+What you'll see: run_sha256, tree_sha (or the first differing file) and metrics, each same or differs, then `repro: reproduced` or the rerun kept for crane runs diff. With --check, exit 1 when it does not reproduce.
+
+Reruns fastsim runs (T0/T1): that commit's fastsim on the scenario file in the run dir, with the recorded config and provenance. Refuses with one line (exit 2) a run made from a dirty tree (its diff sha when recorded), a commit no repository here has, or a non-fastsim record. The worktree is always removed; your checkout is never touched.
+
+| Param | Type | Description |
+|---|---|---|
+| `run` | str | A run dir, or a run_id from the index. |
+| `--check` | bool | Exit 1 when the rerun differs. |
+| `--timeout` | int | Seconds the rerun may take. (default `1800`) |
+| `--json` | bool | One JSON document (crane.repro/1). |
+
+raw: `git worktree add --detach TMP COMMIT, then fastsim.run.simulate on the recorded inputs`; --json: `crane.repro/1`
 
 ## data
 
@@ -314,32 +531,75 @@ Datasets from runs: export, schema, splits.
 ### crane data export
 
 ```sh
-crane data export RUNS --format npz --out /tmp/ds
+crane data export ~/.cache/crane/runs/toy/T0 --format npz --out /tmp/ds
+crane data export /tmp/runs --select seed,outcome,obs --where 'seed>=10' --out /tmp/ds2
+crane data export /tmp/ds --split /tmp/ds/splits.json:train --out /tmp/train
 ```
 
-Runs to columnar files (npz or parquet) plus a manifest with sha256.
+Run dirs, batch outputs and datasets to one columnar dataset (npz, parquet, csv or jsonl) plus manifest.json with a sha256 per file; --select, --where and --split pick the rows.
 
-Not yet available; today use `each run's metrics.json and track.jsonl`.
+What you'll see: one line (rows, columns, files, MB, format), one row per file (path, rows, sha256), the manifest path, a note for confirmed held-out rows or non-finite floats, next:. --json: {schema, out, manifest, rows, columns, files, held_count, nonfinite}.
+
+A run dir gives one metrics-first row (seed, outcome, condition.*, metrics, commit, run_sha256) and its recorded arrays as obs / traj columns (record: in the domain YAML, Docs/Data.md). Array columns are stacked to rows x T x channels (shorter rows NaN-padded, COL@len their lengths); with csv or parquet they go to PART.arrays.npz beside each file. Files roll over at 90 MB. Held-out rows (role, block_role or tag held-out, held_out true) are refused without --confirm. Exit 0 written, 2 usage (no rows, an unknown column, a non-empty --out, held-out rows).
+
+| Param | Type | Description |
+|---|---|---|
+| `sources` | list | Run dirs, batch outputs, datasets (dirs with manifest.json) or row files (.parquet .csv .npz .jsonl). |
+| `--format` | str | The file format (parquet needs pyarrow: the [data] extra). One of `npz`, `parquet`, `csv`, `jsonl`. (default `npz`) |
+| `--select` | str | Columns to keep, comma-separated (default all). |
+| `--where` | str | Keep rows where COLUMN OP VALUE holds; OP is = != > >= < <=; = and != take a,b (repeatable, all must hold). |
+| `--split` | str | Keep the rows of one split of a crane data splits file. |
+| `--confirm` | bool | Export held-out rows too (refused without it). |
+| `--out` | path | The dataset dir to write (new or empty). |
+| `--json` | bool | One JSON document. |
+
+raw: `python3 -c "from crane.data.export import export; export([SRC], OUT)"`; --json: `crane.data.export/1`
 
 ### crane data schema
 
 ```sh
 crane data schema /tmp/ds
+crane data schema ~/.cache/crane/runs/toy/T0 --json
 ```
 
-A dataset's columns and units.
+The columns of a dataset or of run dirs: name, type and, for arrays, rate and channels; plus the row count.
 
-Not yet available; today use `Docs/RunRecord.md`.
+What you'll see: one line (rows, columns, files), one row per column (name, type, Hz and channels for arrays), next:. --json: {schema, sources, columns, rows, files, arrays}.
+
+| Param | Type | Description |
+|---|---|---|
+| `sources` | list | A dataset dir, row files or run dirs. |
+| `--json` | bool | One JSON document. |
+
+raw: `python3 -c "import json; print(json.load(open('DS/manifest.json'))['columns'])"`; --json: `crane.data.schema/1`
 
 ### crane data splits
 
 ```sh
-crane data splits /tmp/ds
+crane data splits /tmp/ds --by seed
+crane data splits /tmp/ds --by timeline --held-out source=real --ratios train=0.8,calib=0.2
+crane data splits /tmp/ds --by condition --domain boat --out /tmp/splits.json
 ```
 
-A dataset's train/calib/held-out splits.
+A dataset's units (seeds, conditions or timelines) to named splits by a salted hash; held-out units go to held-out and never to train or calib.
 
-Not yet available; today use `seed lists per split with --seeds @FILE`.
+What you'll see: one line (units, by, rows, out), one row per split (units, rows, fraction), the held-out rule, next:. --json: the split file itself plus out and written.
+
+A row is held-out when its role / block_role / tag column says held-out, held_out is true, its block or seed is a held-out block of --domain's seeds, or it matches --held-out. A unit with any held-out row is held-out. A unit keeps its split as data grows (the hash, not the count, decides). Writing over an earlier split file refuses to move a unit into train or calib from elsewhere. Exit 0 written, 2 usage.
+
+| Param | Type | Description |
+|---|---|---|
+| `sources` | list | A dataset dir, row files or run dirs. |
+| `--by` | str | The unit: seed, condition (the condition.* columns), timeline, or COLUMN[,COLUMN]. (default `seed`) |
+| `--ratios` | str | Split names and fractions (adding up to 1). (default `train=0.7,calib=0.15,test=0.15`) |
+| `--held-out` | str | Rows matching COLUMN OP VALUE are held-out too (repeatable; e.g. source=real). |
+| `--domain` | str | Its seeds: blocks with role held-out mark their seeds held-out. |
+| `--salt` | str | The hash salt (another salt, another assignment). (default `crane`) |
+| `--out` | path | The split file (default SRC/splits.json for one dataset dir). |
+| `--dry-run` | bool | Print the splits; write nothing. |
+| `--json` | bool | One JSON document. |
+
+--json: `crane.data.splits/1`
 
 ## monitor
 
@@ -348,12 +608,28 @@ Progress of local and cluster work in one view.
 ### crane monitor
 
 ```sh
-crane monitor --follow
+crane monitor boat01
+crane monitor boat01 --follow --interval 60
+crane monitor ~/.cache/crane/studies/boat01 --local --json
 ```
 
-Progress of local and cluster work in one view (progress.json and the cluster feed).
+Progress of local and cluster work in one view: every progress.json under a study (or a dir) merged with its cluster jobs, per stage, arm and block.
 
-Not yet available; today use `crane heavy status, and crane cluster status`.
+What you'll see: one row per (stage, arm, block): done/total, rate, ETA, failed, jobs running/queued/done/failed, hosts and interim metric means (dev blocks only; held-out and other blocks show progress only), then failures with their reason (crashed, timed out without progress, cancelled), host and a traceback line, and next:. --json: {schema, at, where, study, sources, notes, finished, groups[{stage, arm, block, role, done, total, failed, rate_per_s, eta_s, hosts, jobs, failures, metrics}]}; with --follow one document per refresh (JSONL).
+
+Local: progress.json with cell.json, failure.json and metrics.json beside it. Cluster: when OUT/STUDY/cluster/jobs.json exists, the project job list (research token) and the public feed (/v1/feed); unreachable means a note, not a failure. A progress.json older than 180 s counts as stalled. --follow refreshes every --interval s (5..300) and stops when every job has ended or after --timeout s (exit 75).
+
+| Param | Type | Description |
+|---|---|---|
+| `target` | str | A study name under OUT, or a dir (default every study under OUT). |
+| `--out` | path | The studies root (default CRANE_STUDIES, else ~/.cache/crane/studies). |
+| `--follow` | bool | Refresh until every job has ended or --timeout passes. |
+| `--interval` | float | Seconds between refreshes (5..300). (default `30.0`) |
+| `--timeout` | float | With --follow: stop after this many seconds. (default `3600.0`) |
+| `--local` | bool | Local progress files only; do not ask the cluster. |
+| `--json` | bool | One JSON document (one per refresh with --follow). |
+
+raw: `cat OUT/STUDY/**/progress.json; research status -p crane --campaign STUDY`; --json: `crane.monitor/1`
 
 ## env (alias: course)
 
@@ -529,7 +805,7 @@ Writes OUT/profile.json (sim_up --profile-json), OUT/profile.gate.json, OUT/card
 | Param | Type | Description |
 |---|---|---|
 | `bundles` | list | Astro bundles (.tgz); each is one session. |
-| `--out` | path | Output dir (default fit-<bundle name>). |
+| `--out` | path | Output dir (default BUNDLE.fit/ beside the first bundle, else ~/.cache/crane/fit/BUNDLE/ when that is not writable). |
 | `--bags` | path | A bag dir to read besides the bundle (read only; repeatable). |
 | `--base` | str | The base profile the gate imports into (default Ideal). |
 | `--robot` | str | The card's robot name (default astro/<state file stem>). |
@@ -843,12 +1119,16 @@ raw: `bin/heavy unity Tools/Bench/sweep_workers.sh 1 2 4`
 ### crane bench fast
 
 ```sh
-crane bench fast --domain boat --tier T1 --seeds 0:50
+crane bench fast --engine batched --domain boat --tier T1 --backend numba,jax --E 1024,4096 --out /tmp/bench
+crane bench fast --equivalence --tier T1 --seeds 0:500
+crane bench fast --domain boat --tier T1 --seeds 0:50 --out /tmp/b
 ```
 
-The T0/T1 throughput table.
+Fast-tier throughput: the scalar table B, the batched engine (--engine batched) or the gate-3 equivalence report (--equivalence).
 
-Not yet available; today use `python3 -m bench.fast --domain boat --tier T1 --seeds 0:50 --out DIR`.
+What you'll see: bench.fast's tables: bench.json/bench.md (scalar) or batched.json/batched.md (episodes/s per backend and E, x table B, the time split); arguments go to bench.fast unchanged.
+
+raw: `python3 -m bench.fast`
 
 ### crane bench cluster
 
@@ -862,19 +1142,103 @@ Not yet available; today use `python3 -m bench.fast with its --fresh-jobs, on a 
 
 ## cluster
 
-Research-cluster jobs.
+Research-cluster jobs: submit, wait, status, fetch (other verbs go to the research CLI).
 
-### crane cluster
+### crane cluster submit
 
 ```sh
-crane cluster status
+crane cluster submit study.yaml --dry-run
+crane cluster submit study.yaml --est-unit-s 12
+crane cluster submit study.yaml --stage A --block dev --cloud
+crane cluster submit /tmp/jobs.json
 ```
 
-Research-cluster jobs: submit, wait, status, fetch (the research CLI).
+Compile a study spec to rc-job/1 jobs (one per cell x seed chunk, 5-30 min each, pinned to the exact commit) and submit them with the research CLI; a jobs.json goes as is.
 
-What you'll see: the research CLI's output; arguments go to it unchanged. Found at $RESEARCH_CLUSTER/bin/research or ~/research-cluster/bin/research.
+What you'll see: the plan table (stage, arm, block, role, kind, jobs, units, est per job, compute hours) and any warnings, then the created/exists/duplicate counts and next:. --dry-run sends nothing (with --json: the plan and every job body).
 
-raw: `research`
+Jobs: kind crane_batch (the crane-batch backend: one slot, every core) or gpu_command for a GPU cell; seeds [0] with the chunk in spec.seeds; spec.run and spec.argv run python3 -m crane_backends.batch, which runs crane study run-cell SPEC --cell JOB --out .. (the study's own job ids and seed chunks; --confirm --targets-sha256 on held-out jobs); job ids come from the unit cache keys and the commit, so resubmitting the same plan is idempotent. Refused (exit 2): uncommitted changes (--allow-dirty runs the commit), a spec outside crane/runtime.sparse, a cell naming field data (~/field_corpus_*, a bag dir, .mcap/.db3/.bag), a held-out block whose targets file is not committed before now, a cell with no time estimate. Without --confirm held-out cells are left out (only held-out selected: exit 2). The same compiler as crane study compile. The plan is saved to OUT/STUDY/cluster/jobs.json before research submit. An adaptive stage goes after its source: submit --stage A, wait, fetch, crane study promote --stage B, submit the promoted spec.
+
+| Param | Type | Description |
+|---|---|---|
+| `source` | str | A crane.study/1 spec, or an rc-job/1 list. |
+| `--stage` | str | Only this stage. |
+| `--block` | str | Only this seed block. |
+| `--est-unit-s` | float | Seconds per (cell, seed) on one job (default the study's estimate). |
+| `--est-from` | path | A bench.fast bench.json: seconds per episode at one worker. |
+| `--measure` | bool | Time one seed of the first cell locally (never for T2). |
+| `--project` | str | The research-cluster project. (default `crane`) |
+| `--campaign` | str | The campaign label (default the study name). |
+| `--purpose` | str | 1-2 sentences, public on the feed (default the spec purpose:). |
+| `--tag` | str | needs.tags (repeatable; all required). |
+| `--cloud` | bool | Allow rented boxes: needs.tags += cloud-ok and cpu (torch for GPU cells); only with an approved REQUESTS.md row. |
+| `--kind` | str | Override the backend kind (default the spec's kind:, gpu_command for a GPU cell). One of `crane_batch`, `gpu_command`. |
+| `--confirm` | bool | Include held-out blocks (crane.study.guard checks the targets file in git; each job pins its sha256 for the box). |
+| `--allow-dirty` | bool | Submit with uncommitted changes (jobs run the commit). |
+| `--no-skip-done` | bool | Keep seeds already in the study's unit cache. |
+| `--out` | path | The studies root (default CRANE_STUDIES, else ~/.cache/crane/studies). |
+| `--dry-run` | bool | Print the plan; send nothing. |
+| `--json` | bool | One JSON document. |
+
+raw: `research submit -p crane OUT/STUDY/cluster/jobs.json`; --json: `crane.cluster.submit/1`
+
+### crane cluster wait
+
+```sh
+crane cluster wait boat01 --timeout 3600
+```
+
+Block until a study's jobs end, up to --timeout seconds (one research wait), then print the status table.
+
+What you'll see: one line on stderr naming the jobs and the timeout, then the status table (as cluster status). Exit 0 every job done, 1 some failed or were cancelled, 75 the timeout passed first (the jobs are untouched), 2 no plan or no research CLI.
+
+| Param | Type | Description |
+|---|---|---|
+| `study` | str | A study name, its OUT dir, or a plan. |
+| `--timeout` | float | Seconds to wait at most. (default `3600.0`) |
+| `--out` | path | The studies root (default CRANE_STUDIES, else ~/.cache/crane/studies). |
+| `--json` | bool | The final status as one JSON document. |
+
+raw: `research wait -p crane JOB... --timeout 3600`; --json: `crane.cluster.status/1`
+
+### crane cluster status
+
+```sh
+crane cluster status boat01
+```
+
+A study's cluster jobs per stage, arm and block, counted by state, with the failures (digest style; read-only).
+
+What you'll see: a header with the state counts, one row per (stage, arm, block) with jobs, units and a column per state, then failures (state, job, last error line) and next:. --json: {schema, study, project, campaign, states, groups, failures, finished}. Without STUDY: research status (every job).
+
+| Param | Type | Description |
+|---|---|---|
+| `study` | str | A study name, its OUT dir, or a plan (default: research status, every job). |
+| `--out` | path | The studies root (default CRANE_STUDIES, else ~/.cache/crane/studies). |
+| `--json` | bool | One JSON document. |
+
+raw: `research status -p crane --campaign STUDY`; --json: `crane.cluster.status/1`
+
+### crane cluster fetch
+
+```sh
+crane cluster fetch boat01
+```
+
+Bring a study's finished cluster outputs into OUT/STUDY/<stage>/<arm>/<cell>/, the layout a local run writes, each file checked by sha256.
+
+What you'll see: one row per job not yet in place (fetched, missing, failed; rows; from a box pull or the cluster), the counts, and next:. Exit 1 when a file fails its sha256 check.
+
+Box pulls (~/.cache/vast-out/BOX/STUDY/JOB/, CRANE_VAST_OUT) first, else the coordinator's artifacts (a viewer token: RC_VIEWER_TOKEN or ~/.config/research-cluster/platform-viewer.token). Each job lands in <cell>/parts/JOB/; the cell's manifest.json lists every part's files. Safe to rerun.
+
+| Param | Type | Description |
+|---|---|---|
+| `study` | str | A study name, its OUT dir, or a plan. |
+| `--out` | path | The studies root (default CRANE_STUDIES, else ~/.cache/crane/studies). |
+| `--boxes-only` | bool | Only box pulls; do not ask the coordinator. |
+| `--json` | bool | One JSON document. |
+
+raw: `research wait -p crane JOB... --out DIR; rsync from the box`; --json: `crane.cluster.fetch/1`
 
 ## build
 
