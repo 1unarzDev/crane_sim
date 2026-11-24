@@ -177,8 +177,8 @@ Buoyancy applies displaced-water force at the computed center of buoyancy. Enabl
 quadratic 30, reference speed 1 m/s). Correction (2026-10-20): the Fossen component is disabled
 on the prefab, but a `Roboboat Course.unity` override (lines 3685-3688) enables it. The profiler
 also records it running. Verified defects in Fossen and `GeneralDynamics` (added-mass sign,
-Coriolis DOF routing, bow axis, double normal transform, constant "quadratic" drag) are listed in
-`Docs/ResearchOrchestration/AGENT_HANDOFFS/I1-defect-verification.md`. `Current` is enabled, and
+Coriolis DOF routing, bow axis, double normal transform, constant "quadratic" drag) are covered by
+the physics-invariant tests (`Assets/Tests/Editor/PhysicsInvariants/`). `Current` is enabled, and
 the scene water surface supplies waves/current. These values are scene/model inputs with no
 calibration provenance in code; they are therefore treated as estimates, not measured
 real-platform constants. With the RoboBoat contract (`--crane-roboboat-contract`) they are
@@ -189,9 +189,8 @@ The earlier controller-X full-effort test reached 1.246 m/s peak and 1.216 m/s t
 17.47 m, then coasted 0.655 m after release. That controller axis is imported-body `+Z`, not the
 visible bow, so it is evidence for plant response but not a valid visible-forward top-speed test.
 The corrected ROS surge loop accurately realizes requests through 1.0 m/s, which is also the
-current adapter clamp. No physics change or claim about the reported 1.8 m/s bow speed is justified
-until a corrected full-effort bow-axis test is compared with real mass, full-throttle speed,
-propulsor thrust/RPM, and hull scale.
+current adapter clamp. A corrected full-effort bow-axis test is still needed before any claim about
+bow top speed.
 
 ## Geometry and frames
 

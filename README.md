@@ -42,7 +42,7 @@ output. Nothing here is measured on hardware.
   </tr>
   <tr>
     <td><img src="Docs/media/readme/render_drone_chase.jpg" alt="Quadrotor flying through a pine forest"><br><sub><b>Aerial · render.</b> AOS 7 V5 search drone threading a pine forest.</sub></td>
-    <td><img src="Docs/media/readme/render_drone_hero.jpg" alt="Quadrotor studio shot"><br><sub><b>Aerial · render.</b> The drone from its parts-level CAD (1.784 kg).</sub></td>
+    <td><img src="Docs/media/readme/render_drone_hero.jpg" alt="Quadrotor studio shot"><br><sub><b>Aerial · render.</b> The search drone, studio render.</sub></td>
     <td><img src="Docs/media/readme/render_drone_exploded.jpg" alt="Exploded view of the drone"><br><sub><b>Aerial · render.</b> Exploded view: frame, flight controller, Jetson, depth camera, lidar, motors.</sub></td>
   </tr>
   <tr>
@@ -52,18 +52,7 @@ output. Nothing here is measured on hardware.
   </tr>
 </table>
 
-More frames, with run identifiers and render notes, live on the research branches:
-[`research/decisioncal`](../../tree/research/decisioncal/Tools/DecisionCal/sprint/images) (surface),
-[`research/drone-sim`](../../tree/research/drone-sim/Docs/DroneVisuals) (aerial) and
-[`research/crane-sub`](../../tree/research/crane-sub) (underwater).
-
-## Modular fleet (CRANE)
-
-The modular mecanum ground fleet (docking, coupled carry, reconfiguration) is simulated in CRANE and in
-a fast Python model. Its pictures are withdrawn while the rover CAD is revised. Code:
-[`research/fleet`](../../tree/research/fleet) (CRANE integration),
-[`research/fleet-cad`](../../tree/research/fleet-cad) (CAD, URDFs, C# capability and docking libraries) and
-[`research/fleet-scenes`](../../tree/research/fleet-scenes) (test scene families).
+## About
 
 The project is currently strongest in aquatic simulation. Its production scenes use Unity
 HDRP water for both the rendered environment and physical water queries used by buoyancy and
