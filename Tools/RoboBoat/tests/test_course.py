@@ -25,7 +25,6 @@ import validate  # noqa: E402
 
 SPEC = json.loads((HERE.parent / 'constraints' / 'roboboat_2026.json').read_text())
 BASE = json.loads((HERE / 'fixtures' / 'roboboat_2026-s1.json').read_text())
-TESTING = Path('/home/lunarz/astro_dock/src/mhseals_testing')
 
 
 def failed_rows(truth):
@@ -363,15 +362,27 @@ class Referee(unittest.TestCase):
                     {'tasks': {'marina': {'tier': 'green'}, 'x': {'sweep': 380.4}}, 'contacts': ['a']}):
             self.assertTrue(mismatches(got, want), got)
 
-    @unittest.skipUnless(TESTING.is_dir(), 'mhseals_testing not checked out')
-    def test_mhseals_testing_referee_reads_generated_truth(self):
-        sys.path.insert(0, str(TESTING))
-        from mhseals_testing.analysis import referee
+    def test_course_pack_referee_reads_generated_truth(self):
+        """judge/packs/roboboat_course on generated truth: N/A for a task the course lacks, and on every
+        fixture the verdict and hull-rectangle contacts the case is built to produce."""
+        sys.path.insert(0, str(HERE.parents[2]))
+        from judge.packs.roboboat_course import referee
         case = HERE / 'referee' / 'entry_out_and_back'
         track = [(r['t'], r['x'], r['y'], r['yaw']) for r in course_truth.read_jsonl(case / 'track.jsonl')]
-        for task in ('nav_channel', 'docking', 'speed_challenge', 'entry_gates'):
-            verdict = referee.judge(task, BASE, track, banner='banner_1')
-            self.assertIn(verdict['verdict'], ('PASS', 'FAIL', 'N/A'))
+        got = {task: referee.judge(task, BASE, track)['verdict']
+               for task in ('nav_channel', 'docking', 'speed_challenge', 'entry_gates')}
+        self.assertEqual(got, {'nav_channel': 'N/A', 'docking': 'N/A', 'speed_challenge': 'FAIL', 'entry_gates': 'PASS'})
+        for case in sorted(p for p in (HERE / 'referee').iterdir() if p.is_dir()):
+            want = json.loads((case / 'expected.json').read_text())
+            verdicts = referee.judge_session(case)
+            with self.subTest(case.name):
+                if 'contacts' in want:
+                    self.assertEqual(sorted({c for v in verdicts.values() for c in v.get('contacts', [])}),
+                                     sorted(want['contacts']))
+                for task, facts in want.get('tasks', {}).items():
+                    passed = facts.get('correct', facts.get('all_out', facts.get('tier', 'occupied') != 'occupied'))
+                    if task != 'debris_clearance':     # its cases each exercise one of several beacons
+                        self.assertEqual(verdicts[task]['verdict'], 'PASS' if passed else 'FAIL')
 
 
 class Allowlist(unittest.TestCase):
