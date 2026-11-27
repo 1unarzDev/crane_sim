@@ -15,7 +15,7 @@ import time
 import pytest
 
 from crane import paths, player, sim
-from crane.sim import check, config, restart as restart_mod, world
+from crane.sim import check, config, restart as restart_mod, stacks, world
 
 ROOT = paths.ROOT
 REFERENCE = '20c29bbf'          # main, where Tools/RoboBoat/sim_up was the bash implementation
@@ -237,27 +237,38 @@ def test_resolve_gives_the_boat_player_argv_from_the_domain_config(tmp_path):
     assert f'required_flag: {cfg["tiers"]["T2"]["required_flag"]}' in (paths.CONFIG / 'sim.yaml').read_text()
 
 
-def test_the_ros_domain_id_comes_from_astro_or_the_sim_profile_never_a_bare_shell(tmp_path, monkeypatch):
-    t2 = player.load_domain('boat')['tiers']['T2']
-    for k in ('ROS_DOMAIN_ID', 'ASTRO_STATE', 'MHSEALS_HARDWARE_CONFIG', 'ASTRO_PROFILES', 'SIM_UP_VESSEL'):
+def test_the_ros_domain_id_is_the_sims_own_never_a_robots(tmp_path, monkeypatch):
+    t2 = stacks.apply(player.load_domain('boat'), 'astro')['tiers']['T2']
+    for k in ('ROS_DOMAIN_ID', 'ASTRO_STATE', 'ASTRO_VESSEL', 'MHSEALS_HARDWARE_CONFIG', 'ASTRO_PROFILES', 'SIM_UP_VESSEL'):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv('HOME', str(tmp_path))
     monkeypatch.setenv('ASTRO_DOCK', str(tmp_path / 'dock'))
     monkeypatch.setenv('ASTRO_PROFILES_CONFIG', str(tmp_path / 'profiles.env'))
+    assert config.domain_id(t2) == 101                                 # no host profiles: crane's own base
     for root, d in (('dock/profiles', 7), ('mine', 9)):
         (tmp_path / root / 'sim').mkdir(parents=True)
         (tmp_path / root / 'sim' / 'network.env').write_text(f'ROS_DOMAIN_ID=1\n# x\nROS_DOMAIN_ID={d}\n')
+    (tmp_path / 'mine' / 'blastoise').mkdir()
+    (tmp_path / 'mine' / 'blastoise' / 'network.env').write_text('ROS_DOMAIN_ID=42\n')
     assert config.domain_id(t2) == 7                                   # the dock's profiles, last line wins
     (tmp_path / 'profiles.env').write_text('ASTRO_PROFILES=/elsewhere\nASTRO_PROFILES=~/mine\n')
     assert config.domain_id(t2) == 9                                   # profiles.env, ~ expanded
+    # astro on the boat's vessel (astro crane on the operator laptop) exports the robot's domain and state
     monkeypatch.setenv('ROS_DOMAIN_ID', '42')
-    assert config.domain_id(t2) == 9                                   # a bare shell's id is not trusted
-    monkeypatch.setenv('ASTRO_STATE', '~/.config/mhseals/hardware_sim.yaml')
-    assert config.domain_id(t2) == 42                                  # astro's is
-    monkeypatch.delenv('ASTRO_STATE')
+    monkeypatch.setenv('ASTRO_STATE', '~/.config/mhseals/hardware.yaml')
+    monkeypatch.setenv('ASTRO_VESSEL', 'blastoise')
+    assert config.domain_id(t2) == 9                                   # not trusted: it is not the sim vessel's
+    monkeypatch.setenv('ASTRO_VESSEL', 'sim')
+    monkeypatch.setenv('ROS_DOMAIN_ID', '12')
+    assert config.domain_id(t2) == 12                                  # astro's export for the sim vessel is
+    monkeypatch.setenv('ROS_DOMAIN_ID', '42')
+    with pytest.raises(config.SimError, match="ROS domain 42 is the blastoise vessel's"):
+        config.domain_id(t2)                                           # a robot's domain, never
+    for k in ('ROS_DOMAIN_ID', 'ASTRO_VESSEL', 'ASTRO_STATE'):
+        monkeypatch.delenv(k)
     monkeypatch.setenv('ASTRO_PROFILES', str(tmp_path / 'none'))
     with pytest.raises(config.SimError, match='none/sim/network.env: the sim vessel profile names'):
-        config.domain_id(t2)
+        config.domain_id(t2)                                           # a named profile set must have the sim
     (tmp_path / 'none' / 'sim').mkdir(parents=True)
     (tmp_path / 'none' / 'sim' / 'network.env').write_text('ROS_DOMAIN_ID=\n')
     with pytest.raises(config.SimError, match='has no ROS_DOMAIN_ID'):
@@ -304,7 +315,7 @@ def test_check_status_and_refusals_on_a_fake_state_dir(world_env, monkeypatch, c
         # up refuses while either part runs (status first), and names the fix
         assert sim.main(['up']) == 2
         out, err = capsys.readouterr()
-        assert out.startswith('sim_up status') and err == 'crane sim: already up; crane sim down first\n'
+        assert out.startswith('sim_up status') and err == 'crane sim: already up; crane sim down first (or crane sim up --fresh)\n'
         assert sim.main(['logs', 'player', '-n', '1']) == 0
         assert capsys.readouterr().out == f'==> {run}/player.log <==\nCRANE_PLANT_APPLIED\n'
         t0 = time.monotonic()
@@ -416,7 +427,9 @@ def test_the_sim_path_needs_no_pyyaml(tmp_path):
     no_yaml = ('import sys; sys.modules["yaml"] = None; sys.path.insert(0, sys.argv.pop(1)); '
                'from crane.cli import main; sys.exit(main())')
     env = {k: v for k, v in os.environ.items() if k != 'PYTHONPATH'}
-    env.update(SIM_UP_RUN=str(tmp_path / 'run'), HOME=str(tmp_path), HEAVY='none', CRANE_PLAYER=str(tmp_path / 'no'))
+    (tmp_path / 'dock').mkdir()                          # the astro stack, whose vessel profile is missing here
+    env.update(SIM_UP_RUN=str(tmp_path / 'run'), HOME=str(tmp_path), HEAVY='none', CRANE_PLAYER=str(tmp_path / 'no'),
+               ASTRO_DOCK=str(tmp_path / 'dock'))
     rc, out, err = _sh([sys.executable, '-c', no_yaml, str(ROOT), 'sim', 'status'], env)
     assert rc == 0 and out.startswith('sim_up status\n') and 'next:' in out, err
     rc, out, err = _sh([sys.executable, '-c', no_yaml, str(ROOT), 'sim', 'up', '--dry-run', '--json',
@@ -647,7 +660,7 @@ def test_t1_up_status_check_and_down_with_the_odom_modes(world_env, monkeypatch,
         assert command.startswith(f'python3 /opt/crane_t1/t1node.py {run}/t1.json >{run}/t1.log 2>&1 & exec ros2 '
                                   'launch mhseals_nav device.launch.py device:=sim overrides:=')
         overrides = json.loads(command.split("overrides:='", 1)[1].split("'", 1)[0])
-        off = {'camera', 'lidar', 'objects', 'sim_bridge'} | ({'localization'} if odom == 'truth' else set())
+        off = {'perception', 'sim_bridge'} | ({'localization'} if odom == 'truth' else set())
         assert overrides == {'parts': {p: {'enabled': False} for p in off}}
         assert f'{ROOT}/crane/sim/t1node.py:/opt/crane_t1/t1node.py:ro' in docker
         assert f'{ROOT}/Tools/Characterization:/opt/crane_t1/plant:ro' in docker
@@ -679,7 +692,7 @@ def test_t1_up_status_check_and_down_with_the_odom_modes(world_env, monkeypatch,
         assert node['course_source'] == 'pool' and set(node['lever']) == {'gps', 'imu', 'lidar'}
         assert node['world']['lidar']['topic'] == '/points' and not (run / 'course_truth.json').exists()
         assert json.loads((stub / 'docker_run.argv').read_text().splitlines()[-1].split("overrides:='", 1)[1]
-                          .split("'", 1)[0])['parts']['objects'] == {'enabled': False}
+                          .split("'", 1)[0])['parts']['perception'] == {'enabled': False}
         assert sim.main(['down']) == 0 and not (run / 'world').exists()
         capsys.readouterr()
     assert sim.main(['up', '--tier', 'T1', '--world', 'pool', '--dry-run']) == 0
@@ -733,7 +746,7 @@ def _first_launch(stub, name):
     return json.loads(command.split("overrides:='", 1)[1].split("'", 1)[0])
 
 
-T1_OFF = {p: {'enabled': False} for p in ('camera', 'lidar', 'objects', 'sim_bridge', 'localization')}
+T1_OFF = {p: {'enabled': False} for p in ('perception', 'sim_bridge', 'localization')}
 
 
 def test_restart_nav_merges_args_into_the_running_worlds_own_overrides(world_env, capsys):
@@ -915,7 +928,8 @@ def test_sim_up_runs_on_enter_enter_every_param_has_a_default_and_each_picker_li
         listed[what] = [r[0] for r in rows]
     params = {p['name']: p for p in entry['params']}
     for what in ('seed', 'env', 'current', 'tier'):
-        assert str(params[f'--{what}']['default']) in listed[what], what       # the default is a listed choice
+        default = str(params[f'--{what}']['default'])
+        assert default in listed[what] or default == 'auto', what      # the default is a listed choice, or found
         assert params[f'--{what}']['choices_from'].endswith(f'crane sim up --list {what}')
     assert [player.parse_current(v) for v in listed['current']][:2] == [None, '0,0']
     assert listed['tier'] == ['T2', 'T1', 'T0'] and world.display_mode('auto') == 'headless'   # no TTY here
