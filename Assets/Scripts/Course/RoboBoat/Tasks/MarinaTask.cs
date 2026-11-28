@@ -15,7 +15,7 @@ namespace Sim.Course.RoboBoat {
         [CourseParam("H", "p.55 fig 340 in")] public ParamRange pier_length = ParamRange.Fixed(8.64);
         [CourseParam("D", "spine shore end to the edge")] public ParamRange shore_gap = ParamRange.Uniform(0, 2);
         [CourseParam("H", "p.55 fig 60 in")] public ParamRange slip_clear = ParamRange.Fixed(1.52);
-        [CourseParam("D", "20 in cube")] public ParamRange spine_width = ParamRange.Fixed(0.508);
+        [CourseParam("H", "p.56 dock 40 in W: two 20 in cubes")] public ParamRange spine_width = ParamRange.Fixed(1.016);
         [CourseParam("D", "tine-tip gap; fig p.55 about 3.9 m")] public ParamRange tine_gap = ParamRange.Uniform(3.0, 8.0);
         [CourseParam("H", "p.56 table 4-7 ft vs fig 120 in")] public ParamRange tine_length = ParamRange.Uniform(1.22, 3.05);
         [CourseParam("D", "20 in cube")] public ParamRange tine_width = ParamRange.Fixed(0.508);
@@ -111,11 +111,15 @@ namespace Sim.Course.RoboBoat {
                     int index = (pier == "N" ? 0 : 3) + s, number = Number(s, fromShore);
                     double x = x0 + s * (tw + clear) + (tw + clear) / 2;
                     string bay = $"{id}.{pier}{s + 1}";
-                    var signObj = l.Add($"{bay}.sign", "dock_sign", Kinds.DockSign, c.Anchor.At(x, spineY), c.Anchor.YawOf(-sign * Math.PI / 2));
-                    signObj.Z = 1.0;
+                    // H p.55 figure: the banner stands on the pier at the back of its slip, facing into it, and the
+                    // indicator sits on the deck in front of it, both centred on the slip
+                    var signObj = l.Add($"{bay}.sign", "dock_sign", Kinds.DockSign, c.Anchor.At(x, spineY + sign * sw * 0.1),
+                        c.Anchor.YawOf(-sign * Math.PI / 2));
+                    signObj.Z = DeckZ;
                     Layouts.State(l, signObj, "sign_face", Programs.Fixed(number.ToString()));
-                    var light = l.Add($"{bay}.indicator", "dock_indicator", Kinds.LightBeacon, c.Anchor.At(x + 0.45, spineY), signObj.Yaw);
-                    light.Z = 0.5;
+                    var light = l.Add($"{bay}.indicator", "dock_indicator", Kinds.LightBeacon,
+                        c.Anchor.At(x, spineY - sign * sw * 0.25), signObj.Yaw);
+                    light.Z = DeckZ;
                     Layouts.State(l, light, "indicator", Programs.Fixed(colors[index]));
                     string vessel = null;
                     if (occupied.Contains(index)) {
@@ -144,6 +148,10 @@ namespace Sim.Course.RoboBoat {
             l.Footprint = Geometry.Hull(corners, 1.0);
             return l;
         }
+
+        /// <summary>The pier deck over the water: a 16 in cube (catalog dock height 0.406) floating 6 cm deep (the
+        /// catalog dock draft).</summary>
+        const double DeckZ = 0.346;
 
         static int Number(int slipFromShore, bool fromShore) => fromShore ? slipFromShore + 1 : 3 - slipFromShore;
 

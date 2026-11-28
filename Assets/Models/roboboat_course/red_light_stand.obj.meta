@@ -1,14 +1,55 @@
 fileFormatVersion: 2
 guid: a3eefb86bb1482d3ba4f8da3673a55a4
 ModelImporter:
-  serializedVersion: 24200
+  serializedVersion: 24501
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 0.023529_0.023529_0.023529_0.000000_0.000000
+    second: {fileID: 2100000, guid: ae0d8e1bcc8c6267eb99f4ba2e0213f1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 0.082353_0.082353_0.082353_0.000000_0.000000
+    second: {fileID: 2100000, guid: 0d0bf9bd2e5e39856890816272d904bc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 0.266667_0.588235_0.282353_0.000000_0.000000
+    second: {fileID: 2100000, guid: f9c6aadea75dbbd4a80520f9c4982bdc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 0.627451_0.627451_0.627451_0.000000_0.000000
+    second: {fileID: 2100000, guid: 39a90471255460122a3e047380cfef1b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 0.776471_0.533333_0.890196_0.000000_0.000000
+    second: {fileID: 2100000, guid: 73d4d813d9bc8ccf38a0e03cd70e4c1b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 0.898039_0.898039_0.894118_0.000000_0.000000
+    second: {fileID: 2100000, guid: 359ecabdb1955385a9c7b0c996e7d63d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 0.917647_0.917647_0.917647_0.000000_0.000000
+    second: {fileID: 2100000, guid: 4c128f014fe4804aa8a8edf0ab41f872, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 0.964706_0.964706_0.952941_0.000000_0.000000
+    second: {fileID: 2100000, guid: d9719708c30acfa02b3c3cfed1e8bb6e, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
     materialSearch: 1
     materialLocation: 1
+    searchTexturesGlobally: 1
   animations:
     legacyGenerateAnimations: 4
     bakeSimulation: 0
@@ -59,6 +100,8 @@ ModelImporter:
     generateMeshLods: 0
     meshLodGenerationFlags: 0
     maximumMeshLod: -1
+    importUVs: -1
+    importVertexColors: 1
     meshOptimizationFlags: -1
     indexFormat: 0
     secondaryUVAngleDistortion: 8
@@ -78,6 +121,7 @@ ModelImporter:
     legacyComputeAllNormalsFromSmoothingGroupsWhenMeshHasBlendShapes: 0
     blendShapeNormalImportMode: 1
     normalSmoothingSource: 0
+    calculateBlendshapeNormalsDeltaFromImportedNormals: 1
   referencedClips: []
   importAnimation: 1
   humanDescription:

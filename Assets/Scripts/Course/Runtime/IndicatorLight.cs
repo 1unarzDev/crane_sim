@@ -14,6 +14,8 @@ namespace Sim.Course {
         public static Color ColorOf(string value) =>
             value == "red" ? new Color(0.85f, 0.08f, 0.08f) : value == "green" ? new Color(0.08f, 0.7f, 0.2f) : new Color(0.15f, 0.15f, 0.15f);
 
-        protected override void Render(string value) => Tint(Slot(), ColorOf(value), emissive);
+        protected override void Render(string value) {
+            foreach (var part in StateParts()) Tint(part, ColorOf(value), emissive);
+        }
     }
 }

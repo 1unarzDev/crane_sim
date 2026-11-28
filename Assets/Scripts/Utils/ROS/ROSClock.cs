@@ -84,7 +84,10 @@ namespace Sim.Utils.ROS {
             ros.Publish("clock", clockMsg);
         }
 
-        private void Update() {
+        // Published from the physics step (50 Hz, the time the plant advances on), not per rendered frame: at a 30 Hz
+        // frame cap the clock moved in 33 ms jumps and every 30 Hz node on sim time (the EKFs) reported each cycle as
+        // late. Only here, so the published time never steps back from a frame's time to the last tick's.
+        private void FixedUpdate() {
             if (ShouldPublishMessage) {
                 PublishMessage();
             }

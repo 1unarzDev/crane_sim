@@ -38,7 +38,12 @@ namespace Sim.Utils.Viewer {
         private ViewerShot shot;
         private int preset = -1;
         private float yawOffset, pitchOffset, zoomOffset;
+        // what the mouse asked for; the shown offsets glide to it on a critically damped spring (no snapping)
+        private float yawGoal, pitchGoal, zoomGoal, yawRate, pitchRate, zoomRate;
+        private const float OrbitSmoothTime = 0.22f;
         private float nextSearch;
+        private bool reportedNoCamera;
+        private static ViewerCameraRig installed;
         private ViewerAreaList areas;
         private readonly List<InputAction> actions = new();
         private InputAction orbitButton, orbitDelta, zoomAxis;
@@ -54,9 +59,12 @@ namespace Sim.Utils.Viewer {
             if (Array.IndexOf(args, DisableFlag) >= 0 || Array.IndexOf(args, "--crane-evidence-overlay") >= 0 ||
                 SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null ||
                 (Application.isBatchMode && Array.IndexOf(args, PresetFlag) < 0)) return;
-            SceneManager.sceneLoaded += (_, mode) => {
-                if (mode != LoadSceneMode.Single) return;
+            SceneManager.sceneLoaded += (scene, mode) => {
+                // once, on whichever scene loads first: the sim loads its world additively (mode 2), so waiting for a
+                // Single load meant the rig never ran
+                if (installed != null) return;
                 var host = new GameObject("CRANE Viewer Camera Rig");
+                DontDestroyOnLoad(host);
                 ViewerCameraRig rig = host.AddComponent<ViewerCameraRig>();
                 rig.config = ViewerCameraConfig.Load();
                 if (float.TryParse(Read(args, RollFlag), System.Globalization.NumberStyles.Float,
@@ -66,6 +74,8 @@ namespace Sim.Utils.Viewer {
                 string start = Read(args, PresetFlag);
                 rig.preset = Mathf.Max(0, start == null ? 0 : rig.config.IndexOf(start));
                 rig.BindInput();
+                installed = rig;
+                Debug.Log($"CRANE_VIEWER_RIG installed on {scene.name} (mode {mode})");
             };
         }
 
@@ -95,6 +105,7 @@ namespace Sim.Utils.Viewer {
             ViewerShot from = shot == null ? null :
                 new OffsetShot(shot, yawOffset, pitchOffset, zoomOffset, config.MinPitch, config.MaxPitch);
             yawOffset = pitchOffset = zoomOffset = 0f;
+            yawGoal = pitchGoal = zoomGoal = yawRate = pitchRate = zoomRate = 0f;
             shot = from == null || transition <= 0f ? next : new ViewerBlend(from, next, transition);
         }
 
@@ -121,6 +132,10 @@ namespace Sim.Utils.Viewer {
             var context = new ViewerContext(frame, view.fieldOfView, view.aspect, areas);
             ViewerOrbit held = shot.Evaluate(context);
             // Dragging past a pitch limit must not bank offset that has to be dragged back first.
+            pitchGoal = Mathf.Clamp(pitchGoal, config.MinPitch - held.Pitch, config.MaxPitch - held.Pitch);
+            yawOffset = ViewerFollow.Spring(yawOffset, ref yawRate, yawGoal, OrbitSmoothTime, dt);
+            pitchOffset = ViewerFollow.Spring(pitchOffset, ref pitchRate, pitchGoal, OrbitSmoothTime, dt);
+            zoomOffset = ViewerFollow.Spring(zoomOffset, ref zoomRate, zoomGoal, OrbitSmoothTime, dt);
             pitchOffset = Mathf.Clamp(pitchOffset, config.MinPitch - held.Pitch, config.MaxPitch - held.Pitch);
             ViewerOrbit orbit = OffsetShot.Apply(held, yawOffset, pitchOffset, zoomOffset,
                 config.MinPitch, config.MaxPitch);
@@ -138,7 +153,15 @@ namespace Sim.Utils.Viewer {
                 if (chosen == null || camera.CompareTag("MainCamera") ||
                     (!chosen.CompareTag("MainCamera") && camera.depth > chosen.depth)) chosen = camera;
             }
-            if (chosen == null) return false;
+            if (chosen == null) {
+                if (!reportedNoCamera) {
+                    reportedNoCamera = true;
+                    var all = FindObjectsByType<Camera>(FindObjectsInactive.Include);
+                    Debug.Log("CRANE_VIEWER_CAMERA none to drive; cameras: " + string.Join(", ", System.Array.ConvertAll(all,
+                        c => $"{c.name}(active={c.gameObject.activeInHierarchy},enabled={c.enabled},target={(c.targetTexture != null ? c.targetTexture.name : "screen")})")));
+                }
+                return false;
+            }
             // A camera mounted on a robot names that robot, and its heading is the robot's forward.
             Transform robot = targetName != null ? FindRobot(targetName) : RobotAbove(chosen.transform);
             Quaternion forward = Quaternion.identity;
@@ -213,12 +236,12 @@ namespace Sim.Utils.Viewer {
             if (orbitButton == null) return;
             if (orbitButton.IsPressed()) {
                 Vector2 delta = orbitDelta.ReadValue<Vector2>() * config.OrbitSensitivity;
-                yawOffset += delta.x;
-                pitchOffset -= delta.y;
+                yawGoal += delta.x;
+                pitchGoal -= delta.y;
             }
             // Scroll units differ per platform; one notch is one step either way.
             float scroll = zoomAxis.ReadValue<float>();
-            if (Mathf.Abs(scroll) > 1e-3f) zoomOffset -= Mathf.Sign(scroll) * config.ZoomStep;
+            if (Mathf.Abs(scroll) > 1e-3f) zoomGoal -= Mathf.Sign(scroll) * config.ZoomStep;
         }
 
         private void OnDestroy() {

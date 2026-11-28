@@ -73,5 +73,7 @@ def running_doc(t2, run):
     up = (t1.heartbeat(run) is not None) if is_t1 else world.alive(run)
     if not up and not world.ros_up(container):
         return None
+    if not is_t1 and not up and (run / 'player.pid').exists():
+        return None             # its player exited (the window closed): a leftover ROS side, which up clears
     doc = read(run)
     return {'identity': doc.get('identity'), 'owner': doc.get('owner'), 'sim': doc.get('sim'), 'tier': doc.get('values', {}).get('tier')}

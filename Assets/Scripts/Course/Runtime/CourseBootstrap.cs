@@ -99,6 +99,7 @@ namespace Sim.Course {
                       $"labels={mode.ToString().ToLowerInvariant()} truth={truthPath ?? "none"}");
             Debug.Log($"CRANE_ROBOBOAT_COURSE_READY name={name} elements={truth.Arr("elements").Count} " +
                       $"bays={truth.Arr("bays").Count} start=({start.x:R},{start.y:R},{startYaw:R}) truth={truthPath ?? "none"}");
+            CourseShots.Install(args, truth, built.Root);
             return true;
         }
 

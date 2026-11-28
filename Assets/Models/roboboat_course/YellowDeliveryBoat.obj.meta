@@ -1,14 +1,50 @@
 fileFormatVersion: 2
 guid: e2294952a30752f38bd25b024f61120c
 ModelImporter:
-  serializedVersion: 24200
+  serializedVersion: 24501
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: ABS_(White)
+    second: {fileID: 2100000, guid: 28465f6bba21993d8b000516d9f3af84, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Paint_-_Enamel_Glossy_(Black)
+    second: {fileID: 2100000, guid: e6472dc973f0d6ff7b0ecff1f38fce17, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Paint_-_Enamel_Glossy_(White)
+    second: {fileID: 2100000, guid: e3d04cd1f81aa910e9010caf1679b490, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Paint_-_Enamel_Glossy_(Yellow)
+    second: {fileID: 2100000, guid: 101a2e820d5482abb87772be633fb0c6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Plastic_-_Glossy_(White)
+    second: {fileID: 2100000, guid: 2679ad5badc3c5bb5b6589ccccd66094, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Plastic_-_Glossy_(White)_1
+    second: {fileID: 2100000, guid: 810105f2adacbcaafa7afa5a496d65d1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Plastic_-_Glossy_(White)_2
+    second: {fileID: 2100000, guid: f8343f1a95b519061bd86f7ffb14b042, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
     materialSearch: 1
     materialLocation: 1
+    searchTexturesGlobally: 1
   animations:
     legacyGenerateAnimations: 4
     bakeSimulation: 0
@@ -59,6 +95,8 @@ ModelImporter:
     generateMeshLods: 0
     meshLodGenerationFlags: 0
     maximumMeshLod: -1
+    importUVs: -1
+    importVertexColors: 1
     meshOptimizationFlags: -1
     indexFormat: 0
     secondaryUVAngleDistortion: 8
@@ -78,6 +116,7 @@ ModelImporter:
     legacyComputeAllNormalsFromSmoothingGroupsWhenMeshHasBlendShapes: 0
     blendShapeNormalImportMode: 1
     normalSmoothingSource: 0
+    calculateBlendshapeNormalsDeltaFromImportedNormals: 1
   referencedClips: []
   importAnimation: 1
   humanDescription:

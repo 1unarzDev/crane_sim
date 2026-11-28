@@ -1,7 +1,49 @@
-newmtl 0.647059_0.647059_0.647059_0.000000_0.000000
+# Tent materials (Kd in sRGB). Built by build_tent.py
+
+newmtl CanopyWhite
 Ka 0.0000 0.0000 0.0000
-Kd 0.6471 0.6471 0.6471
-Ks 0.0000 0.0000 0.0000
-Tf 0.0000 0.0000 0.0000
+Kd 0.9357 0.9357 0.9261
+Ks 0.0500 0.0500 0.0500
+Ns 10
 d 1
-Ns 0
+illum 2
+
+newmtl ValanceNavy
+Ka 0.0000 0.0000 0.0000
+Kd 0.1897 0.2717 0.4845
+Ks 0.0500 0.0500 0.0500
+Ns 10
+d 1
+illum 2
+
+newmtl Aluminium
+Ka 0.0000 0.0000 0.0000
+Kd 0.8543 0.8597 0.8703
+Ks 0.6000 0.6000 0.6000
+Ns 300
+d 1
+illum 2
+
+newmtl BlackPlastic
+Ka 0.0000 0.0000 0.0000
+Kd 0.1517 0.1517 0.1517
+Ks 0.1500 0.1500 0.1500
+Ns 60
+d 1
+illum 2
+
+newmtl TableWhite
+Ka 0.0000 0.0000 0.0000
+Kd 0.9547 0.9547 0.9453
+Ks 0.2000 0.2000 0.2000
+Ns 80
+d 1
+illum 2
+
+newmtl ChairFabric
+Ka 0.0000 0.0000 0.0000
+Kd 0.2209 0.2348 0.2478
+Ks 0.0300 0.0300 0.0300
+Ns 5
+d 1
+illum 2

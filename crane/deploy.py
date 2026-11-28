@@ -9,7 +9,8 @@ On HOST it touches only ~/crane_ml, ~/.local/bin/crane (install.sh's link) and t
 - code: REF (default HEAD, this checkout's commit). A git checkout there fetches that commit from this machine and
   fast-forwards (`git fetch ssh://THISHOST/REPO COMMIT && git merge --ff-only FETCH_HEAD`); without a checkout, its
   tracked files (no Unity project) go over by rsync into an empty ~/crane_ml or an earlier deploy's.
-- venv: `install.sh --yes --no-clone --components LIST` there when it has no .venv or --components is given.
+- venv: `install.sh --yes --no-clone --components LIST` there when it has no .venv, no ~/.local/bin/crane, or
+  --components is given.
 - player: rsync --partial into the store's .incoming/, then `bin/crane update --tarball` there checks the sha256,
   unpacks it and keeps current + prev (crane/update.py's installer, the one crane update uses).
 - doctor: `bin/crane doctor --json` there, printed here.
@@ -52,6 +53,7 @@ else
   echo checkout=none
 fi
 echo "venv=$([ -x crane_ml/.venv/bin/python ] && echo yes || echo no)"
+echo "link=$([ -e .local/bin/crane ] && echo yes || echo no)"
 echo "player=$(readlink .local/share/crane/player/current 2>/dev/null)"
 echo "python=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)"
 for t in git rsync zstd; do echo "$t=$(command -v $t >/dev/null && echo yes || echo no)"; done
@@ -276,9 +278,10 @@ def sync_code(t, info, ref, commit, source):
 
 
 def venv_plan(info, components, explicit, skip):
-    """The install.sh argv run in ~/crane_ml on the host, or None: only when there is no .venv there, or
+    """The install.sh argv run in ~/crane_ml on the host, or None: only when there is no .venv or no
+    ~/.local/bin/crane link there (a host astro reaches through bin/crane alone has neither), or
     --components was given (install.sh is idempotent: it keeps a 3.12 venv and reinstalls the extras)."""
-    if skip or (info.get('venv') == 'yes' and not explicit):
+    if skip or (info.get('venv') == 'yes' and info.get('link', 'yes') == 'yes' and not explicit):
         return None
     return ['./install.sh', '--yes', '--no-clone', '--components', components]
 

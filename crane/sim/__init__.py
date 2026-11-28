@@ -330,7 +330,7 @@ def apply_recipe(o):
     r = recipe.resolve(getattr(o, 'sim', None), flags)
     v = r.values
     o.domain, o.env, o.tier = v['domain'], v.get('env'), v['tier']
-    for key in ('seed', 'profile', 'card', 'current', 'robot', 'odom', 'rate', 'world', 'player'):
+    for key in ('seed', 'profile', 'card', 'current', 'robot', 'odom', 'rate', 'world', 'player', 'vessel_state'):
         setattr(o, key, v.get(key))
     o.display = v.get('display') or 'auto'
     o.sets = list(v.get('sets') or [])

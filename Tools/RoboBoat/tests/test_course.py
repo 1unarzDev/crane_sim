@@ -170,7 +170,7 @@ LIMITS = {
     'T2.after_entry': (lambda t, x: _shift_along_gate2(t, x, 'T2.after_entry', lambda t, dx, dy: mb.move_gate(t, 'debris_clearance.gate1', dx, dy)),
                        [(2.91, IN), (2.89, OUT)]),
     'T2.heading': (lambda t, x: mb.rotate_gate(t, 'entry_gates.gate2', x - BASE_VALUE['T2.heading']), [(14.99, IN), (15.03, OUT)]),
-    'T2.bend': (_bend, [(0.0400, IN), (0.0410, OUT)]),
+    'T2.bend': (_bend, [(0.0450, IN), (0.0460, OUT)]),
     'T2.field_beyond': (_field_beyond, [(1.01, IN), (0.99, OUT)]),
     'T3.cc': (lambda t, x: mb.set_cc(t, 'speed_challenge.gate', x), [(3.05, IN), (3.06, OUT)]),
     'T3.leg': (lambda t, x: _mark(t, along=x), [(12.195, IN), (12.18, OUT)]),

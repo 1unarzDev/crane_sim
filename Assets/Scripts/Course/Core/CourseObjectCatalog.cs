@@ -7,7 +7,7 @@ namespace Sim.Course {
     /// colours and numerals in labels; camera does not.</summary>
     public enum LabelMode { Oracle, Camera }
 
-    public enum PlaceholderShape { Cylinder, Box, Panel, Hull }
+    public enum PlaceholderShape { Cylinder, Box, Panel, Hull, Banner, LedSign }
 
     /// <summary>Kind ("roboboat/a0_red") → prefab and the data the generator and labels need.
     /// Labels may name the object's state: "{state}_light_buoy", "banner_{state}".</summary>
@@ -25,6 +25,27 @@ namespace Sim.Course {
             public float height = 0.3f;
             public string color = "";
             public PlaceholderShape placeholder = PlaceholderShape.Cylinder;
+            [Tooltip("When >= 0, the model's lowest point sits this far (m) below the element's base (waterline + z). " +
+                     "Otherwise a buoy shows `height` above the water, anything else keeps its template's height.")]
+            public float draft = -1f;
+            [Tooltip("Keep only the model's state-coloured top (the dock indicator is the light buoy's own top).")]
+            public bool topOnly;
+            [Tooltip("Tile the model over the element's length x width at the entry's height (dock cubes).")]
+            public bool tile;
+            [Tooltip("Keep the model's authored size instead of scaling it to `radius`.")]
+            public bool keepScale;
+            [Tooltip("Turn the model so its bow follows the element's yaw: the element heading, then yawOffsetDeg about " +
+                     "up (instead of the template's own scene rotation).")]
+            public bool ownHeading;
+            public float yawOffsetDeg;
+            [Tooltip("Recolour only the model's yellow paint (the hull), not its frame, floats or sign.")]
+            public bool recolorPaint;
+            [Tooltip("When > 0 (kg, with what moves with it): a floater the boat can push, moored back to its place.")]
+            public float mass;
+            [Tooltip("A model under Resources (e.g. Course/Models/led_sign_buoy), used when there is no prefab or template.")]
+            public string resource = "";
+            [Tooltip("Give the model a float on the scene's water (its origin is its waterline).")]
+            public bool addFloat;
         }
 
         [SerializeField] List<Entry> entries = new List<Entry>();

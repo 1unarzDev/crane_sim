@@ -12,10 +12,19 @@ namespace Sim.Utils.Viewer {
         /// <summary>World-space rotation that rocks a shot with the robot (identity = level).</summary>
         public readonly Quaternion Tilt;
 
-        public ViewerFrame(Vector3 position, float yaw, Quaternion tilt) {
+        /// <summary>The frame's own velocity [m/s] and heading rate [deg/s]: the follow is a spring, so it carries
+        /// momentum instead of snapping its rate to the robot's.</summary>
+        public readonly Vector3 Velocity;
+        public readonly float YawRate;
+
+        public ViewerFrame(Vector3 position, float yaw, Quaternion tilt) : this(position, yaw, tilt, Vector3.zero, 0f) { }
+
+        public ViewerFrame(Vector3 position, float yaw, Quaternion tilt, Vector3 velocity, float yawRate) {
             Position = position;
             Yaw = yaw;
             Tilt = tilt;
+            Velocity = velocity;
+            YawRate = yawRate;
         }
 
         public Quaternion Heading => Quaternion.Euler(0f, Yaw, 0f);
@@ -77,14 +86,52 @@ namespace Sim.Utils.Viewer {
             return new ViewerFrame(position, yaw, tilt);
         }
 
-        /// <summary>One damped step of <paramref name="frame"/> toward the robot.</summary>
+        /// <summary>Exact step of a critically damped spring (natural frequency 2/<paramref name="timeConstant"/>):
+        /// eases in and out with no overshoot of a step, lags a constant-speed target by speed x time constant (as the
+        /// first-order damper did), and gives the same result for one long step as for many short ones.</summary>
+        public static float Spring(float current, ref float velocity, float target, float timeConstant, float dt) {
+            if (timeConstant <= 0f) { velocity = 0f; return target; }
+            float w = 2f / timeConstant, e = current - target, decay = Mathf.Exp(-w * dt);
+            float c = velocity + w * e;
+            float next = (e + c * dt) * decay;
+            velocity = (c - w * (e + c * dt)) * decay;
+            return target + next;
+        }
+
+        public static Vector3 Spring(Vector3 current, ref Vector3 velocity, Vector3 target, float timeConstant, float dt) {
+            float vx = velocity.x, vy = velocity.y, vz = velocity.z;
+            var result = new Vector3(Spring(current.x, ref vx, target.x, timeConstant, dt),
+                Spring(current.y, ref vy, target.y, timeConstant, dt), Spring(current.z, ref vz, target.z, timeConstant, dt));
+            velocity = new Vector3(vx, vy, vz);
+            return result;
+        }
+
+        /// <summary>Speed [m/s] above which the shot turns toward the robot's course over ground rather than its bow.</summary>
+        public const float CourseSpeed = 0.4f;
+        /// <summary>Heading error [deg] the shot ignores (a boat's yaw wobble and drift corrections).</summary>
+        public const float YawDeadband = 4f;
+
+        /// <summary>One step of <paramref name="frame"/> toward the robot, decoupled from it: the position on a
+        /// critically damped spring, the heading on a slower one toward the robot's course over ground (its bow when
+        /// slow) with a small deadband, and only a fraction of its roll and pitch.</summary>
         public static ViewerFrame Step(in ViewerFrame frame, Vector3 position, Quaternion attitude,
             IViewerFollowSettings settings, float dt) {
-            Quaternion tilt = PartialTilt(attitude, settings.RollFraction, out float yaw);
-            return new ViewerFrame(
-                Damp(frame.Position, position, settings.PositionTime, dt),
-                DampAngle(frame.Yaw, yaw, settings.YawTime, dt),
-                Damp(frame.Tilt, tilt, settings.TiltTime, dt));
+            Quaternion tilt = PartialTilt(attitude, settings.RollFraction, out float bow);
+            Vector3 velocity = frame.Velocity;
+            Vector3 next = Spring(frame.Position, ref velocity, position, settings.PositionTime, dt);
+            Vector3 flat = new Vector3(velocity.x, 0f, velocity.z);
+            float want = bow;
+            float speed = flat.magnitude;
+            if (speed > CourseSpeed) {
+                float course = Quaternion.LookRotation(flat).eulerAngles.y;
+                if (Mathf.Abs(Mathf.DeltaAngle(bow, course)) < 100f)        // going ahead: follow where it goes
+                    want = bow + Mathf.DeltaAngle(bow, course) * Mathf.Clamp01((speed - CourseSpeed) / CourseSpeed);
+            }
+            float error = Mathf.DeltaAngle(frame.Yaw, want);
+            float soft = Mathf.Sign(error) * Mathf.Max(0f, Mathf.Abs(error) - YawDeadband);
+            float yawRate = frame.YawRate;
+            float yaw = frame.Yaw + Spring(0f, ref yawRate, soft, settings.YawTime, dt);
+            return new ViewerFrame(next, yaw, Damp(frame.Tilt, tilt, settings.TiltTime, dt), velocity, yawRate);
         }
 
         /// <summary>Zero velocity at both ends and monotonic in between: a transition never

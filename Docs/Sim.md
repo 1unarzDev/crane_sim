@@ -45,6 +45,35 @@ course: roboboat_2026
 fidelity: high
 ```
 
+### The boat's twin: plant and corrections together
+
+Every boat sim pairs a plant with the corrections fitted beside it (the domain's `sim_defaults`):
+
+- **The plant** is `card: blastoise-twin`. `Tools/Characterization/from_state.py` builds it from the boat's
+  applied characterization:
+  - per-direction drag from the speed curves, so each pure-axis effort reaches the boat's speed;
+  - added mass from t95;
+  - a port/starboard and bow/stern thrust imbalance, fitted so that the boat's own decoupling cancels it: with the
+    boat's numbers in force the twin runs straight, as the boat did (`--cross surge=0 --cross sway=0`; a residual a
+    watch run measured can be given instead).
+- **The robot side** gets the same corrections. `vessel_state:` names the boat's state file, and on up crane copies
+  its correction keys into the sim's own state file (`ASTRO_STATE`, astro's
+  `~/.config/mhseals/hardware_sim.yaml`):
+  - the copied keys are `characterization`, `decoupling`, `decoupling_negative`, `reverse_thrust_ratio`, and the
+    boat's controller entries;
+  - wiring and the sim's own gains stay;
+  - the old file is kept as `.bak-crane-STAMP`.
+- **Why both.** The boat's code then runs with the boat's numbers on a plant that drifts the way the boat does, and
+  the corrections cancel it as they do on the water. A symmetric plant with the boat's corrections, or the boat's
+  plant without them, drifts in a way the boat never does.
+- **When the boat is re-characterized.** Copy its state file over
+  `Tools/Characterization/states/blastoise-DATE.yaml` and point `sim_defaults.vessel_state` at it. Then rebuild:
+  `python3 -I Tools/Characterization/from_state.py --state ... --out Tools/Characterization/profiles/blastoise-twin.json --cross surge=0 --cross sway=0 --check`
+  (`--check` prints the twin's speeds against the boat's).
+- **Opting out.** `roboboat-ideal` (and `roboboat-still`) run the symmetric ideal plant on the sim's own state
+  (`vessel_state: none`).
+- **Water.** Sims start in still water (`tiers.T2.current.start`). `--current 0.15,270` is the scene's own current.
+
 ### ROS domains
 
 You never set one. The sim's ROS_DOMAIN_ID is astro's sim profile's (101), or `config/sim.yaml` `ros_domain_base`

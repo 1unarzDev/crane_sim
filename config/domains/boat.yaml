@@ -10,7 +10,7 @@ tiers:
     sim:
       node: crane/sim/t1node.py                 # the rclpy node, mounted read-only into the container
       plant: Tools/Characterization/plant.py    # ProfilePlant (stdlib only); its folder is mounted beside the node
-      card: characterized                       # the plant card when --card is not given (card.dir)
+      card: blastoise-twin                      # the plant card when --card is not given (card.dir): the boat twin
       odom: sensors                             # sensors: the real EKFs run on the raw topics; truth: no EKFs
       rate: 1                                   # x real time (--rate N)
       ready_marker: CRANE_T1_READY              # the node's log line: the world steps and publishes
@@ -50,8 +50,9 @@ tiers:
     truth: {flag: --crane-roboboat-course-truth, file: course_truth.json}   # the course truth, in the run dir
     # The Roboboat Course scene's water current, SPEED,TOWARD_DEG (m/s; toward, counter-clockwise from world +x
     # of /crane/odom): its water surface has largeCurrentSpeedValue 0.15 and HDRP orientation 0 (toward 270 deg).
-    # --current X,Y overrides it; --current 0 is still water.
-    current: {flag: --crane-water-current, default: '0.15,270'}
+    # --current X,Y overrides it; --current 0 is still water. start: what a sim gets when neither its sim file nor
+    # a flag names a current: still water (the scene's sideways current made the boat crab off every line).
+    current: {flag: --crane-water-current, default: '0.15,270', start: '0'}
     set_flag: --crane-course-set                # --set k=v pins one course parameter
     seed: 1
     ready_marker: CRANE_ROBOBOAT_COURSE_READY   # the player log line: the course is built and running
@@ -134,6 +135,13 @@ stacks:
         # T2: the Unity world, used like the boat (crane sim; crane/player.py builds the player argv from it).
         # crane adds the player's generic flags itself (-screen-*, -logFile, --crane-profile, --crane-scene,
         # --crane-ros-ip/--crane-ros-port); everything RoboBoat-specific is here.
+# What every boat sim starts with unless its sim file or a flag says otherwise: the boat's twin. The plant card is
+# built from blastoise's applied characterization (Tools/Characterization/from_state.py), and the sim's robot side
+# takes the same corrections (crane/sim/vessel_state), so the boat's code and numbers meet a plant that behaves like
+# the boat. A sim with vessel_state: none keeps its own state (roboboat-ideal).
+sim_defaults:
+  card: blastoise-twin
+  vessel_state: Tools/Characterization/states/blastoise-2026-11-27.yaml
 # crane sim up --fidelity RUNG (and a sim's fidelity:): one ladder, each rung a tier plus the player's profile.
 fidelity:
   default: low

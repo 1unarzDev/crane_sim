@@ -68,13 +68,13 @@ namespace Sim.Utils.Viewer {
 
         [field: Header("Follow")]
         [field: SerializeField, Tooltip("Position time constant [s]; 0 is rigid"), Range(0f, 3f)]
-        public float PositionTime { get; set; } = 0.35f;
+        public float PositionTime { get; set; } = 0.55f;
         [field: SerializeField, Tooltip("Heading time constant [s]; 0 is rigid"), Range(0f, 3f)]
-        public float YawTime { get; set; } = 0.6f;
+        public float YawTime { get; set; } = 1.3f;
         [field: SerializeField, Tooltip("Roll/pitch time constant [s]; 0 is rigid"), Range(0f, 3f)]
-        public float TiltTime { get; set; } = 0.4f;
+        public float TiltTime { get; set; } = 0.8f;
         [field: SerializeField, Tooltip("Fraction of the robot's roll and pitch the view inherits: 0 level, 1 attached"), Range(0f, 1f)]
-        public float RollFraction { get; set; } = 0.2f;
+        public float RollFraction { get; set; } = 0.04f;
 
         [field: Header("Transitions and free orbit")]
         [field: SerializeField, Tooltip("Preset transition time [s]"), Range(0f, 5f)]
@@ -100,7 +100,7 @@ namespace Sim.Utils.Viewer {
         [field: SerializeField] public ViewerPreset[] Presets { get; set; } = DefaultPresets();
 
         public static ViewerPreset[] DefaultPresets() => new[] {
-            new ViewerPreset("Chase", ViewerShotKind.Follow, "<Keyboard>/1", 0f, 14f, 9f, 0.8f),
+            new ViewerPreset("Chase", ViewerShotKind.Follow, "<Keyboard>/1", 0f, 13f, 7f, 0.8f),
             new ViewerPreset("Side", ViewerShotKind.Follow, "<Keyboard>/2", 90f, 8f, 8f),
             new ViewerPreset("Front", ViewerShotKind.Follow, "<Keyboard>/3", 180f, 10f, 8f),
             new ViewerPreset("Corner", ViewerShotKind.Follow, "<Keyboard>/4", 45f, 40f, 14f),

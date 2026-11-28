@@ -30,6 +30,32 @@ namespace Sim.Course {
 
         protected abstract void Render(string value);
 
+        CourseModels.Part[] stateParts;
+
+        /// <summary>The material slots that show the state: the anchor's slot renderer; else a model's own red or green
+        /// slots (the light buoy's printed fins, so the white frame and caps stay white); else the first renderer.</summary>
+        internal CourseModels.Part[] StateParts() {
+            if (stateParts != null) return stateParts;
+            var anchor = GetComponent<CourseObjectAnchor>();
+            if (anchor != null && anchor.StateSlot != null) return stateParts = new[] { new CourseModels.Part(anchor.StateSlot, -1) };
+            CourseModels.Part[] coloured = CourseModels.Coloured(gameObject);
+            if (coloured.Length > 0) return stateParts = coloured;
+            Renderer first = GetComponentInChildren<Renderer>();
+            return stateParts = first != null ? new[] { new CourseModels.Part(first, -1) } : new CourseModels.Part[0];
+        }
+
+        /// <summary>Tint one slot (Index -1: the whole renderer).</summary>
+        private protected static void Tint(CourseModels.Part part, Color color, bool emissive) {
+            Renderer r = part.Renderer;
+            if (r == null) return;
+            var block = new MaterialPropertyBlock();
+            if (part.Index < 0) r.GetPropertyBlock(block); else r.GetPropertyBlock(block, part.Index);
+            block.SetColor("_BaseColor", color);
+            block.SetColor("_Color", color);
+            if (emissive) block.SetColor("_EmissiveColor", color * 2.5f);
+            if (part.Index < 0) r.SetPropertyBlock(block); else r.SetPropertyBlock(block, part.Index);
+        }
+
         /// <summary>The renderer that shows the state: the anchor's slot, else the first one.</summary>
         protected Renderer Slot() {
             var anchor = GetComponent<CourseObjectAnchor>();

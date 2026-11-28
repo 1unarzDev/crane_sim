@@ -1,0 +1,80 @@
+newmtl Housing_Black
+Ka 0 0 0
+Kd 0.0550 0.0580 0.0620
+Ks 0.040 0.040 0.040
+Ns 120
+d 1
+illum 2
+
+newmtl LED_Screen
+Ka 0 0 0
+Kd 0.9200 0.9200 0.9200
+Ks 0.040 0.040 0.040
+Ns 300
+d 1
+illum 2
+
+newmtl Float_HDPE_Orange
+Ka 0 0 0
+Kd 0.9800 0.3300 0.0500
+Ks 0.040 0.040 0.040
+Ns 70
+d 1
+illum 2
+
+newmtl Rubber_Black
+Ka 0 0 0
+Kd 0.0300 0.0300 0.0300
+Ks 0.040 0.040 0.040
+Ns 10
+d 1
+illum 2
+
+newmtl Decal_Reflective
+Ka 0 0 0
+Kd 0.8500 0.8600 0.8800
+Ks 0.040 0.040 0.040
+Ns 300
+d 1
+illum 2
+
+newmtl Stand_Graphite
+Ka 0 0 0
+Kd 0.1600 0.1700 0.1800
+Ks 0.500 0.500 0.500
+Ns 160
+d 1
+illum 2
+
+newmtl Bezel_Black
+Ka 0 0 0
+Kd 0.0250 0.0250 0.0270
+Ks 0.040 0.040 0.040
+Ns 60
+d 1
+illum 2
+
+newmtl Enclosure_Grey
+Ka 0 0 0
+Kd 0.3600 0.3800 0.3900
+Ks 0.040 0.040 0.040
+Ns 80
+d 1
+illum 2
+
+newmtl Steel_Fastener
+Ka 0 0 0
+Kd 0.6200 0.6300 0.6400
+Ks 0.500 0.500 0.500
+Ns 300
+d 1
+illum 2
+
+newmtl Ballast_Steel
+Ka 0 0 0
+Kd 0.2000 0.2100 0.2200
+Ks 0.500 0.500 0.500
+Ns 120
+d 1
+illum 2
+

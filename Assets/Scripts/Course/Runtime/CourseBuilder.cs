@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using Sim.Controllers;
 using Sim.Sensors.Vision;
 using Sim.Utils.Viewer;
+using Sim.Physics.Misc;
 using UnityEngine;
+using UnityEngine.Rendering.HighDefinition;
 
 namespace Sim.Course {
     /// <summary>Applies a world-frame truth to the scene: each element from stream A's prefab,
@@ -29,13 +31,12 @@ namespace Sim.Course {
             foreach (var e in catalog.Entries)
                 if (e.prefab == null && e.template.Length > 0 && !templates.ContainsKey(e.template))
                     templates[e.template] = GameObject.Find(e.template);
-            float waterline = 0f;
-            foreach (var t in templates.Values) if (t != null) { waterline = t.transform.position.y; break; }
+            var water = Water.Find(templates.Values);
 
             var taskAreas = new Dictionary<string, Bounds>();  // framed by the viewer's Task and Course views
             foreach (JObj e in truth.Arr("elements")) {
                 var entry = catalog.Get(e.Str("kind"));
-                GameObject go = Instantiate(entry, e, templates, waterline, built.Root, out bool placeholder);
+                GameObject go = Instantiate(entry, e, templates, water, built.Root, out bool placeholder);
                 go.name = e.Str("id");
                 string task = e.Str("task");
                 if (!string.IsNullOrEmpty(task)) {
@@ -77,29 +78,86 @@ namespace Sim.Course {
         static Quaternion Heading(double rosYaw) =>
             Quaternion.LookRotation(new Vector3(-(float)Math.Sin(rosYaw), 0f, (float)Math.Cos(rosYaw)), Vector3.up);
 
+        /// <summary>The scene's water: the surface the hand-placed floaters follow (their SimpleFloat target) and its
+        /// rest level, which every generated element stands on (a template's own height is not the waterline: the pole
+        /// buoys sit 7.5 cm low by design).</summary>
+        sealed class Water {
+            public WaterSurface Surface;
+            public float Level;
+
+            public static Water Find(IEnumerable<GameObject> templates) {
+                WaterSurface surface = null;
+                foreach (var t in templates) {
+                    if (t == null) continue;
+                    var f = t.GetComponentInChildren<SimpleFloat>(true);
+                    if (f != null && f.targetSurface != null) { surface = f.targetSurface; break; }
+                }
+                if (surface == null) surface = UnityEngine.Object.FindAnyObjectByType<WaterSurface>();
+                return new Water { Surface = surface, Level = surface != null ? surface.transform.position.y : 0f };
+            }
+        }
+
         static GameObject Instantiate(CourseObjectCatalog.Entry entry, JObj e, Dictionary<string, GameObject> templates,
-            float waterline, Transform root, out bool placeholder) {
+            Water water, Transform root, out bool placeholder) {
             placeholder = false;
             var ros = new Vector2((float)e.Num("x"), (float)e.Num("y"));
             Quaternion heading = Heading(e.Num("yaw"));
             float z = (float)e.Num("z", 0);
-            if (entry.prefab != null) {
-                var anchor = entry.prefab.GetComponent<CourseObjectAnchor>();
-                float lift = anchor != null ? anchor.WaterlineOffset : 0f;
-                return UnityEngine.Object.Instantiate(entry.prefab, RoboBoatCourse.RosToUnity(ros, waterline + lift + z), heading, root);
-            }
-            if (entry.template.Length > 0 && templates.TryGetValue(entry.template, out var template) && template != null) {
-                var clone = UnityEngine.Object.Instantiate(template, RoboBoatCourse.RosToUnity(ros, template.transform.position.y + z),
-                    heading * template.transform.rotation, root);
-                clone.transform.localScale = template.transform.lossyScale;
-                float r = CourseVisuals.HorizontalRadius(clone);
-                if (r > 1e-3f) clone.transform.localScale *= entry.radius / r;
-                if (entry.color.Length > 0) CourseVisuals.Recolor(clone, entry.color);
-                CourseVisuals.MakeSolid(clone, entry.template.Contains("Buoy"));
-                return clone;
-            }
+            GameObject source = entry.prefab;
+            if (source == null && entry.template.Length > 0) templates.TryGetValue(entry.template, out source);
+            if (source == null && !string.IsNullOrEmpty(entry.resource)) source = Resources.Load<GameObject>(entry.resource);
+            if (source != null) return FromModel(entry, e, source, entry.prefab == null, water, z, ros, heading, root);
             placeholder = true;
-            return Placeholder(entry, e, RoboBoatCourse.RosToUnity(ros, waterline + z), heading, root);
+            return Placeholder(entry, e, RoboBoatCourse.RosToUnity(ros, water.Level + z), heading, root);
+        }
+
+        /// <summary>A course element from a model (a catalog prefab, else the hand-placed scene object it names), then
+        /// the entry's options: tile it over a pier, keep only its top, keep its authored size (else scale it to the
+        /// entry's radius), turn it so its bow follows the element's yaw, recolour it, seat it in the water, and make it
+        /// solid so LiDAR and hulls meet it.</summary>
+        static GameObject FromModel(CourseObjectCatalog.Entry entry, JObj e, GameObject source, bool template, Water water,
+            float z, Vector2 ros, Quaternion heading, Transform root) {
+            float baseY = water.Level + z;
+            GameObject go;
+            if (entry.tile) {
+                go = new GameObject(entry.kind);
+                go.transform.SetParent(root, false);
+                go.transform.SetPositionAndRotation(RoboBoatCourse.RosToUnity(ros, baseY), heading);
+                CourseModels.Tile(source, go.transform, (float)e.Num("length", 2 * entry.radius),
+                    (float)e.Num("width", 2 * entry.radius), entry.height);
+                if (entry.draft >= 0f) go.transform.position += Vector3.down * entry.draft;
+                return go;
+            }
+            Quaternion turn = entry.ownHeading ? heading * Quaternion.Euler(0f, entry.yawOffsetDeg, 0f)
+                : heading * (template ? source.transform.rotation : Quaternion.identity);
+            // a template keeps its authored height over the water (its float offset) unless the entry seats it
+            float y = template ? source.transform.position.y + z : baseY;
+            go = UnityEngine.Object.Instantiate(source, RoboBoatCourse.RosToUnity(ros, y), turn, root);
+            if (template) go.transform.localScale = source.transform.lossyScale;
+            if (!entry.keepScale) {
+                float r = CourseVisuals.HorizontalRadius(go);
+                if (r > 1e-3f) go.transform.localScale *= entry.radius / r;
+            }
+            if (entry.topOnly) CourseModels.KeepTop(go);
+            if (entry.color.Length > 0) {
+                if (entry.recolorPaint) CourseVisuals.RecolorPaint(go, entry.color);
+                else CourseVisuals.Recolor(go, entry.color);
+            }
+            bool buoy = entry.template.Contains("Buoy");
+            bool standing = z > 0f || entry.topOnly;
+            if (entry.addFloat && !standing && water.Surface != null && go.GetComponent<SimpleFloat>() == null) {
+                var floater = go.AddComponent<SimpleFloat>();
+                floater.useRotation = true;
+                floater.length = floater.width = 0.7f;
+                floater.verticalOffset = 0f;
+            }
+            CourseModels.LightLedScreens(go);
+            CourseModels.Seat(go, water.Surface, water.Level, baseY, entry.draft, buoy ? entry.height : -1f, standing);
+            // a floater the boat can push (buoys, light buoys, delivery boats), its body made before its colliders so
+            // MakeSolid gives it convex ones
+            if (!standing && entry.mass > 0f && go.GetComponent<SimpleFloat>() != null) CourseMooring.Moor(go, entry.mass);
+            else CourseVisuals.MakeSolid(go, buoy);
+            return go;
         }
 
         /// <summary>A primitive standing in for a missing prefab (design Appendix B).</summary>
@@ -120,6 +178,29 @@ namespace Sim.Course {
                 case PlaceholderShape.Hull:
                     anchor.StateSlot = Part(go, PrimitiveType.Cube, new Vector3(0, h / 2, 0), new Vector3(0.41f, h, 1.07f), color);
                     break;
+                case PlaceholderShape.Banner: {
+                    // a 24 in banner board standing on its element's base (the pier deck), facing along the yaw
+                    float side = 2 * r;
+                    Part(go, PrimitiveType.Cube, new Vector3(0, side / 2, 0), new Vector3(side, side, 0.012f), Color.white);
+                    var banner = Part(go, PrimitiveType.Quad, new Vector3(0, side / 2, 0.0065f), new Vector3(side, side, 1f), Color.white);
+                    banner.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                    anchor.StateSlot = banner;
+                    break;
+                }
+                case PlaceholderShape.LedSign: {
+                    // the speed challenge's LED sign, low on the water: a flat grey pontoon, a short post, a dark
+                    // housing and an LED dot screen through it (one renderer, so both faces light) its state colours
+                    Part(go, PrimitiveType.Cube, new Vector3(0, 0.03f, 0), new Vector3(0.62f, 0.14f, 0.62f), new Color(0.32f, 0.34f, 0.37f));
+                    Part(go, PrimitiveType.Cylinder, new Vector3(0, 0.25f, 0), new Vector3(0.05f, 0.16f, 0.05f), new Color(0.55f, 0.56f, 0.58f));
+                    Part(go, PrimitiveType.Cube, new Vector3(0, h - 0.22f, 0), new Vector3(0.62f, 0.44f, 0.1f), new Color(0.07f, 0.07f, 0.08f));
+                    var screen = Part(go, PrimitiveType.Cube, new Vector3(0, h - 0.22f, 0), new Vector3(0.55f, 0.37f, 0.104f), Color.white);
+                    var block = new MaterialPropertyBlock();
+                    screen.GetPropertyBlock(block);
+                    block.SetTexture("_BaseColorMap", CourseVisuals.LedDots());
+                    screen.SetPropertyBlock(block);
+                    anchor.StateSlot = screen;
+                    break;
+                }
                 case PlaceholderShape.Panel:
                     Part(go, PrimitiveType.Cylinder, new Vector3(0, h / 2, 0), new Vector3(0.05f, h / 2, 0.05f), Color.gray);
                     // A quad shows its face toward -z; the panel faces along the element's yaw.

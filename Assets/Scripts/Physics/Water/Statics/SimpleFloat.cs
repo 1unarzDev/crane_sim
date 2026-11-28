@@ -54,8 +54,30 @@ namespace Sim.Physics.Misc {
             smoothedRotation = transform.rotation;
         }
     
+        /// <summary>A dynamic body (a moored course buoy the boat can push): height and tilt set in the physics step
+        /// through the body, so physics and floating never fight over the transform (that fight was jitter).</summary>
+        void FixedUpdate() {
+            if (targetSurface == null) return;
+            if (rb == null) rb = GetComponent<Rigidbody>();
+            if (rb == null || rb.isKinematic) return;
+            Vector3 p = rb.position;
+            float target = GetWaterHeight(p) + verticalOffset;
+            float y = Mathf.Lerp(p.y, target, 1f - Mathf.Exp(-positionLerpSpeed * Time.fixedDeltaTime));
+            rb.MovePosition(new Vector3(p.x, y, p.z));
+            if (useRotation) {
+                Vector3 bow = p + transform.forward * (length / 2f), stern = p - transform.forward * (length / 2f);
+                Vector3 left = p - transform.right * (width / 2f), right = p + transform.right * (width / 2f);
+                Vector3 f = (new Vector3(bow.x, GetWaterHeight(bow), bow.z) - new Vector3(stern.x, GetWaterHeight(stern), stern.z)).normalized;
+                Vector3 r = (new Vector3(right.x, GetWaterHeight(right), right.z) - new Vector3(left.x, GetWaterHeight(left), left.z)).normalized;
+                Vector3 normal = Vector3.Cross(f, r).normalized;
+                Quaternion want = Quaternion.FromToRotation(transform.up, normal) * rb.rotation;
+                rb.MoveRotation(Quaternion.Slerp(rb.rotation, want, 1f - Mathf.Exp(-rotationLerpSpeed * Time.fixedDeltaTime)));
+            }
+        }
+
         void LateUpdate() {
             if (targetSurface == null) return;
+            if (rb != null && !rb.isKinematic) return;      // a dynamic body floats in FixedUpdate
 
             // For moving objects in editor
             smoothedPosition.x = transform.position.x;
@@ -108,6 +130,7 @@ namespace Sim.Physics.Misc {
         }
     
         private static bool searchFailureLogged;
+        private static int searchOk, searchFailed, nextStatsFrame = 300;
 
         // Search from the surface's rest level, never from the object's own height: a failed
         // search used to return the object's height, so the target (height + verticalOffset)
@@ -121,7 +144,13 @@ namespace Sim.Physics.Misc {
             searchParams.error = 0.01f;
             searchParams.excludeSimulation = false;
 
-            if (targetSurface.ProjectPointOnWaterSurface(searchParams, out searchResult))
+            bool found = targetSurface.ProjectPointOnWaterSurface(searchParams, out searchResult);
+            if (found) searchOk++; else searchFailed++;
+            if (Application.isPlaying && Time.frameCount >= nextStatsFrame) {        // every ~10 s: are floaters floating?
+                nextStatsFrame = Time.frameCount + 600;
+                Debug.Log($"CRANE_SIMPLE_FLOAT searches ok={searchOk} failed={searchFailed}");
+            }
+            if (found)
                 return searchResult.projectedPositionWS.y;
 
             if (!searchFailureLogged && Application.isPlaying) {

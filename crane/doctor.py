@@ -67,6 +67,7 @@ def checks():
         state = 'ok' if len(have) == len(mods) else 'off'
         rows.append((f'[{extra}]', state, ', '.join(mods) if state == 'ok' else
                      f'optional, add with ./install.sh --components core,{extra}'))
+    rows.append(('crane on PATH', *_on_path()))
     players = [p for p in paths.player_candidates() if p.is_file() and os.access(p, os.X_OK)]
     flagged = [p for p in players if has_flags(p)]
     if flagged:
@@ -92,6 +93,17 @@ def checks():
     research = paths.research_cli()
     rows.append(('cluster', 'ok' if research else 'missing', str(research) if research else 'no research CLI'))
     return rows
+
+
+def _on_path():
+    """A standalone `crane` (install.sh's ~/.local/bin/crane link) on PATH; astro needs only bin/crane."""
+    found = shutil.which('crane')
+    if found:
+        return 'ok', found
+    link = paths.HOME / '.local' / 'bin' / 'crane'
+    if link.exists():
+        return 'warn', f'{link} exists but its dir is not on PATH: export PATH="$HOME/.local/bin:$PATH" in ~/.bashrc'
+    return 'warn', f'no standalone crane (astro runs bin/crane): cd {paths.ROOT} && ./install.sh --yes --no-clone'
 
 
 def _bridge_image():

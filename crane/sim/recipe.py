@@ -27,7 +27,7 @@ from crane import miniyaml, paths
 
 # The settings a sim file, this machine's config or a flag may give (the flag's dest names).
 KEYS = ('domain', 'env', 'seed', 'fidelity', 'tier', 'profile', 'stack', 'display', 'card', 'current', 'robot',
-        'sets', 'nav', 'odom', 'rate', 'world', 'player')
+        'sets', 'nav', 'odom', 'rate', 'world', 'player', 'vessel_state')
 MACHINE_KEYS = ('display', 'player', 'stack')     # facts about this machine, not about the world
 IDENTITY_SKIP = ('display', 'player', 'fidelity')  # a sim is the same world whatever window it is drawn in
 FIDELITY = ('twin', 'low', 'high', 'eval')         # the shared rung names; each domain maps them
@@ -167,6 +167,9 @@ def resolve(name=None, flags=None, load_domain=None):
 
     # 1. the domain's defaults
     put('env', (cfg.get('env') or {}).get('default'), f'domain {domain}')
+    for key, value in (cfg.get('sim_defaults') or {}).items():
+        if key in KEYS:
+            put(key, value, f'domain {domain}')
     rungs, rung_default = ladder(cfg)
     # 2. the sim file; 3. this machine; 4. the flags
     mine = machine()
@@ -200,6 +203,9 @@ def resolve(name=None, flags=None, load_domain=None):
                 put(key, rungs[rung][key], where)
     values.setdefault('tier', 'T2')
     sources.setdefault('tier', 'default')
+    if values['tier'] in ('T2', 'unity') and 'current' not in values:   # the domain's starting current (boat: still)
+        t2 = (cfg.get('tiers') or {}).get('T2') or {}
+        put('current', (t2.get('current') or {}).get('start'), f'domain {domain}')
     from crane import tiers
     try:
         values['tier'] = tiers.normalise(values['tier'])

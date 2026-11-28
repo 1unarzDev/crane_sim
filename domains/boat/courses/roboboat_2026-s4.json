@@ -24,7 +24,7 @@
     "seed": 4,
     "mode": "iid",
     "overrides": {},
-    "family_sha256": "9bca1271c33d290d9c55ef74979b3dd0bb7bdb1d750b43598367d16fa09f2d0a",
+    "family_sha256": "dccb66c759af662e3077d16f83c0f46a37e2d80e0fcd23deb5462741a79060c4",
     "attempts": {
       "layout": 1,
       "entry_gates": 1,
@@ -35,8 +35,8 @@
       "harbor_alert": 1
     },
     "rejected": {},
-    "crane_commit": "61dd13b41bc5d653a139b74904ce4e086d20a481",
-    "truth_sha256": "9754f6fba933774e9ef0e553441478566c0cc07c796d0d4ad975af0dbbdbb0fe",
+    "crane_commit": "c3e260e91bd712f8c9ed7d6ac824ae48a819e8ce",
+    "truth_sha256": "cf119b800f029750be9d5b37766fdec977aaeae5539ae5bdc5c5222b02b83354",
     "identity": {
       "version": 1,
       "seed": 4,
@@ -46,12 +46,12 @@
         "set": {}
       },
       "generator": {
-        "crane_commit": "61dd13b41bc5d653a139b74904ce4e086d20a481",
-        "crane_dirty": false,
-        "source_sha256": "a1555c7007c8be532c4783bea9975ad845349a159275ecc5c1aefb07f4f5a5e0"
+        "crane_commit": "c3e260e91bd712f8c9ed7d6ac824ae48a819e8ce",
+        "crane_dirty": true,
+        "source_sha256": "acf5315b4f42662f9b5978aa52855a75bc2f308d79ed6ab3e7329b005445bcab"
       },
-      "truth_sha256": "9754f6fba933774e9ef0e553441478566c0cc07c796d0d4ad975af0dbbdbb0fe",
-      "pair_key": "a8bb98ec76ba0dc611a6b1df12abbb4358581e8f2517d01de2a278ecc975d6bc"
+      "truth_sha256": "cf119b800f029750be9d5b37766fdec977aaeae5539ae5bdc5c5222b02b83354",
+      "pair_key": "63a2f88ee456656c609dec3fb0d5553967a60ccde94804644973b94918fe4ec7"
     }
   },
   "boundary": [[-10, -65], [120, -65], [120, 65], [-10, 65]],
@@ -158,14 +158,14 @@
       "task": "debris_clearance",
       "label": "red_buoy",
       "template": "RedBuoy0",
-      "x": 43.236,
-      "y": 1.915,
+      "x": 42.418,
+      "y": 1.89,
       "radius": 0.102,
       "id": "debris_clearance.gate2.port",
       "role": "gate",
       "kind": "roboboat/a0_red",
       "z": 0,
-      "yaw": -0.1294,
+      "yaw": -0.132,
       "height": 0.152,
       "state": null
     },
@@ -173,14 +173,14 @@
       "task": "debris_clearance",
       "label": "green_buoy",
       "template": "GreenBuoy0",
-      "x": 42.855,
-      "y": -1.011,
+      "x": 42.03,
+      "y": -1.035,
       "radius": 0.102,
       "id": "debris_clearance.gate2.starboard",
       "role": "gate",
       "kind": "roboboat/a0_green",
       "z": 0,
-      "yaw": -0.1294,
+      "yaw": -0.132,
       "height": 0.152,
       "state": null
     },
@@ -188,14 +188,14 @@
       "task": "debris_clearance",
       "label": "red_buoy",
       "template": "RedBuoy0",
-      "x": 50.9,
-      "y": -0.271,
+      "x": 49.288,
+      "y": -0.098,
       "radius": 0.102,
       "id": "debris_clearance.gate3.port",
       "role": "gate",
       "kind": "roboboat/a0_red",
       "z": 0,
-      "yaw": -0.4262,
+      "yaw": -0.4314,
       "height": 0.152,
       "state": null
     },
@@ -203,14 +203,74 @@
       "task": "debris_clearance",
       "label": "green_buoy",
       "template": "GreenBuoy0",
-      "x": 49.68,
-      "y": -2.957,
+      "x": 48.054,
+      "y": -2.778,
       "radius": 0.102,
       "id": "debris_clearance.gate3.starboard",
       "role": "gate",
       "kind": "roboboat/a0_green",
       "z": 0,
-      "yaw": -0.4262,
+      "yaw": -0.4314,
+      "height": 0.152,
+      "state": null
+    },
+    {
+      "task": "debris_clearance",
+      "label": "red_buoy",
+      "template": "RedBuoy0",
+      "x": 55.266,
+      "y": -4.024,
+      "radius": 0.102,
+      "id": "debris_clearance.gate4.port",
+      "role": "gate",
+      "kind": "roboboat/a0_red",
+      "z": 0,
+      "yaw": -0.7308,
+      "height": 0.152,
+      "state": null
+    },
+    {
+      "task": "debris_clearance",
+      "label": "green_buoy",
+      "template": "GreenBuoy0",
+      "x": 53.297,
+      "y": -6.22,
+      "radius": 0.102,
+      "id": "debris_clearance.gate4.starboard",
+      "role": "gate",
+      "kind": "roboboat/a0_green",
+      "z": 0,
+      "yaw": -0.7308,
+      "height": 0.152,
+      "state": null
+    },
+    {
+      "task": "debris_clearance",
+      "label": "red_buoy",
+      "template": "RedBuoy0",
+      "x": 59.82,
+      "y": -9.538,
+      "radius": 0.102,
+      "id": "debris_clearance.gate5.port",
+      "role": "gate",
+      "kind": "roboboat/a0_red",
+      "z": 0,
+      "yaw": -1.0302,
+      "height": 0.152,
+      "state": null
+    },
+    {
+      "task": "debris_clearance",
+      "label": "green_buoy",
+      "template": "GreenBuoy0",
+      "x": 57.29,
+      "y": -11.056,
+      "radius": 0.102,
+      "id": "debris_clearance.gate5.starboard",
+      "role": "gate",
+      "kind": "roboboat/a0_green",
+      "z": 0,
+      "yaw": -1.0302,
       "height": 0.152,
       "state": null
     },
@@ -218,8 +278,8 @@
       "task": "debris_clearance",
       "label": "black_buoy",
       "template": "BlackBuoy0",
-      "x": 47.437,
-      "y": -1.94,
+      "x": 46.081,
+      "y": -1.855,
       "radius": 0.102,
       "id": "debris_clearance.channel_black1",
       "role": "obstacle",
@@ -233,8 +293,8 @@
       "task": "debris_clearance",
       "label": "black_buoy",
       "template": "BlackBuoy0",
-      "x": 45.951,
-      "y": -0.453,
+      "x": 55.93,
+      "y": -7.277,
       "radius": 0.102,
       "id": "debris_clearance.channel_black2",
       "role": "obstacle",
@@ -247,60 +307,60 @@
     {
       "task": "debris_clearance",
       "label": "green_light_buoy",
-      "template": "",
-      "x": 72.036,
-      "y": -2.186,
+      "template": "GreenLightStand",
+      "x": 76.129,
+      "y": -23.117,
       "radius": 0.3,
       "id": "debris_clearance.green_beacon1",
       "role": "beacon",
       "kind": "roboboat/light_buoy",
       "z": 0,
-      "yaw": -0.4262,
-      "height": 0.45,
+      "yaw": -1.0302,
+      "height": 0.62,
       "state": "debris_clearance.green_beacon1"
     },
     {
       "task": "debris_clearance",
       "label": "green_light_buoy",
-      "template": "",
-      "x": 69.621,
-      "y": -15.846,
+      "template": "GreenLightStand",
+      "x": 66.384,
+      "y": -32.989,
       "radius": 0.3,
       "id": "debris_clearance.green_beacon2",
       "role": "beacon",
       "kind": "roboboat/light_buoy",
       "z": 0,
-      "yaw": -0.4262,
-      "height": 0.45,
+      "yaw": -1.0302,
+      "height": 0.62,
       "state": "debris_clearance.green_beacon2"
     },
     {
       "task": "debris_clearance",
       "label": "red_light_buoy",
-      "template": "",
-      "x": 79.094,
-      "y": -4.721,
+      "template": "GreenLightStand",
+      "x": 80.499,
+      "y": -29.212,
       "radius": 0.3,
       "id": "debris_clearance.red_beacon1",
       "role": "beacon",
       "kind": "roboboat/light_buoy",
       "z": 0,
-      "yaw": -0.4262,
-      "height": 0.45,
+      "yaw": -1.0302,
+      "height": 0.62,
       "state": "debris_clearance.red_beacon1"
     },
     {
       "task": "debris_clearance",
       "label": "black_buoy",
       "template": "BlackBuoy0",
-      "x": 67.442,
-      "y": -0.388,
+      "x": 73.369,
+      "y": -19.028,
       "radius": 0.102,
       "id": "debris_clearance.black1",
       "role": "debris",
       "kind": "roboboat/a0_black",
       "z": 0,
-      "yaw": -0.4262,
+      "yaw": -1.0302,
       "height": 0.152,
       "state": null
     },
@@ -308,14 +368,14 @@
       "task": "debris_clearance",
       "label": "black_buoy",
       "template": "BlackBuoy0",
-      "x": 66.334,
-      "y": -19.839,
+      "x": 61.41,
+      "y": -34.409,
       "radius": 0.102,
       "id": "debris_clearance.black2",
       "role": "debris",
       "kind": "roboboat/a0_black",
       "z": 0,
-      "yaw": -0.4262,
+      "yaw": -1.0302,
       "height": 0.152,
       "state": null
     },
@@ -323,14 +383,14 @@
       "task": "debris_clearance",
       "label": "black_buoy",
       "template": "BlackBuoy0",
-      "x": 56.822,
-      "y": -10.939,
+      "x": 58.636,
+      "y": -21.681,
       "radius": 0.102,
       "id": "debris_clearance.black3",
       "role": "debris",
       "kind": "roboboat/a0_black",
       "z": 0,
-      "yaw": -0.4262,
+      "yaw": -1.0302,
       "height": 0.152,
       "state": null
     },
@@ -338,14 +398,14 @@
       "task": "debris_clearance",
       "label": "black_buoy",
       "template": "BlackBuoy0",
-      "x": 69.455,
-      "y": -6.597,
+      "x": 71.5,
+      "y": -25.283,
       "radius": 0.102,
       "id": "debris_clearance.black4",
       "role": "debris",
       "kind": "roboboat/a0_black",
       "z": 0,
-      "yaw": -0.4262,
+      "yaw": -1.0302,
       "height": 0.152,
       "state": null
     },
@@ -353,14 +413,14 @@
       "task": "debris_clearance",
       "label": "black_buoy",
       "template": "BlackBuoy0",
-      "x": 70.929,
-      "y": -19.097,
+      "x": 65.615,
+      "y": -36.408,
       "radius": 0.102,
       "id": "debris_clearance.black5",
       "role": "debris",
       "kind": "roboboat/a0_black",
       "z": 0,
-      "yaw": -0.4262,
+      "yaw": -1.0302,
       "height": 0.152,
       "state": null
     },
@@ -368,14 +428,14 @@
       "task": "debris_clearance",
       "label": "black_buoy",
       "template": "BlackBuoy0",
-      "x": 73.713,
-      "y": -8.105,
+      "x": 74.148,
+      "y": -28.941,
       "radius": 0.102,
       "id": "debris_clearance.black6",
       "role": "debris",
       "kind": "roboboat/a0_black",
       "z": 0,
-      "yaw": -0.4262,
+      "yaw": -1.0302,
       "height": 0.152,
       "state": null
     },
@@ -383,24 +443,24 @@
       "task": "debris_clearance",
       "label": "black_buoy",
       "template": "BlackBuoy0",
-      "x": 60.519,
-      "y": 5.181,
+      "x": 70.833,
+      "y": -10.513,
       "radius": 0.102,
       "id": "debris_clearance.black7",
       "role": "debris",
       "kind": "roboboat/a0_black",
       "z": 0,
-      "yaw": -0.4262,
+      "yaw": -1.0302,
       "height": 0.152,
       "state": null
     },
     {
       "task": "marina",
       "label": "",
-      "template": "",
-      "x": -4.702,
-      "y": 8.247,
-      "radius": 4.327,
+      "template": "dock_box0",
+      "x": -4.563,
+      "y": 7.959,
+      "radius": 4.35,
       "id": "marina.N.spine",
       "role": "pier_spine",
       "kind": "roboboat/dock_spine",
@@ -409,14 +469,14 @@
       "height": 0.406,
       "state": null,
       "length": 8.64,
-      "width": 0.508
+      "width": 1.016
     },
     {
       "task": "marina",
       "label": "",
-      "template": "",
-      "x": -6.479,
-      "y": 11.087,
+      "template": "dock_box0",
+      "x": -6.201,
+      "y": 11.012,
       "radius": 1.177,
       "id": "marina.N.tine1",
       "role": "pier_tine",
@@ -431,9 +491,9 @@
     {
       "task": "marina",
       "label": "",
-      "template": "",
-      "x": -4.782,
-      "y": 9.976,
+      "template": "dock_box0",
+      "x": -4.504,
+      "y": 9.901,
       "radius": 1.177,
       "id": "marina.N.tine2",
       "role": "pier_tine",
@@ -448,9 +508,9 @@
     {
       "task": "marina",
       "label": "",
-      "template": "",
-      "x": -3.085,
-      "y": 8.865,
+      "template": "dock_box0",
+      "x": -2.807,
+      "y": 8.79,
       "radius": 1.177,
       "id": "marina.N.tine3",
       "role": "pier_tine",
@@ -465,9 +525,9 @@
     {
       "task": "marina",
       "label": "",
-      "template": "",
-      "x": -1.389,
-      "y": 7.755,
+      "template": "dock_box0",
+      "x": -1.11,
+      "y": 7.68,
       "radius": 1.177,
       "id": "marina.N.tine4",
       "role": "pier_tine",
@@ -483,28 +543,28 @@
       "task": "marina",
       "label": "banner_3",
       "template": "",
-      "x": -6.399,
-      "y": 9.357,
-      "radius": 0.31,
+      "x": -6.316,
+      "y": 8.985,
+      "radius": 0.305,
       "id": "marina.N1.sign",
       "role": "dock_sign",
       "kind": "roboboat/dock_sign",
-      "z": 1,
+      "z": 0.346,
       "yaw": 0.9912,
-      "height": 1,
+      "height": 0.61,
       "state": "marina.N1.sign"
     },
     {
       "task": "marina",
       "label": "red_light_beacon",
-      "template": "",
-      "x": -6.023,
-      "y": 9.111,
+      "template": "GreenLightStand",
+      "x": -6.121,
+      "y": 9.282,
       "radius": 0.07,
       "id": "marina.N1.indicator",
       "role": "dock_indicator",
       "kind": "roboboat/light_beacon",
-      "z": 0.5,
+      "z": 0.346,
       "yaw": 0.9912,
       "height": 0.13,
       "state": "marina.N1.indicator"
@@ -512,10 +572,10 @@
     {
       "task": "marina",
       "label": "boat",
-      "template": "",
-      "x": -5.631,
-      "y": 10.531,
-      "radius": 0.55,
+      "template": "BlackDeliveryBoat0",
+      "x": -5.352,
+      "y": 10.456,
+      "radius": 0.8,
       "id": "marina.N1.vessel",
       "role": "vessel",
       "kind": "roboboat/moored_boat",
@@ -528,28 +588,28 @@
       "task": "marina",
       "label": "banner_2",
       "template": "",
-      "x": -4.702,
-      "y": 8.247,
-      "radius": 0.31,
+      "x": -4.619,
+      "y": 7.874,
+      "radius": 0.305,
       "id": "marina.N2.sign",
       "role": "dock_sign",
       "kind": "roboboat/dock_sign",
-      "z": 1,
+      "z": 0.346,
       "yaw": 0.9912,
-      "height": 1,
+      "height": 0.61,
       "state": "marina.N2.sign"
     },
     {
       "task": "marina",
       "label": "green_light_beacon",
-      "template": "",
-      "x": -4.326,
-      "y": 8,
+      "template": "GreenLightStand",
+      "x": -4.424,
+      "y": 8.172,
       "radius": 0.07,
       "id": "marina.N2.indicator",
       "role": "dock_indicator",
       "kind": "roboboat/light_beacon",
-      "z": 0.5,
+      "z": 0.346,
       "yaw": 0.9912,
       "height": 0.13,
       "state": "marina.N2.indicator"
@@ -558,28 +618,28 @@
       "task": "marina",
       "label": "banner_1",
       "template": "",
-      "x": -3.005,
-      "y": 7.136,
-      "radius": 0.31,
+      "x": -2.922,
+      "y": 6.764,
+      "radius": 0.305,
       "id": "marina.N3.sign",
       "role": "dock_sign",
       "kind": "roboboat/dock_sign",
-      "z": 1,
+      "z": 0.346,
       "yaw": 0.9912,
-      "height": 1,
+      "height": 0.61,
       "state": "marina.N3.sign"
     },
     {
       "task": "marina",
       "label": "green_light_beacon",
-      "template": "",
-      "x": -2.629,
-      "y": 6.89,
+      "template": "GreenLightStand",
+      "x": -2.727,
+      "y": 7.061,
       "radius": 0.07,
       "id": "marina.N3.indicator",
       "role": "dock_indicator",
       "kind": "roboboat/light_beacon",
-      "z": 0.5,
+      "z": 0.346,
       "yaw": 0.9912,
       "height": 0.13,
       "state": "marina.N3.indicator"
@@ -587,10 +647,10 @@
     {
       "task": "marina",
       "label": "",
-      "template": "",
-      "x": 2.163,
-      "y": 18.735,
-      "radius": 4.327,
+      "template": "dock_box0",
+      "x": 2.58,
+      "y": 18.872,
+      "radius": 4.35,
       "id": "marina.S.spine",
       "role": "pier_spine",
       "kind": "roboboat/dock_spine",
@@ -599,14 +659,14 @@
       "height": 0.406,
       "state": null,
       "length": 8.64,
-      "width": 0.508
+      "width": 1.016
     },
     {
       "task": "marina",
       "label": "",
-      "template": "",
-      "x": -1.151,
-      "y": 19.227,
+      "template": "dock_box0",
+      "x": -0.873,
+      "y": 19.152,
       "radius": 1.177,
       "id": "marina.S.tine1",
       "role": "pier_tine",
@@ -621,9 +681,9 @@
     {
       "task": "marina",
       "label": "",
-      "template": "",
-      "x": 0.546,
-      "y": 18.116,
+      "template": "dock_box0",
+      "x": 0.824,
+      "y": 18.041,
       "radius": 1.177,
       "id": "marina.S.tine2",
       "role": "pier_tine",
@@ -638,9 +698,9 @@
     {
       "task": "marina",
       "label": "",
-      "template": "",
-      "x": 2.243,
-      "y": 17.005,
+      "template": "dock_box0",
+      "x": 2.521,
+      "y": 16.931,
       "radius": 1.177,
       "id": "marina.S.tine3",
       "role": "pier_tine",
@@ -655,9 +715,9 @@
     {
       "task": "marina",
       "label": "",
-      "template": "",
-      "x": 3.939,
-      "y": 15.895,
+      "template": "dock_box0",
+      "x": 4.218,
+      "y": 15.82,
       "radius": 1.177,
       "id": "marina.S.tine4",
       "role": "pier_tine",
@@ -673,28 +733,28 @@
       "task": "marina",
       "label": "banner_3",
       "template": "",
-      "x": 0.466,
-      "y": 19.845,
-      "radius": 0.31,
+      "x": 0.939,
+      "y": 20.068,
+      "radius": 0.305,
       "id": "marina.S1.sign",
       "role": "dock_sign",
       "kind": "roboboat/dock_sign",
-      "z": 1,
+      "z": 0.346,
       "yaw": -2.1504,
-      "height": 1,
+      "height": 0.61,
       "state": "marina.S1.sign"
     },
     {
       "task": "marina",
       "label": "green_light_beacon",
-      "template": "",
-      "x": 0.842,
-      "y": 19.599,
+      "template": "GreenLightStand",
+      "x": 0.744,
+      "y": 19.771,
       "radius": 0.07,
       "id": "marina.S1.indicator",
       "role": "dock_indicator",
       "kind": "roboboat/light_beacon",
-      "z": 0.5,
+      "z": 0.346,
       "yaw": -2.1504,
       "height": 0.13,
       "state": "marina.S1.indicator"
@@ -703,28 +763,28 @@
       "task": "marina",
       "label": "banner_2",
       "template": "",
-      "x": 2.163,
-      "y": 18.735,
-      "radius": 0.31,
+      "x": 2.636,
+      "y": 18.957,
+      "radius": 0.305,
       "id": "marina.S2.sign",
       "role": "dock_sign",
       "kind": "roboboat/dock_sign",
-      "z": 1,
+      "z": 0.346,
       "yaw": -2.1504,
-      "height": 1,
+      "height": 0.61,
       "state": "marina.S2.sign"
     },
     {
       "task": "marina",
       "label": "red_light_beacon",
-      "template": "",
-      "x": 2.539,
-      "y": 18.488,
+      "template": "GreenLightStand",
+      "x": 2.441,
+      "y": 18.66,
       "radius": 0.07,
       "id": "marina.S2.indicator",
       "role": "dock_indicator",
       "kind": "roboboat/light_beacon",
-      "z": 0.5,
+      "z": 0.346,
       "yaw": -2.1504,
       "height": 0.13,
       "state": "marina.S2.indicator"
@@ -733,28 +793,28 @@
       "task": "marina",
       "label": "banner_1",
       "template": "",
-      "x": 3.86,
-      "y": 17.624,
-      "radius": 0.31,
+      "x": 4.332,
+      "y": 17.847,
+      "radius": 0.305,
       "id": "marina.S3.sign",
       "role": "dock_sign",
       "kind": "roboboat/dock_sign",
-      "z": 1,
+      "z": 0.346,
       "yaw": -2.1504,
-      "height": 1,
+      "height": 0.61,
       "state": "marina.S3.sign"
     },
     {
       "task": "marina",
       "label": "red_light_beacon",
-      "template": "",
-      "x": 4.236,
-      "y": 17.378,
+      "template": "GreenLightStand",
+      "x": 4.138,
+      "y": 17.549,
       "radius": 0.07,
       "id": "marina.S3.indicator",
       "role": "dock_indicator",
       "kind": "roboboat/light_beacon",
-      "z": 0.5,
+      "z": 0.346,
       "yaw": -2.1504,
       "height": 0.13,
       "state": "marina.S3.indicator"
@@ -763,14 +823,14 @@
       "task": "speed_challenge",
       "label": "red_buoy",
       "template": "RedBuoy0",
-      "x": 91.23,
-      "y": 18.972,
+      "x": 55.522,
+      "y": 10.073,
       "radius": 0.184,
       "id": "speed_challenge.gate.port",
       "role": "gate",
       "kind": "roboboat/a2_red",
       "z": 0,
-      "yaw": 0.3871,
+      "yaw": 1.029,
       "height": 0.305,
       "state": null
     },
@@ -778,14 +838,14 @@
       "task": "speed_challenge",
       "label": "green_buoy",
       "template": "GreenBuoy0",
-      "x": 92.083,
-      "y": 16.879,
+      "x": 57.459,
+      "y": 8.907,
       "radius": 0.184,
       "id": "speed_challenge.gate.starboard",
       "role": "gate",
       "kind": "roboboat/a2_green",
       "z": 0,
-      "yaw": 0.3871,
+      "yaw": 1.029,
       "height": 0.305,
       "state": null
     },
@@ -793,8 +853,8 @@
       "task": "speed_challenge",
       "label": "yellow_buoy",
       "template": "RedBuoy0",
-      "x": 108.014,
-      "y": 25.632,
+      "x": 64.977,
+      "y": 25.457,
       "radius": 0.184,
       "id": "speed_challenge.mark",
       "role": "mark",
@@ -807,40 +867,40 @@
     {
       "task": "speed_challenge",
       "label": "red_light_buoy",
-      "template": "",
-      "x": 98.202,
-      "y": 18.852,
+      "template": "GreenLightStand",
+      "x": 61.179,
+      "y": 14.151,
       "radius": 0.3,
       "id": "speed_challenge.marker",
       "role": "marker",
       "kind": "roboboat/light_buoy",
       "z": 0,
       "yaw": 0,
-      "height": 0.45,
+      "height": 0.62,
       "state": "speed_challenge.marker"
     },
     {
       "task": "speed_challenge",
       "label": "green_light_sign",
       "template": "",
-      "x": 88.16,
-      "y": 19.88,
+      "x": 52.519,
+      "y": 8.963,
       "radius": 0.3,
       "id": "speed_challenge.sign",
       "role": "light_sign",
       "kind": "roboboat/light_sign",
       "z": 0,
-      "yaw": -2.7545,
-      "height": 1.5,
+      "yaw": -2.1126,
+      "height": 0.9,
       "state": "speed_challenge.sign"
     },
     {
       "task": "supply_drop",
       "label": "yellow_target_boat",
       "template": "YellowDeliveryBoat0",
-      "x": 3.091,
-      "y": 16.45,
-      "radius": 0.55,
+      "x": 3.369,
+      "y": 16.375,
+      "radius": 0.8,
       "id": "supply_drop.water1",
       "role": "slip_hull",
       "kind": "roboboat/hull_water_yellow",
@@ -853,9 +913,9 @@
       "task": "supply_drop",
       "label": "black_target_boat",
       "template": "BlackDeliveryBoat0",
-      "x": 1.394,
-      "y": 17.561,
-      "radius": 0.55,
+      "x": 1.672,
+      "y": 17.486,
+      "radius": 0.8,
       "id": "supply_drop.ball1",
       "role": "slip_hull",
       "kind": "roboboat/hull_ball_black",
@@ -868,8 +928,8 @@
       "task": "harbor_alert",
       "label": "yellow_buoy",
       "template": "RedBuoy0",
-      "x": 10.957,
-      "y": 17.8,
+      "x": 11.236,
+      "y": 17.725,
       "radius": 0.184,
       "id": "harbor_alert.zone2_buoy",
       "role": "zone_buoy",
@@ -923,11 +983,11 @@
       "port": "debris_clearance.gate2.port",
       "starboard": "debris_clearance.gate2.starboard",
       "order": 2,
-      "x": 43.045,
-      "y": 0.452,
+      "x": 42.224,
+      "y": 0.428,
       "cc": 2.95,
       "clear": 2.746,
-      "normal_yaw": -0.1294
+      "normal_yaw": -0.132
     },
     {
       "id": "debris_clearance.gate3",
@@ -935,11 +995,35 @@
       "port": "debris_clearance.gate3.port",
       "starboard": "debris_clearance.gate3.starboard",
       "order": 3,
-      "x": 50.29,
-      "y": -1.614,
+      "x": 48.671,
+      "y": -1.438,
       "cc": 2.95,
       "clear": 2.746,
-      "normal_yaw": -0.4262
+      "normal_yaw": -0.4314
+    },
+    {
+      "id": "debris_clearance.gate4",
+      "task": "debris_clearance",
+      "port": "debris_clearance.gate4.port",
+      "starboard": "debris_clearance.gate4.starboard",
+      "order": 4,
+      "x": 54.281,
+      "y": -5.122,
+      "cc": 2.95,
+      "clear": 2.746,
+      "normal_yaw": -0.7308
+    },
+    {
+      "id": "debris_clearance.gate5",
+      "task": "debris_clearance",
+      "port": "debris_clearance.gate5.port",
+      "starboard": "debris_clearance.gate5.starboard",
+      "order": 5,
+      "x": 58.555,
+      "y": -10.297,
+      "cc": 2.95,
+      "clear": 2.746,
+      "normal_yaw": -1.0302
     },
     {
       "id": "speed_challenge.gate",
@@ -947,19 +1031,19 @@
       "port": "speed_challenge.gate.port",
       "starboard": "speed_challenge.gate.starboard",
       "order": 1,
-      "x": 91.657,
-      "y": 17.925,
+      "x": 56.491,
+      "y": 9.49,
       "cc": 2.261,
       "clear": 1.893,
-      "normal_yaw": 0.3871
+      "normal_yaw": 1.029
     }
   ],
   "bays": [
     {
       "dock": 0,
       "index": 0,
-      "x": -5.631,
-      "y": 10.531,
+      "x": -5.352,
+      "y": 10.456,
       "yaw": 0.9912,
       "width": 1.52,
       "depth": 2.298,
@@ -982,8 +1066,8 @@
     {
       "dock": 0,
       "index": 1,
-      "x": -3.934,
-      "y": 9.421,
+      "x": -3.656,
+      "y": 9.346,
       "yaw": 0.9912,
       "width": 1.52,
       "depth": 2.298,
@@ -1006,8 +1090,8 @@
     {
       "dock": 0,
       "index": 2,
-      "x": -2.237,
-      "y": 8.31,
+      "x": -1.959,
+      "y": 8.235,
       "yaw": 0.9912,
       "width": 1.52,
       "depth": 2.298,
@@ -1030,8 +1114,8 @@
     {
       "dock": 1,
       "index": 0,
-      "x": -0.303,
-      "y": 18.671,
+      "x": -0.024,
+      "y": 18.597,
       "yaw": -2.1504,
       "width": 1.52,
       "depth": 2.298,
@@ -1054,8 +1138,8 @@
     {
       "dock": 1,
       "index": 1,
-      "x": 1.394,
-      "y": 17.561,
+      "x": 1.672,
+      "y": 17.486,
       "yaw": -2.1504,
       "width": 1.52,
       "depth": 2.298,
@@ -1078,8 +1162,8 @@
     {
       "dock": 1,
       "index": 2,
-      "x": 3.091,
-      "y": 16.45,
+      "x": 3.369,
+      "y": 16.375,
       "yaw": -2.1504,
       "width": 1.52,
       "depth": 2.298,
@@ -1140,14 +1224,14 @@
       "params": {
         "bend": "away",
         "channel_blacks": 2,
-        "channel_gates": 3,
-        "curvature": 0.0393,
+        "channel_gates": 5,
+        "curvature": 0.0444,
         "field_blacks": 7,
         "field_gap": 5.1722,
         "field_size": 24.3855,
         "gap_after_entry": 5.5293,
         "gate_cc": 2.9501,
-        "gate_spacing": 7.5613,
+        "gate_spacing": 6.7368,
         "green_beacons": 2,
         "heading_deg": 6.6715,
         "red_beacons": 1
@@ -1158,16 +1242,16 @@
           "y": -0.192
         },
         "exit": {
-          "x": 52.111,
-          "y": -2.441
+          "x": 59.584,
+          "y": -12.012
         },
         "field": {
-          "x": 66.101,
-          "y": -8.794,
+          "x": 67.492,
+          "y": -25.186,
           "r": 12.193
         }
       },
-      "footprint": [[33.767, 1.763], [34.259, -1.146], [34.373, -1.72], [34.698, -2.207], [35.185, -2.532], [65.76, -21.225], [66.334, -21.339], [70.929, -20.597], [71.503, -20.482], [71.99, -20.157], [72.315, -19.671], [80.48, -5.295], [80.594, -4.721], [80.48, -4.147], [80.155, -3.661], [79.668, -3.336], [61.093, 6.567], [60.519, 6.681], [35.267, 3.263], [34.693, 3.149], [34.207, 2.824], [33.882, 2.337]],
+      "footprint": [[33.767, 1.763], [34.259, -1.146], [34.373, -1.72], [34.698, -2.207], [60.35, -35.47], [60.836, -35.795], [65.041, -37.793], [65.615, -37.908], [66.189, -37.793], [81.073, -30.598], [81.559, -30.273], [81.884, -29.786], [81.999, -29.212], [81.884, -28.638], [72.219, -9.939], [71.894, -9.453], [71.407, -9.127], [49.862, 1.288], [42.992, 3.276], [42.418, 3.39], [35.267, 3.263], [34.693, 3.149], [34.207, 2.824], [33.882, 2.337]],
       "semantics": {
         "rescue": ["debris_clearance.green_beacon1", "debris_clearance.green_beacon2"],
         "avoid": ["debris_clearance.red_beacon1"],
@@ -1190,7 +1274,7 @@
         "pier_length": 8.64,
         "shore_gap": 1.5441,
         "slip_clear": 1.52,
-        "spine_width": 0.508,
+        "spine_width": 1.016,
         "tine_gap": 7.4304,
         "tine_length": 2.2984,
         "tine_width": 0.508,
@@ -1198,23 +1282,23 @@
       },
       "anchors": {
         "approach": {
-          "x": 4.437,
-          "y": 9.756
+          "x": 4.715,
+          "y": 9.681
         },
         "outer_end": {
-          "x": 2.345,
-          "y": 11.125
+          "x": 2.623,
+          "y": 11.05
         },
         "tips_N": {
-          "x": -3.304,
-          "y": 10.382
+          "x": -3.026,
+          "y": 10.307
         },
         "tips_S": {
-          "x": 0.765,
-          "y": 16.599
+          "x": 1.043,
+          "y": 16.524
         }
       },
-      "footprint": [[-9.456, 10.4], [-9.38, 10.017], [-9.163, 9.693], [-8.839, 9.476], [-1.609, 4.744], [-1.227, 4.668], [-0.844, 4.744], [-0.52, 4.961], [-0.303, 5.286], [6.562, 15.774], [6.84, 16.199], [6.916, 16.581], [6.84, 16.964], [6.623, 17.289], [6.299, 17.505], [-0.93, 22.237], [-1.313, 22.313], [-1.695, 22.237], [-2.02, 22.02], [-2.237, 21.696], [-9.102, 11.208], [-9.38, 10.783]],
+      "footprint": [[-9.456, 9.9], [-9.38, 9.517], [-9.163, 9.193], [-8.839, 8.976], [-1.609, 4.244], [-1.227, 4.168], [-0.844, 4.244], [-0.52, 4.461], [-0.303, 4.786], [7.397, 16.549], [7.473, 16.932], [7.397, 17.314], [7.18, 17.639], [6.855, 17.855], [-0.374, 22.587], [-0.756, 22.663], [-1.139, 22.587], [-1.463, 22.37], [-1.68, 22.046], [-2.237, 21.196], [-9.38, 10.283]],
       "semantics": {
         "target": {
           "pier": "N",
@@ -1239,7 +1323,7 @@
         "beyond_gate2": 3,
         "direction_source": "marker",
         "gate_cc": 2.2609,
-        "gate_distance": 12.1871,
+        "gate_distance": 8.8748,
         "mark_lateral": 0.9615,
         "marker_at": 0.3551,
         "marker_color": "red",
@@ -1254,15 +1338,15 @@
       },
       "anchors": {
         "approach": {
-          "x": 87.953,
-          "y": 16.415
+          "x": 54.428,
+          "y": 6.063
         },
         "mark": {
-          "x": 108.014,
-          "y": 25.632
+          "x": 64.977,
+          "y": 25.457
         }
       },
-      "footprint": [[86.66, 19.88], [86.774, 19.306], [87.099, 18.82], [91.023, 15.818], [91.509, 15.493], [92.083, 15.379], [92.657, 15.493], [98.776, 17.466], [99.263, 17.791], [109.074, 24.572], [109.399, 25.058], [109.514, 25.632], [109.399, 26.206], [109.074, 26.693], [108.588, 27.018], [108.014, 27.132], [107.44, 27.018], [87.586, 21.266], [87.099, 20.941], [86.774, 20.454]],
+      "footprint": [[51.019, 8.963], [51.134, 8.389], [51.459, 7.902], [51.945, 7.577], [52.519, 7.463], [57.459, 7.407], [58.033, 7.522], [58.52, 7.847], [62.239, 13.091], [62.564, 13.577], [66.363, 24.883], [66.477, 25.457], [66.363, 26.031], [66.038, 26.517], [65.551, 26.843], [64.977, 26.957], [64.403, 26.843], [63.917, 26.517], [51.459, 10.023], [51.134, 9.537]],
       "semantics": {
         "sign": {
           "id": "speed_challenge.sign",
@@ -1299,8 +1383,8 @@
       },
       "anchors": {
         "approach": {
-          "x": 1.64,
-          "y": 14.234
+          "x": 1.918,
+          "y": 14.159
         }
       },
       "footprint": [],
@@ -1330,21 +1414,21 @@
       },
       "anchors": {
         "zone1": {
-          "x": 108.014,
-          "y": 25.632,
+          "x": 64.977,
+          "y": 25.457,
           "r": 3
         },
         "zone2": {
-          "x": 10.957,
-          "y": 17.8,
+          "x": 11.236,
+          "y": 17.725,
           "r": 3
         },
         "approach": {
-          "x": 12.933,
-          "y": 19.332
+          "x": 13.212,
+          "y": 19.257
         }
       },
-      "footprint": [[9.457, 17.8], [9.572, 17.226], [9.897, 16.74], [10.383, 16.415], [10.957, 16.3], [11.531, 16.415], [12.018, 16.74], [12.343, 17.226], [12.457, 17.8], [12.343, 18.374], [12.018, 18.861], [11.531, 19.186], [10.957, 19.3], [10.383, 19.186], [9.897, 18.861], [9.572, 18.374]],
+      "footprint": [[9.736, 17.725], [9.85, 17.151], [10.175, 16.665], [10.662, 16.34], [11.236, 16.225], [11.81, 16.34], [12.296, 16.665], [12.621, 17.151], [12.736, 17.725], [12.621, 18.299], [12.296, 18.786], [11.81, 19.111], [11.236, 19.225], [10.662, 19.111], [10.175, 18.786], [9.85, 18.299]],
       "semantics": {
         "zone1": "zone1",
         "zone2": "zone2",
@@ -1541,7 +1625,7 @@
       "id": "G1.inside",
       "tag": "D",
       "pass": true,
-      "value": 1.5444,
+      "value": 1.5443,
       "limit": {
         "min": 0
       }
@@ -1652,17 +1736,17 @@
       "id": "T2.count",
       "tag": "D",
       "pass": true,
-      "value": 3,
+      "value": 5,
       "limit": {
         "min": 2,
-        "max": 5
+        "max": 7
       }
     },
     {
       "id": "T2.side",
       "tag": "H",
       "pass": true,
-      "value": 1.475,
+      "value": 1.4748,
       "limit": {
         "min": 0.001
       }
@@ -1671,7 +1755,7 @@
       "id": "T2.cc",
       "tag": "H",
       "pass": true,
-      "value": 2.9507,
+      "value": 2.9506,
       "limit": {
         "min": 1.83,
         "max": 3.05
@@ -1681,7 +1765,7 @@
       "id": "T2.clear",
       "tag": "D",
       "pass": true,
-      "value": 2.7461,
+      "value": 2.7455,
       "limit": {
         "min": 1.195
       }
@@ -1708,16 +1792,16 @@
       "id": "T2.bend",
       "tag": "D",
       "pass": true,
-      "value": 0.0393,
+      "value": 0.0445,
       "limit": {
-        "max": 0.04
+        "max": 0.045
       }
     },
     {
       "id": "T2.field_beyond",
       "tag": "D",
       "pass": true,
-      "value": 6.5048,
+      "value": 6.504,
       "limit": {
         "min": 1
       }
@@ -1781,7 +1865,7 @@
       "id": "T3.side",
       "tag": "H",
       "pass": true,
-      "value": 1.1307,
+      "value": 1.1309,
       "limit": {
         "min": 0.001
       }
@@ -1790,7 +1874,7 @@
       "id": "T3.cc",
       "tag": "H",
       "pass": true,
-      "value": 2.2601,
+      "value": 2.2609,
       "limit": {
         "min": 1.83,
         "max": 3.05
@@ -1800,7 +1884,7 @@
       "id": "T3.clear",
       "tag": "D",
       "pass": true,
-      "value": 1.8921,
+      "value": 1.8929,
       "limit": {
         "min": 1.195
       }
@@ -1809,7 +1893,7 @@
       "id": "T3.leg",
       "tag": "H",
       "pass": true,
-      "value": 18.0561,
+      "value": 18.0563,
       "limit": {
         "min": 12.19,
         "max": 30.48
@@ -1819,7 +1903,7 @@
       "id": "T3.lateral",
       "tag": "D",
       "pass": true,
-      "value": 0.9619,
+      "value": 0.9631,
       "limit": {
         "max": 3
       }
@@ -1828,7 +1912,7 @@
       "id": "T3.marker_between",
       "tag": "L",
       "pass": true,
-      "value": 0.355,
+      "value": 0.3551,
       "limit": {
         "min": 0,
         "max": 1
@@ -1876,7 +1960,7 @@
       "id": "T3.beyond_gate2",
       "tag": "D",
       "pass": true,
-      "value": 63.0179,
+      "value": 27.4676,
       "limit": {
         "min": 3
       }
@@ -1885,7 +1969,7 @@
       "id": "T3.approach_exit",
       "tag": "D",
       "pass": true,
-      "value": 5.0758,
+      "value": 39.2333,
       "limit": {
         "max": 60
       }
@@ -1894,7 +1978,7 @@
       "id": "T3.approach_gate2",
       "tag": "D",
       "pass": true,
-      "value": 6.093,
+      "value": 39.6003,
       "limit": {
         "max": 60
       }
@@ -1903,7 +1987,7 @@
       "id": "T3.gate_free",
       "tag": "D",
       "pass": true,
-      "value": 2.9015,
+      "value": 2.9016,
       "limit": {
         "min": 1
       }
@@ -1939,7 +2023,7 @@
       "id": "T4.gates",
       "tag": "D",
       "pass": true,
-      "value": 14.8316,
+      "value": 14.4988,
       "limit": {
         "min": 3
       }
@@ -2076,7 +2160,7 @@
       "id": "T5.shore",
       "tag": "D",
       "pass": true,
-      "value": 1.5444,
+      "value": 1.5443,
       "limit": {
         "min": 0,
         "max": 2
@@ -2095,7 +2179,7 @@
       "id": "T5.mouth_clear",
       "tag": "D",
       "pass": true,
-      "value": 11.125,
+      "value": 11.05,
       "limit": {
         "min": 11
       }
@@ -2168,7 +2252,7 @@
       "id": "T6.zone2",
       "tag": "D",
       "pass": true,
-      "value": 10.896,
+      "value": 10.8968,
       "limit": {
         "min": 7,
         "max": 12
@@ -2178,7 +2262,7 @@
       "id": "T6.zone2_lane",
       "tag": "D",
       "pass": true,
-      "value": 17.8,
+      "value": 17.725,
       "limit": {
         "min": 15
       }

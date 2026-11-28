@@ -8,15 +8,15 @@ namespace Sim.Course.RoboBoat {
     public sealed class DebrisClearanceParams : ITaskParams {
         [CourseParam("D", "bend away from side S, or either way")] public ParamRange bend = ParamRange.Choice("away", "either");
         [CourseParam("D")] public ParamRange channel_blacks = ParamRange.Int(0, 2);
-        [CourseParam("D")] public ParamRange channel_gates = ParamRange.Int(2, 5);
-        [CourseParam("D", "1/m")] public ParamRange curvature = ParamRange.Uniform(0, 0.04, "1/m");
+        [CourseParam("D", "a real channel: four or more pairs")] public ParamRange channel_gates = ParamRange.Int(4, 7);
+        [CourseParam("D", "1/m; always visibly curved")] public ParamRange curvature = ParamRange.Uniform(0.015, 0.045, "1/m");
         [CourseParam("D")] public ParamRange field_blacks = ParamRange.Int(3, 8);
         [CourseParam("D", "last gate to field edge")] public ParamRange field_gap = ParamRange.Uniform(3, 6);
         [CourseParam("D", "square side")] public ParamRange field_size = ParamRange.Uniform(15, 30);
         [CourseParam("D", "entry gate 2 to first channel gate")] public ParamRange gap_after_entry = ParamRange.Uniform(3, 8);
         [CourseParam("D", "channel heading off entry gate 2's normal (heading continuity)")] public ParamRange heading_deg = ParamRange.Uniform(-15, 15, "deg");
         [CourseParam("H", "p.48 6-10 ft, read as c-c (D)")] public ParamRange gate_cc = ParamRange.Uniform(1.83, 3.05);
-        [CourseParam("D")] public ParamRange gate_spacing = ParamRange.Uniform(3, 8);
+        [CourseParam("D")] public ParamRange gate_spacing = ParamRange.Uniform(4, 7);
         [CourseParam("H", "p.47 >= 1 each; count D")] public ParamRange green_beacons = ParamRange.Int(1, 2);
         [CourseParam("H", "p.47 >= 1 each; count D")] public ParamRange red_beacons = ParamRange.Int(1, 2);
     }

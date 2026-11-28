@@ -55,8 +55,8 @@ namespace Sim.Course.Tests {
         public void SameSeedGivesTheGoldenSha() {
             // Goldens from the CoreCLR harness, which matched the Unity (Mono) editor bit for bit.
             // Update deliberately when the family, spec or generator changes.
-            Assert.That(CourseTruth.Sha(Generate(1)), Is.EqualTo("85f4fa1b61bccdcb3bba1e1eda715a54a05ea79b91dc08ad29043eea0c3db38a"));
-            Assert.That(CourseTruth.Sha(Generate(7, SampleMode.CornerHi)), Is.EqualTo("ea13d0343448a5dddc97e6cc3bf551972ba42ca896ffbe93142acba0e9b3fb09"));
+            Assert.That(CourseTruth.Sha(Generate(1)), Is.EqualTo("5af02917f7064893ad712ec44ae6417e894d0266a53300ebde6a15f3669d4063"));
+            Assert.That(CourseTruth.Sha(Generate(7, SampleMode.CornerHi)), Is.EqualTo("94503dcfc789835d297ef2e1c8d40bd20ae403801d648dfff121ced05eebc9c2"));
             Assert.That(Json.Write(Generate(11)), Is.EqualTo(Json.Write(Generate(11))));
         }
 
@@ -95,7 +95,7 @@ namespace Sim.Course.Tests {
             return Elements(t, "debris_clearance").Select(e => new P2(e.Num("x") - g2.Num("x"), e.Num("y") - g2.Num("y"))).ToList();
         }
 
-        [Test]
+        [Test, Timeout(600000)]   // 100 generated courses; the longer channel takes more placement attempts
         public void MarinaInvariantsAndDirectionTableHold() {
             for (long seed = 0; seed < 100; seed++) {
                 var t = Generate(seed);

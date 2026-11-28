@@ -129,6 +129,9 @@ def _bash_sim_up(tmp, ref=REFERENCE):
     return path
 
 
+TWIN = ROOT / 'Tools' / 'Characterization' / 'profiles' / 'blastoise-twin.json'
+
+
 def _norm(text):
     return re.sub(r'pgid \d+', 'pgid N', text)
 
@@ -150,8 +153,14 @@ def test_crane_sim_runs_the_world_exactly_as_the_bash_sim_up_did(world_env, args
     bash = _bash_sim_up(world_env['tmp'])
     shim = ROOT / 'Tools' / 'RoboBoat' / 'sim_up'
     seen = {}
+    # the one intended difference: a sim with no --current starts in still water (boat T2 current.start), which
+    # the bash sim_up spelled --current 0
+    # and the boat's twin card (sim_defaults), which the bash sim_up spelled --profile-json; the robot state line is
+    # the python side's alone (the state it pairs is checked in test_vessel_state_*)
+    still = ([] if '--current' in args else ['--current', '0']) + \
+        ([] if '--profile-json' in args else ['--profile-json', str(TWIN)])
     for name, cmd in (('bash', [str(bash)]), ('python', [str(shim)])):
-        rc, out, err = _sh([*cmd, *args], env)
+        rc, out, err = _sh([*cmd, *args, *(still if name == 'bash' else [])], env)
         assert rc == 0, (name, out, err)
         docker = (stub / 'docker_run.argv').read_text().splitlines()
         heavy = (stub / 'heavy.argv').read_text().splitlines()
@@ -163,6 +172,7 @@ def test_crane_sim_runs_the_world_exactly_as_the_bash_sim_up_did(world_env, args
         rc, down, _ = _sh([str(other), 'down'], env)
         assert rc == 0 and down == 'sim_up: down\n' and not (stub / 'running').exists()
         assert not (run / 'player.pid').exists() and not (run / 'port').exists()
+        out = ''.join(line for line in out.splitlines(True) if not line.startswith('sim_up: robot state: '))
         seen[name] = (_norm(out), _without_workdir(docker), heavy, who, _norm(statuses[0]))
     assert seen['bash'] == seen['python']
     heavy = seen['python'][2]
@@ -171,8 +181,8 @@ def test_crane_sim_runs_the_world_exactly_as_the_bash_sim_up_did(world_env, args
     assert heavy[:2] == ['unity', 'env'] and ('xvfb-run' in heavy) == headless
     tail = heavy[heavy.index(str(world_env['player'])) + 1:]
     seed = args[args.index('--seed') + 1] if '--seed' in args else '1'
-    current = args[args.index('--current') + 1] if '--current' in args else None
-    card = str(world_env['card']) if '--profile-json' in args else None
+    current = args[args.index('--current') + 1] if '--current' in args else '0'
+    card = str(world_env['card']) if '--profile-json' in args else 'blastoise-twin'
     course = 'course:pool' if '--course' in args else None
     assert tail == player.resolve(player.load_domain('boat'), seed=int(seed), current=current, card=card, env=course,
                                   ros={'port': port}, out=run)
@@ -936,3 +946,16 @@ def test_sim_up_runs_on_enter_enter_every_param_has_a_default_and_each_picker_li
     assert sim.main(['up', '--tier', 'T0']) == 2                                  # T0 runs as batches only
     err = capsys.readouterr().err
     assert err.count('\n') == 1 and 'crane run --domain boat --tier T0' in err
+
+
+def test_up_clears_a_world_whose_player_exited(world_env):
+    """Closing the player's window leaves the ROS side; the next up takes it down instead of refusing."""
+    env, stub, run = world_env['env'], world_env['stub'], world_env['run']
+    shim = ROOT / 'Tools' / 'RoboBoat' / 'sim_up'
+    rc, out, err = _sh([str(shim)], env)
+    assert rc == 0, (out, err)
+    (run / 'player.pid').write_text('999999\n')          # the player is gone, the stub's ROS side still runs
+    rc, out, err = _sh([str(shim)], env)
+    assert rc == 0, (out, err)
+    assert "player has exited; taking its ROS side" in out + err
+    _sh([str(shim), 'down'], env)

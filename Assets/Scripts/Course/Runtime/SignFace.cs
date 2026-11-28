@@ -2,8 +2,8 @@ using System.Collections.Generic;
 using UnityEngine;
 
 namespace Sim.Course {
-    /// <summary>A dock banner's face (H p.55: 24 in, black numeral on white): Number draws the
-    /// numeral, Shape the 2025 coloured shapes for replay. Stands in for stream A's numeral atlas.</summary>
+    /// <summary>A dock banner's face (H p.55: 24 in, black numeral on white): Number shows the numeral (a bold
+    /// sans picture from Resources/Course/Signs), Shape the 2025 coloured shapes for replay.</summary>
     public sealed class SignFace : StatefulCourseObject {
         public enum Style { Number, Shape }
         [SerializeField] Style style = Style.Number;
@@ -35,7 +35,13 @@ namespace Sim.Course {
             Renderer r = Slot();
             if (r == null) return;
             string key = $"{style}:{value}";
-            if (!Cache.TryGetValue(key, out var texture)) {
+            if (!Cache.TryGetValue(key, out var texture) && style == Style.Number && !string.IsNullOrEmpty(value)) {
+                // the banner numeral in a bold sans (Resources/Course/Signs, README there); the 5x7 glyphs remain the
+                // fallback for a number it has no picture of
+                texture = Resources.Load<Texture2D>($"Course/Signs/sign_{value}");
+                if (texture != null) Cache[key] = texture;
+            }
+            if (texture == null) {
                 const int size = 64;
                 Color ink = style == Style.Shape ? CourseVisuals.BannerColor(value) : Color.black;
                 texture = new Texture2D(size, size, TextureFormat.RGBA32, false);

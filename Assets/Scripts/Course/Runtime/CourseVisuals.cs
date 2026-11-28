@@ -74,6 +74,45 @@ namespace Sim.Course {
             }
         }
 
+        /// <summary>Recolour only the yellow paint (a delivery boat's hull): materials whose colour is a saturated
+        /// yellow or orange; the white frame, the floats and the sign keep theirs.</summary>
+        static Texture2D ledDots;
+
+        /// <summary>An LED matrix: round bright dots on a black board (16 x 11 LEDs over the screen).</summary>
+        internal static Texture2D LedDots() {
+            if (ledDots != null) return ledDots;
+            const int w = 256, hgt = 176, pitch = 16;
+            ledDots = new Texture2D(w, hgt, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < hgt; y++)
+                for (int x = 0; x < w; x++) {
+                    float dx = (x % pitch) - pitch / 2f + 0.5f, dy = (y % pitch) - pitch / 2f + 0.5f;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy) / (pitch * 0.36f);
+                    float v = Mathf.Clamp01(1.4f - r * 1.4f);
+                    ledDots.SetPixel(x, y, new Color(v, v, v, 1f) * 0.95f + new Color(0.03f, 0.03f, 0.03f, 0f));
+                }
+            ledDots.Apply();
+            return ledDots;
+        }
+
+        internal static void RecolorPaint(GameObject value, string hex) {
+            if (!ColorUtility.TryParseHtmlString(hex, out Color color))
+                throw new ArgumentException($"bad color {hex}");
+            foreach (var renderer in value.GetComponentsInChildren<Renderer>()) {
+                var materials = renderer.materials;
+                bool changed = false;
+                foreach (var material in materials) {
+                    Color c = material.HasProperty("_BaseColor") ? material.GetColor("_BaseColor")
+                        : material.HasProperty("_Color") ? material.GetColor("_Color") : Color.white;
+                    Color.RGBToHSV(c, out float h, out float sat, out _);
+                    if (sat < 0.5f || h < 0.06f || h > 0.2f) continue;
+                    if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
+                    if (material.HasProperty("_Color")) material.SetColor("_Color", color);
+                    changed = true;
+                }
+                if (changed) renderer.materials = materials;
+            }
+        }
+
         internal static void Recolor(GameObject value, string hex) {
             if (!ColorUtility.TryParseHtmlString(hex, out Color color))
                 throw new ArgumentException($"bad color {hex}");

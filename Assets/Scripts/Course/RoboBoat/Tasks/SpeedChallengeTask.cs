@@ -8,7 +8,7 @@ namespace Sim.Course.RoboBoat {
     public sealed class SpeedChallengeParams : ITaskParams {
         [CourseParam("D", "gate at least this far beyond entry gate 2 along its normal (course progression)")] public ParamRange beyond_gate2 = ParamRange.Fixed(3);
         [CourseParam("H", "p.49 marker sets the direction (L Jan 14); sign opt-in")] public ParamRange direction_source = ParamRange.Default("marker", "sign");
-        [CourseParam("D", "gate from the preceding task's exit (channel exit, else entry gate 2)")] public ParamRange gate_distance = ParamRange.Uniform(10, 45);
+        [CourseParam("D", "gate from the preceding task's exit (channel exit, else entry gate 2); kept short, the venue is compact")] public ParamRange gate_distance = ParamRange.Uniform(8, 22);
         [CourseParam("H", "p.50 6-10 ft, read as c-c (D)")] public ParamRange gate_cc = ParamRange.Uniform(1.83, 3.05);
         [CourseParam("D", "lateral <= 3 m")] public ParamRange mark_lateral = ParamRange.Uniform(-3, 3);
         [CourseParam("D", "fraction of the leg")] public ParamRange marker_at = ParamRange.Uniform(0.3, 0.7, "frac");
@@ -52,7 +52,8 @@ namespace Sim.Course.RoboBoat {
             double dist = p.Num(nameof(SpeedChallengeParams.gate_distance));
             Pose2 best = new Pose2(hub.X + beyond, hub.Y, g2.NormalYaw);
             for (int k = 0; k < 400; k++) {
-                if (k > 0) dist = c.Rng.Range(range.min, range.max);
+                // after 200 misses (a long curved channel can crowd the near ranges) look up to 15 m further out
+                if (k > 0) dist = c.Rng.Range(range.min, k < 200 ? range.max : range.max + 15);
                 P2 gate = exit + P2.Dir(c.Rng.Range(-Math.PI, Math.PI)) * dist;
                 if (P2.Dot(gate - hub, P2.Dir(g2.NormalYaw)) < beyond + 0.05) continue;
                 double b1 = Bearing(exit, gate), b2 = Bearing(hub, gate), half = Math.Abs(CourseFrame.Wrap(b1 - b2)) / 2;

@@ -20,8 +20,18 @@ MonoBehaviour:
     cameraLabel: 
     radius: 0.229
     height: 0.99
-    color: 
+    color: '#b3161a'
     placeholder: 0
+    draft: 0.17
+    topOnly: 0
+    tile: 0
+    keepScale: 0
+    ownHeading: 0
+    yawOffsetDeg: 0
+    recolorPaint: 0
+    mass: 35
+    resource: 
+    addFloat: 0
   - kind: roboboat/taylor_green
     prefab: {fileID: 0}
     template: GreenPoleBuoy0
@@ -31,6 +41,16 @@ MonoBehaviour:
     height: 0.99
     color: 
     placeholder: 0
+    draft: 0.17
+    topOnly: 0
+    tile: 0
+    keepScale: 0
+    ownHeading: 0
+    yawOffsetDeg: 0
+    recolorPaint: 0
+    mass: 35
+    resource: 
+    addFloat: 0
   - kind: roboboat/a0_red
     prefab: {fileID: 0}
     template: RedBuoy0
@@ -38,8 +58,18 @@ MonoBehaviour:
     cameraLabel: 
     radius: 0.102
     height: 0.152
-    color: 
+    color: '#c41e1e'
     placeholder: 0
+    draft: 0.09
+    topOnly: 0
+    tile: 0
+    keepScale: 0
+    ownHeading: 0
+    yawOffsetDeg: 0
+    recolorPaint: 0
+    mass: 9
+    resource: 
+    addFloat: 0
   - kind: roboboat/a0_green
     prefab: {fileID: 0}
     template: GreenBuoy0
@@ -49,6 +79,16 @@ MonoBehaviour:
     height: 0.152
     color: 
     placeholder: 0
+    draft: 0.09
+    topOnly: 0
+    tile: 0
+    keepScale: 0
+    ownHeading: 0
+    yawOffsetDeg: 0
+    recolorPaint: 0
+    mass: 9
+    resource: 
+    addFloat: 0
   - kind: roboboat/a0_black
     prefab: {fileID: 0}
     template: BlackBuoy0
@@ -58,6 +98,16 @@ MonoBehaviour:
     height: 0.152
     color: 
     placeholder: 0
+    draft: 0.09
+    topOnly: 0
+    tile: 0
+    keepScale: 0
+    ownHeading: 0
+    yawOffsetDeg: 0
+    recolorPaint: 0
+    mass: 9
+    resource: 
+    addFloat: 0
   - kind: roboboat/a2_red
     prefab: {fileID: 0}
     template: RedBuoy0
@@ -65,8 +115,18 @@ MonoBehaviour:
     cameraLabel: 
     radius: 0.184
     height: 0.305
-    color: 
+    color: '#c41e1e'
     placeholder: 0
+    draft: 0.165
+    topOnly: 0
+    tile: 0
+    keepScale: 0
+    ownHeading: 0
+    yawOffsetDeg: 0
+    recolorPaint: 0
+    mass: 22
+    resource: 
+    addFloat: 0
   - kind: roboboat/a2_green
     prefab: {fileID: 0}
     template: GreenBuoy0
@@ -76,6 +136,16 @@ MonoBehaviour:
     height: 0.305
     color: 
     placeholder: 0
+    draft: 0.165
+    topOnly: 0
+    tile: 0
+    keepScale: 0
+    ownHeading: 0
+    yawOffsetDeg: 0
+    recolorPaint: 0
+    mass: 22
+    resource: 
+    addFloat: 0
   - kind: roboboat/a2_yellow
     prefab: {fileID: 0}
     template: RedBuoy0
@@ -85,102 +155,222 @@ MonoBehaviour:
     height: 0.305
     color: '#f2c20f'
     placeholder: 0
+    draft: 0.165
+    topOnly: 0
+    tile: 0
+    keepScale: 0
+    ownHeading: 0
+    yawOffsetDeg: 0
+    recolorPaint: 0
+    mass: 22
+    resource: 
+    addFloat: 0
   - kind: roboboat/light_buoy
     prefab: {fileID: 0}
-    template: 
+    template: GreenLightStand
     oracleLabel: '{state}_light_buoy'
     cameraLabel: light_buoy
     radius: 0.3
-    height: 0.45
+    height: 0.62
     color: 
     placeholder: 0
+    draft: 0.26
+    topOnly: 0
+    tile: 0
+    keepScale: 1
+    ownHeading: 0
+    yawOffsetDeg: 0
+    recolorPaint: 0
+    mass: 20
+    resource: 
+    addFloat: 0
   - kind: roboboat/light_indicator
     prefab: {fileID: 0}
-    template: 
+    template: GreenLightStand
     oracleLabel: '{state}_light_buoy'
     cameraLabel: light_buoy
     radius: 0.07
     height: 0.13
     color: 
     placeholder: 0
+    draft: 0
+    topOnly: 1
+    tile: 0
+    keepScale: 1
+    ownHeading: 0
+    yawOffsetDeg: 0
+    recolorPaint: 0
+    mass: 0
+    resource: 
+    addFloat: 0
   - kind: roboboat/light_sign
     prefab: {fileID: 0}
     template: 
     oracleLabel: '{state}_light_sign'
     cameraLabel: light_sign
     radius: 0.3
-    height: 1.5
+    height: 0.9
     color: 
-    placeholder: 2
+    placeholder: 5
+    draft: -1
+    topOnly: 0
+    tile: 0
+    keepScale: 1
+    ownHeading: 0
+    yawOffsetDeg: 0
+    recolorPaint: 0
+    mass: 30
+    resource: Course/Models/led_sign_buoy
+    addFloat: 1
   - kind: roboboat/light_beacon
     prefab: {fileID: 0}
-    template: 
+    template: GreenLightStand
     oracleLabel: '{state}_light_beacon'
     cameraLabel: light_beacon
     radius: 0.07
     height: 0.13
     color: 
     placeholder: 0
+    draft: 0
+    topOnly: 1
+    tile: 0
+    keepScale: 1
+    ownHeading: 0
+    yawOffsetDeg: 0
+    recolorPaint: 0
+    mass: 0
+    resource: 
+    addFloat: 0
   - kind: roboboat/dock_spine
     prefab: {fileID: 0}
-    template: 
+    template: dock_box0
     oracleLabel: 
     cameraLabel: 
     radius: 0.254
     height: 0.406
-    color: '#8c8c8c'
+    color:
     placeholder: 1
+    draft: 0.06
+    topOnly: 0
+    tile: 1
+    keepScale: 0
+    ownHeading: 0
+    yawOffsetDeg: 0
+    recolorPaint: 0
+    mass: 0
+    resource: 
+    addFloat: 0
   - kind: roboboat/dock_tine
     prefab: {fileID: 0}
-    template: 
+    template: dock_box0
     oracleLabel: 
     cameraLabel: 
     radius: 0.254
     height: 0.406
-    color: '#8c8c8c'
+    color:
     placeholder: 1
+    draft: 0.06
+    topOnly: 0
+    tile: 1
+    keepScale: 0
+    ownHeading: 0
+    yawOffsetDeg: 0
+    recolorPaint: 0
+    mass: 0
+    resource: 
+    addFloat: 0
   - kind: roboboat/dock_sign
     prefab: {fileID: 0}
     template: 
     oracleLabel: banner_{state}
     cameraLabel: banner
-    radius: 0.31
-    height: 1.0
+    radius: 0.305
+    height: 0.61
     color: 
-    placeholder: 2
+    placeholder: 4
+    draft: -1
+    topOnly: 0
+    tile: 0
+    keepScale: 0
+    ownHeading: 0
+    yawOffsetDeg: 0
+    recolorPaint: 0
+    mass: 0
+    resource: 
+    addFloat: 0
   - kind: roboboat/moored_boat
     prefab: {fileID: 0}
-    template: 
+    template: BlackDeliveryBoat0
     oracleLabel: boat
     cameraLabel: 
-    radius: 0.55
+    radius: 0.8
     height: 0.4
-    color: '#d0d0d0'
+    color:
     placeholder: 3
+    draft: -1
+    topOnly: 0
+    tile: 0
+    keepScale: 1
+    ownHeading: 1
+    yawOffsetDeg: -90
+    recolorPaint: 0
+    mass: 0
+    resource: 
+    addFloat: 0
   - kind: roboboat/hull_water_yellow
     prefab: {fileID: 0}
     template: YellowDeliveryBoat0
     oracleLabel: yellow_target_boat
     cameraLabel: 
-    radius: 0.55
+    radius: 0.8
     height: 0.3
     color: 
     placeholder: 3
+    draft: -1
+    topOnly: 0
+    tile: 0
+    keepScale: 1
+    ownHeading: 1
+    yawOffsetDeg: -90
+    recolorPaint: 0
+    mass: 40
+    resource: 
+    addFloat: 0
   - kind: roboboat/hull_water_orange
     prefab: {fileID: 0}
     template: YellowDeliveryBoat0
     oracleLabel: orange_target_boat
     cameraLabel: 
-    radius: 0.55
+    radius: 0.8
     height: 0.3
     color: '#ff7a00'
     placeholder: 3
+    draft: -1
+    topOnly: 0
+    tile: 0
+    keepScale: 1
+    ownHeading: 1
+    yawOffsetDeg: -90
+    recolorPaint: 1
+    mass: 40
+    resource: 
+    addFloat: 0
   - kind: roboboat/hull_ball_black
     prefab: {fileID: 0}
     template: BlackDeliveryBoat0
     oracleLabel: black_target_boat
     cameraLabel: 
-    radius: 0.55
+    radius: 0.8
     height: 0.3
     color: 
     placeholder: 3
+    draft: -1
+    topOnly: 0
+    tile: 0
+    keepScale: 1
+    ownHeading: 1
+    yawOffsetDeg: -90
+    recolorPaint: 0
+    mass: 40
+    resource: 
+    addFloat: 0

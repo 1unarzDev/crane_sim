@@ -12,10 +12,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0a750fdfb7494be0a03426edf8651ca4, type: 3}
   m_Name: ViewerCamera
   m_EditorClassIdentifier: UtilsAssembly::Sim.Utils.Viewer.ViewerCameraConfig
-  <PositionTime>k__BackingField: 0.35
-  <YawTime>k__BackingField: 0.6
-  <TiltTime>k__BackingField: 0.4
-  <RollFraction>k__BackingField: 0.2
+  <PositionTime>k__BackingField: 0.55
+  <YawTime>k__BackingField: 1.3
+  <TiltTime>k__BackingField: 0.8
+  <RollFraction>k__BackingField: 0.04
   <TransitionTime>k__BackingField: 1.2
   <OrbitSensitivity>k__BackingField: 0.15
   <ZoomStep>k__BackingField: 0.12
@@ -31,8 +31,8 @@ MonoBehaviour:
     kind: 0
     key: <Keyboard>/1
     yaw: 0
-    pitch: 14
-    distance: 9
+    pitch: 13
+    distance: 7
     height: 0.8
     margin: 1.1
   - name: Side

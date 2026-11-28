@@ -1,0 +1,174 @@
+{
+    "name": "Twin",
+    "fixedDeltaTime": 0.02,
+    "mass": 30.0,
+    "ixx": 2.2,
+    "iyy": 2.0,
+    "izz": 4.1,
+    "comBow": 0.0,
+    "comPort": 0.0,
+    "addedMass": {
+        "a11": 69.17147632773383,
+        "a22": 69.17147632773383,
+        "a26": 0.0,
+        "a66": 8.021076203886262
+    },
+    "surge": {
+        "d1Pos": 5.213314449925307,
+        "d1Neg": 22.867431669749664,
+        "d2Pos": 52.67210128787345,
+        "d2Neg": 62.137347808022845
+    },
+    "sway": {
+        "d1Pos": 40.90682025628733,
+        "d1Neg": 48.50523699185323,
+        "d2Pos": 207.4983636188488,
+        "d2Neg": 246.04105720505262
+    },
+    "yaw": {
+        "d1Pos": 2.907440630098588,
+        "d1Neg": 2.8720621081191746,
+        "d2Pos": 5.367110867798027,
+        "d2Neg": 5.301802414776958
+    },
+    "heave": {
+        "d1": 150.0,
+        "d2": 40.0
+    },
+    "roll": {
+        "d1": 30.0,
+        "d2": 10.0
+    },
+    "pitch": {
+        "d1": 30.0,
+        "d2": 10.0
+    },
+    "thrusters": [
+        {
+            "name": "front_left",
+            "x": 0.27,
+            "y": 0.34,
+            "z": 0.0,
+            "alphaDeg": 135.0,
+            "kForward": 52.32394613559404,
+            "kReverse": 52.32394613559404,
+            "vRef": 16.0,
+            "nV": 0.0,
+            "deadbandUs": 0.0,
+            "offsetUs": 0.0,
+            "tauT": 0.0,
+            "deadTime": 0.0,
+            "submersionDepth": 0.08,
+            "kappa": 0.0
+        },
+        {
+            "name": "front_right",
+            "x": 0.27,
+            "y": -0.34,
+            "z": 0.0,
+            "alphaDeg": -135.0,
+            "kForward": 50.67605386440595,
+            "kReverse": 50.67605386440595,
+            "vRef": 16.0,
+            "nV": 0.0,
+            "deadbandUs": 0.0,
+            "offsetUs": 0.0,
+            "tauT": 0.0,
+            "deadTime": 0.0,
+            "submersionDepth": 0.08,
+            "kappa": 0.0
+        },
+        {
+            "name": "rear_right",
+            "x": -0.27,
+            "y": -0.34,
+            "z": 0.0,
+            "alphaDeg": -45.0,
+            "kForward": 50.676053864405965,
+            "kReverse": 50.676053864405965,
+            "vRef": 16.0,
+            "nV": 0.0,
+            "deadbandUs": 0.0,
+            "offsetUs": 0.0,
+            "tauT": 0.0,
+            "deadTime": 0.0,
+            "submersionDepth": 0.08,
+            "kappa": 0.0
+        },
+        {
+            "name": "rear_left",
+            "x": -0.27,
+            "y": 0.34,
+            "z": 0.0,
+            "alphaDeg": 45.0,
+            "kForward": 52.32394613559404,
+            "kReverse": 52.32394613559404,
+            "vRef": 16.0,
+            "nV": 0.0,
+            "deadbandUs": 0.0,
+            "offsetUs": 0.0,
+            "tauT": 0.0,
+            "deadTime": 0.0,
+            "submersionDepth": 0.08,
+            "kappa": 0.0
+        }
+    ],
+    "envelope": {
+        "surge": 0.8587,
+        "sway": 0.46,
+        "yaw": 1.264
+    },
+    "provenance": {
+        "kind": "twin",
+        "source": "blastoise state 2026-11-27 (reconstructed); the plant carries what its decoupling cancels (no residual drift)",
+        "summary": "twin from applied characterization summaries (no raw holds, no gate)",
+        "inputs": [],
+        "gateReport": "",
+        "parameters": [
+            {
+                "name": "surge",
+                "status": "provisional",
+                "reason": "from the state file's applied characterization"
+            },
+            {
+                "name": "sway",
+                "status": "provisional",
+                "reason": "from the state file's applied characterization"
+            },
+            {
+                "name": "yaw",
+                "status": "provisional",
+                "reason": "from the state file's applied characterization"
+            },
+            {
+                "name": "addedMass",
+                "status": "provisional",
+                "reason": "from the state file's applied characterization"
+            },
+            {
+                "name": "envelope",
+                "status": "provisional",
+                "reason": "from the state file's applied characterization"
+            },
+            {
+                "name": "thrusters",
+                "status": "provisional",
+                "reason": "imbalance fitted to the watch cross terms"
+            },
+            {
+                "name": "mass",
+                "status": "prior",
+                "reason": "base (steady speeds fix only D/k)"
+            },
+            {
+                "name": "izz",
+                "status": "prior",
+                "reason": "base"
+            }
+        ],
+        "cross": {
+            "surge": 0.0,
+            "sway": 0.0
+        }
+    }
+}

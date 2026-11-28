@@ -368,6 +368,11 @@ def up(cfg, t2, run, o):
         return up_t1(cfg, t2, run, o, current)
     if getattr(o, 'dry_run', False):
         return plan(cfg, t2, run, o, mode, current, as_json)
+    if not alive(run) and (run / 'player.pid').exists() and ros_up(container):
+        # the player was closed (its window shut) and only the ROS side was left: that world is over, so up clears
+        # it instead of refusing (crane sim restart player is the way to keep the ROS side)
+        say(f'the last world\'s player has exited; taking its ROS side ({container}) down first')
+        down(cfg, t2, run, stream=sys.stderr if as_json else None)
     if alive(run) or ros_up(container):
         status(cfg, t2, run, as_json)
         raise SimError(f'already up; {me} down first')
@@ -399,6 +404,7 @@ def up(cfg, t2, run, o):
                         ('seed', seed), ('player.path', player), ('tier', 'T2'), ('stack', t2.get('stack') or '')):
         (run / name).write_text(f'{value}\n')
     remember(run, o)
+    pair_state(o, say)
     if container:
         start_ros(t2, run, d, port, img, nav, container, say, me)
     else:
@@ -419,6 +425,20 @@ def up(cfg, t2, run, o):
         down(cfg, t2, run, stream=sys.stderr if as_json else None)
         raise SimError(f'course not ready in {limit} s, see {run}/player.log and {run}/player-stdout.log', 1)
     return status(cfg, t2, run, as_json)
+
+
+def pair_state(o, say):
+    """A sim with vessel_state: the vessel's correction keys into the sim's state file (crane/sim/vstate.py)."""
+    value = getattr(o, 'vessel_state', None)
+    if not value or str(value) == 'none':
+        return
+    from crane.sim import vstate
+    try:
+        dest, changed, backup = vstate.apply(value)
+    except vstate.StateError as error:
+        raise SimError(str(error)) from None
+    if changed:
+        say(f'robot state: {dest} takes the corrections of {value}' + (f' (was kept as {backup.name})' if backup else ''))
 
 
 def start_ros(t2, run, d, port, img, nav, container, say, me):
@@ -535,6 +555,7 @@ def up_t1(cfg, sec, run, o, current):
                         ('stack', sec.get('stack') or '')):
         (run / name).write_text(f'{value}\n')
     remember(run, o)
+    pair_state(o, say)
     need_image(sec, img)
     subprocess.run(['docker', 'rm', '-f', container], capture_output=True, timeout=60)
     prepare_dirs(sec, run)

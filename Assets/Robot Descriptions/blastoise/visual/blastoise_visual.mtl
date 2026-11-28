@@ -1,0 +1,138 @@
+# Blastoise visual materials (approximate; Kd sRGB). Hull: carbon twill tile = 56 mm (8 x 7 mm tows)
+
+newmtl BL_Head_Mast
+Ka 0 0 0
+Kd 0.2060 0.2060 0.2121
+Ks 0.2500 0.2500 0.2500
+Ns 110.0
+d 1.0
+illum 2
+
+newmtl BL_Frame_PolishedAl
+Ka 0 0 0
+Kd 0.5276 0.5302 0.5327
+Ks 0.8634 0.8676 0.8717
+Ns 800.0
+d 1.0
+illum 2
+
+newmtl BL_EBox_GreyPolymer
+Ka 0 0 0
+Kd 0.6652 0.6689 0.6726
+Ks 0.1000 0.1000 0.1000
+Ns 40.0
+d 1.0
+illum 2
+
+newmtl BL_Hull_CarbonTwill
+Ka 0 0 0
+Kd 1.0 1.0 1.0
+Ks 0.5000 0.5000 0.5000
+Ns 450.0
+d 1.0
+illum 2
+map_Kd carbon_twill_albedo.png
+
+newmtl BL_T200_Body
+Ka 0 0 0
+Kd 0.1897 0.1897 0.1964
+Ks 0.2000 0.2000 0.2000
+Ns 120.0
+d 1.0
+illum 2
+
+newmtl BL_T200_Prop_Blue
+Ka 0 0 0
+Kd 0.0000 0.3656 0.8095
+Ks 0.3500 0.3500 0.3500
+Ns 250.0
+d 1.0
+illum 2
+
+newmtl BL_Pump_Body
+Ka 0 0 0
+Kd 0.1897 0.1897 0.1897
+Ks 0.1500 0.1500 0.1500
+Ns 90.0
+d 1.0
+illum 2
+
+newmtl BL_Dropper_Print
+Ka 0 0 0
+Kd 0.3959 0.3959 0.4030
+Ks 0.0800 0.0800 0.0800
+Ns 30.0
+d 1.0
+illum 2
+
+newmtl BL_Print_BlackPETG
+Ka 0 0 0
+Kd 0.1428 0.1428 0.1517
+Ks 0.1000 0.1000 0.1000
+Ns 40.0
+d 1.0
+illum 2
+
+newmtl BL_Print_GreyPETG
+Ka 0 0 0
+Kd 0.3133 0.3227 0.3318
+Ks 0.1000 0.1000 0.1000
+Ns 50.0
+d 1.0
+illum 2
+
+newmtl BL_Stainless
+Ka 0 0 0
+Kd 0.4452 0.4452 0.4388
+Ks 0.6476 0.6476 0.6382
+Ns 500.0
+d 1.0
+illum 2
+
+newmtl BL_Cable
+Ka 0 0 0
+Kd 0.1121 0.1121 0.1177
+Ks 0.1500 0.1500 0.1500
+Ns 90.0
+d 1.0
+illum 2
+
+newmtl LA_Cam_AnodisedGrey
+Ka 0 0 0
+Kd 0.1291 0.1321 0.1390
+Ks 0.0822 0.0840 0.0885
+Ns 180.0
+d 1.0
+illum 2
+
+newmtl LA_Cam_Glass
+Ka 0 0 0
+Kd 0.0507 0.0507 0.0610
+Ks 0.9000 0.9000 0.9000
+Ns 900.0
+d 1.0
+illum 2
+
+newmtl LA_Cam_Lens
+Ka 0 0 0
+Kd 0.0000 0.0000 0.0000
+Ks 1.0000 1.0000 1.0000
+Ns 1000.0
+d 1.0
+illum 2
+
+newmtl LA_Lidar_BrushedAl
+Ka 0 0 0
+Kd 0.4929 0.4957 0.4985
+Ks 0.6274 0.6309 0.6344
+Ns 300.0
+d 1.0
+illum 2
+
+newmtl LA_Lidar_Window
+Ka 0 0 0
+Kd 0.0702 0.0610 0.0861
+Ks 0.9000 0.9000 0.9000
+Ns 900.0
+d 1.0
+illum 2

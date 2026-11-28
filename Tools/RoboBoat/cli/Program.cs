@@ -169,6 +169,7 @@ namespace Sim.Course.Cli {
                 var field = typeof(CourseObjectCatalog.Entry).GetField(key) ?? throw new ArgumentException($"{path}: unknown catalog field {key}");
                 if (field.FieldType == typeof(string)) field.SetValue(e, value);
                 else if (field.FieldType == typeof(float)) field.SetValue(e, Float(value));
+                else if (field.FieldType == typeof(bool)) field.SetValue(e, value == "1" || value == "true");
                 else if (field.FieldType.IsEnum) field.SetValue(e, Enum.ToObject(field.FieldType, int.Parse(value, CultureInfo.InvariantCulture)));
                 else if (value != "{fileID: 0}") throw new ArgumentException($"{path}: catalog field {key} = {value} is not supported outside Unity");
             }

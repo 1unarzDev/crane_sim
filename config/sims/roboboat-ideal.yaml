@@ -1,0 +1,7 @@
+about: RoboBoat 2026 course on the symmetric ideal plant (controller work; the sim's own state, never the boat's)
+domain: boat
+course: roboboat_2026
+fidelity: low
+card: ideal
+current: '0'
+vessel_state: none

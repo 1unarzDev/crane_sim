@@ -284,3 +284,12 @@ def test_image_and_release_workflows_and_rotation():
     tags += [{'name': 'core-v0.2.0', 'last_updated': '2026-01-01'}, {'name': 'core-next', 'last_updated': '2026'},
              {'name': f'gpu-{0:040x}', 'last_updated': '2026-01-01'}]
     assert reg.pins_to_drop(tags, 'core', 2) == [f'core-{i:040x}' for i in (2, 1, 0)]
+
+
+def test_deploy_venv_plan_reinstalls_without_the_crane_link():
+    # astro reaches a host through bin/crane alone, so a host can have a .venv but no standalone crane
+    from crane.deploy import venv_plan
+    assert venv_plan({'venv': 'yes', 'link': 'yes'}, 'core', False, False) is None
+    assert venv_plan({'venv': 'yes', 'link': 'no'}, 'core', False, False)[0] == './install.sh'
+    assert venv_plan({'venv': 'no', 'link': 'yes'}, 'core', False, False)[0] == './install.sh'
+    assert venv_plan({'venv': 'yes', 'link': 'no'}, 'core', False, True) is None
