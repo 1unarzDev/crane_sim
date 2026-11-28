@@ -1,30 +1,28 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using UnityEngine;
 
 namespace Sim.Course.RoboBoat {
-    [Serializable]
+    /// <summary>Its parameters, by name; the ranges come from the course config (config/courses/).</summary>
     public sealed class DebrisClearanceParams : ITaskParams {
-        [CourseParam("D", "bend away from side S, or either way")] public ParamRange bend = ParamRange.Choice("away", "either");
-        [CourseParam("D")] public ParamRange channel_blacks = ParamRange.Int(0, 2);
-        [CourseParam("D", "a real channel: four or more pairs")] public ParamRange channel_gates = ParamRange.Int(4, 7);
-        [CourseParam("D", "1/m; always visibly curved")] public ParamRange curvature = ParamRange.Uniform(0.015, 0.045, "1/m");
-        [CourseParam("D")] public ParamRange field_blacks = ParamRange.Int(3, 8);
-        [CourseParam("D", "last gate to field edge")] public ParamRange field_gap = ParamRange.Uniform(3, 6);
-        [CourseParam("D", "square side")] public ParamRange field_size = ParamRange.Uniform(15, 30);
-        [CourseParam("D", "entry gate 2 to first channel gate")] public ParamRange gap_after_entry = ParamRange.Uniform(3, 8);
-        [CourseParam("D", "channel heading off entry gate 2's normal (heading continuity)")] public ParamRange heading_deg = ParamRange.Uniform(-15, 15, "deg");
-        [CourseParam("H", "p.48 6-10 ft, read as c-c (D)")] public ParamRange gate_cc = ParamRange.Uniform(1.83, 3.05);
-        [CourseParam("D")] public ParamRange gate_spacing = ParamRange.Uniform(4, 7);
-        [CourseParam("H", "p.47 >= 1 each; count D")] public ParamRange green_beacons = ParamRange.Int(1, 2);
-        [CourseParam("H", "p.47 >= 1 each; count D")] public ParamRange red_beacons = ParamRange.Int(1, 2);
+        public ParamRange bend;
+        public ParamRange channel_blacks;
+        public ParamRange channel_gates;
+        public ParamRange curvature;
+        public ParamRange field_blacks;
+        public ParamRange field_gap;
+        public ParamRange field_size;
+        public ParamRange gap_after_entry;
+        public ParamRange heading_deg;
+        public ParamRange gate_cc;
+        public ParamRange gate_spacing;
+        public ParamRange green_beacons;
+        public ParamRange red_beacons;
     }
 
     /// <summary>Task 2, debris clearance (H pp.47–49): a channel of A-0 gates past entry
     /// gate 2 that bends away from side S, then a field of black debris and red/green light
     /// buoys (rescue green with a full circle, avoid red).</summary>
-    [CreateAssetMenu(menuName = "Course/RoboBoat/Debris Clearance")]
     public sealed class DebrisClearanceTask : CourseTaskDefinition<DebrisClearanceParams> {
         public override string TaskType => "debris_clearance";
         public override string Cite => "H pp.47-49";

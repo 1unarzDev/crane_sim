@@ -4,8 +4,10 @@
 Reads a course truth (crane.course_truth/2) and the spec rows in
 ``constraints/<family>.json`` and re-judges every row; it never trusts the truth's own
 ``constraints[]``. Mirrors Assets/Scripts/Course/Core/{ConstraintEvaluator,PathCheck,Occupancy}.cs.
+The family's spec gets its course config's row toggles and limits (config/courses/<family>.yaml,
+constraints:), as the generator applies them.
 
-    validate.py TRUTH.json [--spec SPEC.json] [--json]     exit 0 when every row passes
+    validate.py TRUTH.json [--spec SPEC.json] [--config YAML] [--json]     exit 0 when every row passes
 """
 
 import argparse
@@ -21,6 +23,18 @@ CELL, STEP, WINDOW = 0.25, 0.05, 15.0
 
 def default_spec(truth):
     return HERE / 'constraints' / f"{truth.get('family') or 'roboboat_2026'}.json"
+
+
+def course_spec(truth, spec_path=None, config=None):
+    """The spec a truth is judged by: SPEC (default the family's) with the course config's constraints: applied
+    (CONFIG, else config/courses/<family>.yaml when there is one)."""
+    spec = json.loads(Path(spec_path or default_spec(truth)).read_text())
+    sys.path.insert(0, str(HERE.parents[1]))
+    from crane import course
+    family = truth.get('family') or 'roboboat_2026'
+    if config is None and not (course.COURSES / f'{family}.yaml').is_file():
+        return spec
+    return course.apply_constraints(spec, course.Config(config or family).doc)
 
 
 # ---- geometry (Occupancy.cs Geometry) ------------------------------------------------------
@@ -580,10 +594,11 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('truth', help='course truth JSON')
     ap.add_argument('--spec', help='constraint spec [constraints/<family>.json]')
+    ap.add_argument('--config', help="course config whose constraints: apply [config/courses/<family>.yaml]")
     ap.add_argument('--json', action='store_true', help='every row as JSON instead of the failed ones')
     args = ap.parse_args(argv)
     truth = json.loads(Path(args.truth).read_text())
-    spec = json.loads(Path(args.spec or default_spec(truth)).read_text())
+    spec = course_spec(truth, args.spec, args.config)
     results = evaluate(spec, truth)
     failed = [r for r in results if not r['pass']]
     if args.json:

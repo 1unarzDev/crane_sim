@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Generate course truth headless (no water, no scene, no sim slot), for preview, validate and diff.
-#   generate.sh --family roboboat_2026 --seed N --out t.json [--mode corner=hi] [--set task.param=v]...
+#   generate.sh --family roboboat_2026 --seed N --out t.json [--config YAML] [--mode corner=hi] [--set task.param=v]...
 #   generate.sh --family roboboat_2026 --seeds 0:500 --out DIR       one file per seed
 #   generate.sh --validate DIR --out verdicts.json                   C# verdicts on every truth in DIR
 # UNITY_EDITOR overrides the editor binary; the project is this checkout.
@@ -14,6 +14,7 @@ pass=()
 while (($#)); do
     case "$1" in
         --family) pass+=(--crane-course-family "$2"); shift 2 ;;
+        --config) pass+=(--crane-course-config "$(realpath "$2")"); shift 2 ;;
         --seed) pass+=(--crane-course-seed "$2"); shift 2 ;;
         --mode) pass+=(--crane-course-mode "$2"); shift 2 ;;
         --set) pass+=(--crane-course-set "$2"); shift 2 ;;

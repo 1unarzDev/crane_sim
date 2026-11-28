@@ -1,33 +1,31 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using UnityEngine;
 
 namespace Sim.Course.RoboBoat {
-    [Serializable]
+    /// <summary>Its parameters, by name; the ranges come from the course config (config/courses/).</summary>
     public sealed class SpeedChallengeParams : ITaskParams {
-        [CourseParam("D", "gate at least this far beyond entry gate 2 along its normal (course progression)")] public ParamRange beyond_gate2 = ParamRange.Fixed(3);
-        [CourseParam("H", "p.49 marker sets the direction (L Jan 14); sign opt-in")] public ParamRange direction_source = ParamRange.Default("marker", "sign");
-        [CourseParam("D", "gate from the preceding task's exit (channel exit, else entry gate 2); kept short, the venue is compact")] public ParamRange gate_distance = ParamRange.Uniform(8, 22);
-        [CourseParam("H", "p.50 6-10 ft, read as c-c (D)")] public ParamRange gate_cc = ParamRange.Uniform(1.83, 3.05);
-        [CourseParam("D", "lateral <= 3 m")] public ParamRange mark_lateral = ParamRange.Uniform(-3, 3);
-        [CourseParam("D", "fraction of the leg")] public ParamRange marker_at = ParamRange.Uniform(0.3, 0.7, "frac");
-        [CourseParam("H", "p.49 red ccw, green cw")] public ParamRange marker_color = ParamRange.Choice("red", "green");
-        [CourseParam("D", "marker off the leg line")] public ParamRange marker_lateral = ParamRange.Uniform(1.0, 2.5);
-        [CourseParam("L", "Jan 14 separate marker (default); H p.49 on the mark")] public ParamRange marker_variant = ParamRange.Default("separate", "on_mark");
-        [CourseParam("D")] public ParamRange obstacles = ParamRange.Int(0, 2);
-        [CourseParam("D")] public ParamRange sign_color = ParamRange.Choice("red", "green");
-        [CourseParam("D", "fixed (H: set before the run); toggle opt-in")] public ParamRange sign_program = ParamRange.Default("fixed", "toggle");
-        [CourseParam("D")] public ParamRange toggle_period_s = ParamRange.Uniform(5, 20, "s");
-        [CourseParam("H", "p.50 40-100 ft")] public ParamRange turn_distance = ParamRange.Uniform(12.19, 30.48);
-        [CourseParam("D", "gate normal off the approach bearing, scaled so it stays within 60 deg of the bearing from both the channel exit and entry gate 2 (H p.40 map: the boat runs straight in)")] public ParamRange yaw_deg = ParamRange.Angle(-60, 60);
+        public ParamRange beyond_gate2;
+        public ParamRange direction_source;
+        public ParamRange gate_distance;
+        public ParamRange gate_cc;
+        public ParamRange mark_lateral;
+        public ParamRange marker_at;
+        public ParamRange marker_color;
+        public ParamRange marker_lateral;
+        public ParamRange marker_variant;
+        public ParamRange obstacles;
+        public ParamRange sign_color;
+        public ParamRange sign_program;
+        public ParamRange toggle_period_s;
+        public ParamRange turn_distance;
+        public ParamRange yaw_deg;
     }
 
     /// <summary>Task 3, emergency response sprint (H pp.49–51, L Jan 14): one A-2 gate on
     /// side S beyond entry gate 2, facing the boat's approach (within 60 deg), a yellow turn mark 12–30 m out, a separate red/green light
     /// buoy between them (or the indicator on the mark), a light sign before the gate. The
     /// direction source's colour sets the circling direction: red ccw, green cw.</summary>
-    [CreateAssetMenu(menuName = "Course/RoboBoat/Speed Challenge")]
     public sealed class SpeedChallengeTask : CourseTaskDefinition<SpeedChallengeParams> {
         public override string TaskType => "speed_challenge";
         public override string Cite => "H pp.49-51; L Jan 14";
@@ -48,7 +46,7 @@ namespace Sim.Course.RoboBoat {
             P2 exit = c.ByType("debris_clearance")?.Anchors["exit"] is JObj e ? new P2(e.Num("x"), e.Num("y")) : hub;
             double leg = p.Num(nameof(SpeedChallengeParams.turn_distance)), reach = leg / 2 + 4.5;
             double beyond = p.Num(nameof(SpeedChallengeParams.beyond_gate2)), turn = p.Num(nameof(SpeedChallengeParams.yaw_deg));
-            var range = new SpeedChallengeParams().gate_distance;
+            var range = Params.gate_distance;
             double dist = p.Num(nameof(SpeedChallengeParams.gate_distance));
             Pose2 best = new Pose2(hub.X + beyond, hub.Y, g2.NormalYaw);
             for (int k = 0; k < 400; k++) {

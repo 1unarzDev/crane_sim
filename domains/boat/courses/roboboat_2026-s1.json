@@ -35,7 +35,7 @@
       "harbor_alert": 1
     },
     "rejected": {},
-    "crane_commit": "c3e260e91bd712f8c9ed7d6ac824ae48a819e8ce",
+    "crane_commit": "9d499b0862f501a26ddbbf3b7ebd85416e1ab6da",
     "truth_sha256": "5af02917f7064893ad712ec44ae6417e894d0266a53300ebde6a15f3669d4063",
     "identity": {
       "version": 1,
@@ -43,15 +43,16 @@
       "options": {
         "family": "roboboat_2026",
         "mode": "iid",
-        "set": {}
+        "set": {},
+        "config_sha256": "7611b9f8a60e92a6da8e7f553c53ad8b85705adc5034659de14b95af1b27c3cf"
       },
       "generator": {
-        "crane_commit": "c3e260e91bd712f8c9ed7d6ac824ae48a819e8ce",
-        "crane_dirty": true,
-        "source_sha256": "acf5315b4f42662f9b5978aa52855a75bc2f308d79ed6ab3e7329b005445bcab"
+        "crane_commit": "9d499b0862f501a26ddbbf3b7ebd85416e1ab6da",
+        "crane_dirty": false,
+        "source_sha256": "1f105761ac56763ce447d479bb7f9d55ef92a0bd3f1f52bf4dd462fea2fb4ffa"
       },
       "truth_sha256": "5af02917f7064893ad712ec44ae6417e894d0266a53300ebde6a15f3669d4063",
-      "pair_key": "fb738f04ff3f22c5a91167b844ca831e6c540c8a26cd75687df5eaac16958e4e"
+      "pair_key": "037cbc852ac2f0e2415a6d16f7ee80e5489053125f2f6197cdbb5257bfd77fcb"
     }
   },
   "boundary": [[-10, -65], [120, -65], [120, 65], [-10, 65]],

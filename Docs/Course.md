@@ -1,18 +1,23 @@
 # Procedural courses and ground truth (stream C)
 
-Courses are generated at runtime from a family of task assets; no scene edits.
+Courses are generated at runtime from a family's course config, `config/courses/<family>.yaml`: the tasks in order with every
+parameter's range, the boundary (its back edge is the shore), side S, the vessel, the footprint margin, sampling (mode, seeds,
+retries), constraint toggles and limits, and how each tier gets the course. No scene edits. `crane course gen CONFIG` writes the
+course files every file-reading tier uses; the player builds the same course from the same file and seed.
 
 ## Run
-- Player: `--crane-course-family roboboat_2026 --crane-course-seed N [--crane-course-mode iid|corner=lo|hi|mixed]
+- Every tier at once: `crane course gen config/courses/roboboat_2026.yaml [--seeds 0:5]` (`crane/course.py`).
+- Player: `--crane-course-config config/courses/roboboat_2026.yaml --crane-course-family roboboat_2026 --crane-course-seed N
+  [--crane-course-mode iid|corner=lo|hi|mixed]
   [--crane-course-set task.param=value]... --crane-course-truth DIR/course_truth.json [--crane-detection-labels oracle|camera]
   [--crane-ros-course-truth]`. A `--crane-roboboat-course FILE.json` whose JSON names `family` (and `seed`, `mode`, `set`) does
   the same, so sim_up needs no change; a 2025 element list still goes to the legacy builder. `--crane-course-replay truth.json`
   rebuilds a recorded course. Ready line: `CRANE_COURSE_READY name= seed= sha256= pair_key= source_sha256=` (plus the legacy
   `CRANE_ROBOBOAT_COURSE_READY`).
 - Without Unity: `coursegen` (`Tools/RoboBoat/cli`, README there), the same generator files and the same truth byte for byte.
-- Headless editor, no sim slot (a Unity run): `Tools/RoboBoat/generate.sh --family roboboat_2026 --seed N --out t.json` (or
+- Headless editor, no sim slot (a Unity run): `Tools/RoboBoat/generate.sh --family roboboat_2026 [--config YAML] --seed N --out t.json` (or
   `--seeds A:B --out DIR`; `--validate DIR --out verdicts.json` for the C# verdicts).
-- Every truth carries `generator.identity` (seed, options, generator source sha256, `truth_sha256`, `pair_key`;
+- Every truth carries `generator.identity` (seed, options with the config's `config_sha256`, generator source sha256, `truth_sha256`, `pair_key`;
   `Tools/RoboBoat/cli/README.md`): the same seed and options from the same generator source give the same `truth_sha256` in
   coursegen, the editor, the player and CI, and runs pair on `pair_key`.
 
@@ -52,7 +57,7 @@ Relative orientation and placement (all D; rationale: the handbook p.40 course m
   have no common footprint.
 - harbor zone 2: the buoy 7-12 m off the marina mouth (T6.zone2) and >= 15 m from the start and the entry lane
   (T6.zone2_lane).
-- Yaw params made with `ParamRange.Angle` stay iid in corner modes.
+- Yaw params given as `{angle: [lo, hi]}` in the config stay iid in corner modes.
 
 Slips: `bays[].slip` and `semantics.target.slip` are the slip's position on its pier, 1 at the shore root; the banner numeral is
 `bays[].sign.number` and `semantics.target.number`.
@@ -63,6 +68,9 @@ Slips: `bays[].slip` and `semantics.target.slip` are the slip's position on its 
 colour at the gate vs the circling sweep, slip tier, horn zone). `coverage.py` bins resolved params across sessions; failing
 tuples go in `regressions.json`.
 
-## Adding a task
-One `XTask : CourseTaskDefinition<XParams>` (Place, Generate), its asset in the family, catalog kinds (and stream A prefabs with a
-`CourseObjectAnchor`; until then a placeholder primitive stands in), and its rows in the spec. Nothing else changes.
+## Adding a task or a family
+A task is one `XTask : CourseTaskDefinition<XParams>` (TaskType, Place, Generate; `XParams` lists its parameter names) and an
+entry in the course config with a range for each parameter; the config finds the class by its TaskType. Add its catalog kinds
+(and stream A prefabs with a `CourseObjectAnchor`; until then a placeholder primitive stands in) and its rows in the spec. A new
+family is a course config plus a family asset in `Assets/Config/Course/Resources` (its catalog, constraint spec and the scene
+groups it replaces).

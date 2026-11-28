@@ -103,20 +103,28 @@ def course_truth(cfg, sec, env, seed, sets, out):
     return f'committed {committed.relative_to(paths.ROOT) if committed.is_relative_to(paths.ROOT) else committed}'
 
 
+def pool_world(sec):
+    """The pool world's default (length, width, start_m), from the course config tiers.T1.sim.pool.config names."""
+    from crane import course
+    try:
+        return course.Config((sec.get('pool') or {}).get('config') or 'pool').pool()
+    except course.CourseError as error:
+        raise SimError(f'the pool world: {error}') from None
+
+
 def parse_world(sec, value):
-    """--world: None for the course, else the pool's (length, width) in m ('pool' is tiers.T1.sim.pool.default)."""
+    """--world: None for the course, else the pool's (length, width) in m ('pool' is the pool config's size)."""
     value = str(value or 'course').strip()
     if value == 'course':
         return None
     kind, _, size = value.partition(':')
     if kind != 'pool':
         raise SimError(f'--world wants course or pool[:LxW], e.g. pool:10x4.5; got {value}')
-    size = size or str((sec.get('pool') or {}).get('default') or '10x4.5')
+    default_length, default_width, start = pool_world(sec)
     try:
-        length, width = (float(v) for v in size.lower().split('x'))
+        length, width = (float(v) for v in size.lower().split('x')) if size else (default_length, default_width)
     except ValueError:
         raise SimError(f'--world pool:LxW wants two sizes in metres, e.g. pool:10x4.5; got {value}') from None
-    start = float((sec.get('pool') or {}).get('start_m', 1.5))
     if not (length > start and width > 0):
         raise SimError(f'--world {value}: the pool must be longer than the {start:g} m start offset and wider than 0')
     return length, width
@@ -149,7 +157,7 @@ def resolve(cfg, sec, run, o, current, truth=None):
     lever = lever_arms(_root_path(bot['urdf']), links)
     seed = o.seed if o.seed is not None else sec.get('seed', 0)
     if pool:
-        start = float((sec.get('pool') or {}).get('start_m', 1.5))
+        start = pool_world(sec)[2]
         course, source = {'name': world_text(pool), 'startX': start, 'startY': 0.0, 'startYaw': 0.0}, 'pool'
     else:
         truth = Path(truth or run / ((sec.get('truth') or {}).get('file') or 'course_truth.json'))

@@ -15,24 +15,26 @@ namespace Sim.Controllers {
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Install() {
-            if (Array.IndexOf(Environment.GetCommandLineArgs(), CurrentFlag) < 0) return;
             SceneManager.sceneLoaded += (_, _) => {
                 try { ApplyCurrentFromArgs(); }
                 catch (Exception error) { Debug.LogError($"CRANE_ROBOBOAT_COURSE_FAILED {error}"); }
             };
         }
 
-        /// <summary>Applies <c>--crane-water-current</c> if given; harmless to call twice.</summary>
+        /// <summary>Applies <c>--crane-water-current</c>; without it the water is still (a scene's own current is
+        /// never applied by default: a run that wants a current passes the flag). Harmless to call twice.</summary>
         public static void ApplyCurrentFromArgs() {
             string[] args = Environment.GetCommandLineArgs();
             int index = Array.IndexOf(args, CurrentFlag);
-            if (index < 0) return;
-            string value = index + 1 < args.Length ? args[index + 1] : null;
-            if (!ParseCurrent(value, out float speed, out float toward))
-                throw new ArgumentException($"{CurrentFlag} expects speed,toward_deg; got {value}");
+            float speed = 0f, toward = 0f;
+            if (index >= 0) {
+                string value = index + 1 < args.Length ? args[index + 1] : null;
+                if (!ParseCurrent(value, out speed, out toward))
+                    throw new ArgumentException($"{CurrentFlag} expects speed,toward_deg; got {value}");
+            }
             foreach (var surface in UnityEngine.Object.FindObjectsByType<WaterSurface>(FindObjectsSortMode.None)) {
                 surface.largeCurrentSpeedValue = speed;
-                surface.largeOrientationValue = HdrpOrientation(toward);
+                if (index >= 0) surface.largeOrientationValue = HdrpOrientation(toward);
             }
             Debug.Log($"CRANE_ROBOBOAT_CURRENT speed={speed:R} toward_deg={toward:R}");
         }

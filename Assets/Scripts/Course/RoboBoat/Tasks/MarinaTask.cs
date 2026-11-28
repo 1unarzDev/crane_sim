@@ -1,32 +1,30 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using UnityEngine;
 
 namespace Sim.Course.RoboBoat {
-    [Serializable]
+    /// <summary>Its parameters, by name; the ranges come from the course config (config/courses/).</summary>
     public sealed class MarinaParams : ITaskParams {
-        [CourseParam("D", "red slips kept free of moored boats (room for a docked supply hull)")] public ParamRange free_red_min = ParamRange.Int(1, 1);
-        [CourseParam("D", "chance a slip shows green")] public ParamRange green_chance = ParamRange.Fixed(0.5, "p");
-        [CourseParam("D", "near pier to the entry line (at least; see mouth_clear)")] public ParamRange lateral_offset = ParamRange.Uniform(4, 10);
-        [CourseParam("D", "mouth from the start and the entry lane, so zone 2 fits 7-12 m off it and 15 m clear (T5.mouth_clear)")] public ParamRange mouth_clear = ParamRange.Fixed(11);
-        [CourseParam("D", "slip numbers ascend from or toward the shore")] public ParamRange numbering = ParamRange.Choice("from_shore", "toward_shore");
-        [CourseParam("H", "p.54 0-2 stationary boats in red slips")] public ParamRange occupied = ParamRange.Int(0, 2);
-        [CourseParam("H", "p.55 fig 340 in")] public ParamRange pier_length = ParamRange.Fixed(8.64);
-        [CourseParam("D", "spine shore end to the edge")] public ParamRange shore_gap = ParamRange.Uniform(0, 2);
-        [CourseParam("H", "p.55 fig 60 in")] public ParamRange slip_clear = ParamRange.Fixed(1.52);
-        [CourseParam("H", "p.56 dock 40 in W: two 20 in cubes")] public ParamRange spine_width = ParamRange.Fixed(1.016);
-        [CourseParam("D", "tine-tip gap; fig p.55 about 3.9 m")] public ParamRange tine_gap = ParamRange.Uniform(3.0, 8.0);
-        [CourseParam("H", "p.56 table 4-7 ft vs fig 120 in")] public ParamRange tine_length = ParamRange.Uniform(1.22, 3.05);
-        [CourseParam("D", "20 in cube")] public ParamRange tine_width = ParamRange.Fixed(0.508);
-        [CourseParam("D", "pier axis off the shore normal; the marina turns rigidly")] public ParamRange yaw_deg = ParamRange.Angle(-90, 90);
+        public ParamRange free_red_min;
+        public ParamRange green_chance;
+        public ParamRange lateral_offset;
+        public ParamRange mouth_clear;
+        public ParamRange numbering;
+        public ParamRange occupied;
+        public ParamRange pier_length;
+        public ParamRange shore_gap;
+        public ParamRange slip_clear;
+        public ParamRange spine_width;
+        public ParamRange tine_gap;
+        public ParamRange tine_length;
+        public ParamRange tine_width;
+        public ParamRange yaw_deg;
     }
 
     /// <summary>Task 5, navigate the marina (H pp.54–56): two piers (N, S) of three slips
     /// running out from the shore on side S, slips opening toward each other, a number sign
     /// and a red/green indicator per slip, red slips possibly holding a boat. The target is
     /// the lowest green number, unique across both piers.</summary>
-    [CreateAssetMenu(menuName = "Course/RoboBoat/Marina")]
     public sealed class MarinaTask : CourseTaskDefinition<MarinaParams> {
         public override string TaskType => "marina";
         public override string Cite => "H pp.54-56";

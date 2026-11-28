@@ -1,20 +1,18 @@
 using System;
 using System.Collections.Generic;
-using UnityEngine;
 
 namespace Sim.Course.RoboBoat {
-    [Serializable]
+    /// <summary>Its parameters, by name; the ranges come from the course config (config/courses/).</summary>
     public sealed class EntryGatesParams : ITaskParams {
-        [CourseParam("H", "p.46 6-10 ft, read as c-c (D)")] public ParamRange gate_cc = ParamRange.Uniform(1.83, 3.05);
-        [CourseParam("H", "p.46 6-10 ft, read as c-c (D)")] public ParamRange gate2_cc = ParamRange.Uniform(1.83, 3.05);
-        [CourseParam("D", "gate 2 yaw")] public ParamRange gate2_yaw_deg = ParamRange.Uniform(-15, 15, "deg");
-        [CourseParam("H", "p.45 25-100 ft")] public ParamRange row_separation = ParamRange.Uniform(7.62, 30.48);
-        [CourseParam("H", "p.45 >= 6 ft; upper bound D")] public ParamRange standoff = ParamRange.Uniform(1.83, 4.0);
+        public ParamRange gate_cc;
+        public ParamRange gate2_cc;
+        public ParamRange gate2_yaw_deg;
+        public ParamRange row_separation;
+        public ParamRange standoff;
     }
 
     /// <summary>Task 1, evacuation route and return (H pp.45–47): two gates of tall Taylor
     /// markers ahead of the start, red to port. The exit is the same gates in reverse.</summary>
-    [CreateAssetMenu(menuName = "Course/RoboBoat/Entry Gates")]
     public sealed class EntryGatesTask : CourseTaskDefinition<EntryGatesParams> {
         public override string TaskType => "entry_gates";
         public override string Cite => "H pp.45-47";

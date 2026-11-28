@@ -1,0 +1,5 @@
+# A rectangular pool: no generated course, just four walls (crane sim up --tier T1 --world pool).
+# The boat starts start_m from one end wall, centred, facing along the length (world +x; the walls
+# are x 0..length, y -width/2..width/2). --world pool:LxW gives another size for one run.
+name: pool
+world: {kind: pool, size: [10, 4.5], start_m: 1.5}

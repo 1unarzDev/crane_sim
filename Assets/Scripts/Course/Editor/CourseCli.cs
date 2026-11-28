@@ -8,17 +8,17 @@ using UnityEditor;
 namespace Sim.Course.Editor {
     /// <summary>Headless course tools (§6), run by Tools/RoboBoat/generate.sh:
     /// <c>-executeMethod Sim.Course.Editor.CourseCli.Generate --crane-course-family F
-    /// (--crane-course-seed N | --seeds A:B) [--crane-course-mode M] [--crane-course-set k=v]
+    /// [--crane-course-config YAML] (--crane-course-seed N | --seeds A:B) [--crane-course-mode M] [--crane-course-set k=v]
     /// --out FILE|DIR</c>, and <c>CourseCli.Validate --in DIR --out FILE</c> (the C# verdicts
     /// on every truth in DIR, for the C#/Python agreement test). No water or scene needed.</summary>
     public static class CourseCli {
         public static void Generate() => Exit(() => {
             string[] args = Environment.GetCommandLineArgs();
-            var family = CourseBootstrap.FindFamily(Arg(args, "--crane-course-family") ?? "roboboat_2026");
+            var family = CourseBootstrap.FindFamily(Arg(args, "--crane-course-family") ?? "roboboat_2026", Arg(args, CourseBootstrap.ConfigFlag));
             string output = Arg(args, "--out") ?? throw new ArgumentException("--out FILE|DIR");
             string range = Arg(args, "--seeds");
             if (range == null) {
-                var truth = CourseGenerator.Generate(family, CourseBootstrap.Request(args, null));
+                var truth = CourseGenerator.Generate(family, CourseBootstrap.Request(args, null, family));
                 File.WriteAllText(output, Json.Write(truth, true) + "\n");
                 Console.WriteLine($"CRANE_COURSE_READY name={truth.Str("name")} sha256={CourseTruth.Sha(truth)} truth={output}");
                 return 0;
@@ -29,7 +29,7 @@ namespace Sim.Course.Editor {
             int failed = 0;
             var log = new List<string>();
             for (long s = from; s < to; s++) {
-                var request = CourseBootstrap.Request(args, null);
+                var request = CourseBootstrap.Request(args, null, family);
                 request.Seed = s;
                 try {
                     var truth = CourseGenerator.Generate(family, request);

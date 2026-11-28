@@ -1,18 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using UnityEngine;
 
 namespace Sim.Course.RoboBoat {
-    [Serializable]
+    /// <summary>Its parameters, by name; the ranges come from the course config (config/courses/).</summary>
     public sealed class SupplyDropParams : ITaskParams {
-        [CourseParam("H", "p.51 <= 3")] public ParamRange ball_hulls = ParamRange.Int(1, 3);
-        [CourseParam("D", "hulls docked in free red slips (never green, never in or beside a moored boat's slip); the rest scattered among the tasks")] public ParamRange min_docked = ParamRange.Int(1, 2);
-        [CourseParam("D", "a free hull's nearest other-task object at most this far (T4.near_task)")] public ParamRange near_max = ParamRange.Fixed(25);
-        [CourseParam("D", "free hull from the object it is scattered by")] public ParamRange reach = ParamRange.Uniform(4, 20);
-        [CourseParam("D", "free hulls at least this far apart, centre to centre (T4.spacing)")] public ParamRange spacing = ParamRange.Fixed(8);
-        [CourseParam("H/S", "yellow (H) vs orange (S) kept")] public ParamRange water_hull_color = ParamRange.Choice("yellow", "orange");
-        [CourseParam("H", "p.51 <= 3")] public ParamRange water_hulls = ParamRange.Int(1, 3);
+        public ParamRange ball_hulls;
+        public ParamRange min_docked;
+        public ParamRange near_max;
+        public ParamRange reach;
+        public ParamRange spacing;
+        public ParamRange water_hull_color;
+        public ParamRange water_hulls;
     }
 
     /// <summary>Task 4, supply drop (H p.51): up to three water-target and three ball-target
@@ -21,7 +20,6 @@ namespace Sim.Course.RoboBoat {
     /// near_max of another task's object, spacing from the other free hulls and LaneClear
     /// from the boat's lead-in (T4.lane). The free hulls
     /// have no common footprint; each keeps its own clearance from objects and footprints.</summary>
-    [CreateAssetMenu(menuName = "Course/RoboBoat/Supply Drop")]
     public sealed class SupplyDropTask : CourseTaskDefinition<SupplyDropParams> {
         public override string TaskType => "supply_drop";
         public override string Cite => "H p.51";
@@ -72,7 +70,7 @@ namespace Sim.Course.RoboBoat {
                 if (c.Placement.ByType(type) is TaskLayout run)
                     lane.AddRange(run.Gates.OrderBy(g => g.Order).Select(g => Layouts.Mid(run, g)));
             var freeHulls = new List<P2>();
-            var reachRange = new SupplyDropParams().reach;
+            var reachRange = Params.reach;
             int next = 0;
             foreach (var (name, kind, count, list) in new[] {
                          ("water", waterKind, waterCount, water), ("ball", Kinds.HullBall, ballCount, ball) }) {

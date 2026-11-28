@@ -9,7 +9,7 @@
     "comPort": 0.0,
     "addedMass": {
         "a11": 1.5,
-        "a22": 15.0,
+        "a22": 1.5,
         "a26": 0.0,
         "a66": 1.23
     },
@@ -214,6 +214,27 @@
                 "status": "prior",
                 "reason": "PROVENANCE_MISSING, SIM_DERIVED, UNDERDETERMINED"
             }
+        ]
+    },
+    "pairing": {
+        "decoupling": [
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0
+        ],
+        "decoupling_negative": null,
+        "reverse_thrust_ratio": 1.0,
+        "channel_map": [
+            1,
+            2,
+            3,
+            4
         ]
     }
 }

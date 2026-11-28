@@ -860,23 +860,28 @@ Make, check and draw the courses the robot drives.
 ### crane env gen
 
 ```sh
-crane env gen --seed 3 --out /tmp/c3.json
-crane env gen --seeds 0:50 --out /tmp/courses
+crane course gen config/courses/roboboat_2026.yaml
+crane course gen roboboat_2026 --seeds 0:20
+crane course gen roboboat_2026 --dry-run
 ```
 
-Make new random courses (buoy layouts) from seeds and save them as files.
+Make the courses for every simulator from one course config file (the family's tasks, ranges and sampling), so each tier drives the same course for a seed.
 
-What you'll see: a few CRANE_COURSE_* lines saying what was written.
+What you'll see: each tier with how it gets the course (the folder its files went to, or the player flags that build it), then each seed with its course hash.
 
-Give --seed N --out FILE.json for one course, or --seeds A:B --out DIR for many. It waits its turn for Unity, so it can take a while on a busy computer.
+Edit config/courses/FAMILY.yaml, then run this; T0, T1 and theater read the files it writes and the 3-D world builds the same course from the same file and seed. --dry-run writes nothing.
 
 | Param | Type | Description |
 |---|---|---|
+| `config` | path | A course config, config/courses/FAMILY.yaml, or just FAMILY. |
+| `--seeds` | str | Which seeds, e.g. 0:5 (0 to 4) or 1,4,9 (default: the config's sampling.seeds). |
+| `--json` | bool | Print one JSON document: the tiers, the seeds and each truth sha256. |
+| `--quiet` | bool | Print only the results and any failures, not the progress lines. |
 | `--dry-run` | bool | Show what would happen, step by step, without doing any of it. |
 
-raw: `bin/heavy unity Tools/RoboBoat/generate.sh`
+raw: `dotnet coursegen.dll --config config/courses/FAMILY.yaml --seeds A:B --out DIR`; --json: `crane.course.gen/1`
 
-Details: Runs the Unity course generator headless through heavy unity. Options: [--family F] --seed N --out T.json | --seeds A:B --out DIR | --validate DIR --out V.json; --mode, --set task.param=v. The family defaults to the generator's. Arguments are checked before the heavy unity slot is taken; --dry-run prints the command only.
+Details: Runs the C# generator through coursegen (Tools/RoboBoat/cli, dotnet) once per seed and copies each truth into every tier's out folder (consume: truth or replay); a tier with consume: generate (T2) gets --crane-course-config CONFIG --crane-course-seed N instead. Seeds default to the config's sampling.seeds. The config's sha256 is part of every truth's identity (generator.identity.options.config_sha256). One truth by hand: coursegen --config CONFIG --seed N --out FILE (Tools/RoboBoat/cli/README.md).
 
 ### crane env pack
 

@@ -207,6 +207,31 @@ URDFs can be imported from the Unity hierarchy context menu with **3D Object > U
 (Import)**. Runtime code is organized under `Assets/Scripts`; start with the architecture guide
 before adapting vehicle physics or sensor components.
 
+## Courses
+
+A course family is set by one file, `config/courses/<family>.yaml` (for RoboBoat,
+[`config/courses/roboboat_2026.yaml`](config/courses/roboboat_2026.yaml)). It lists the tasks in the
+order they are placed and the range each of their parameters is drawn from, the course area and
+which side the course leans to, the boat it is sized for, how parameters are sampled (mode, default
+seeds, retries), which rules are switched off or loosened, and how each simulator gets the course.
+The comments in the file explain every key.
+
+After editing it, make the courses again:
+
+```bash
+crane course gen config/courses/roboboat_2026.yaml          # the config's seeds
+crane course gen roboboat_2026 --seeds 0:20 --dry-run       # what it would write, nothing written
+```
+
+The light simulators (T0, T1) and theater read the course files it writes to each tier's `out`
+folder. The 3-D player builds the course itself from the same file and seed
+(`--crane-course-config`, which `crane sim up` passes). The generator is the same C# code in both
+places, so one seed is the same course in every tier. The file's sha256 is part of each course's
+identity (`generator.identity.options.config_sha256`), so a course always says which config made it.
+A pool world with no course is a config too ([`config/courses/pool.yaml`](config/courses/pool.yaml),
+its size and start for `crane sim up --tier T1 --world pool`). [Docs/Course.md](Docs/Course.md) has
+the rules, the truth files and how to add a task or a family.
+
 ## Runtime profiles
 
 | Profile | Intended use | Key constraint |
@@ -301,6 +326,8 @@ environments. Read the documentation before treating a run as training-valid.
 | `Assets/Scripts/Utils/ROS` | ROS clock, publishers, and subscribers |
 | `Assets/Scripts/Performance` | Standalone benchmark and worker configuration |
 | `Assets/Editor/CranePerformanceBuild.cs` | Reproducible worker build entry point |
+| `config/courses` | Course configs: one file per course family (tasks, ranges, sampling, tiers) |
+| `Assets/Scripts/Course` | The course generator (C#), its task classes and the in-world builder |
 | `Tools/Bench` | Player benchmark: launch, sweep, summarize, compare, replay inspection |
 | `PerformanceResults` | Recorded benchmark artifacts |
 | `Docs` | Architecture and performance documentation |

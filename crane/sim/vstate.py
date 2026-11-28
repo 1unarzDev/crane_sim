@@ -7,6 +7,12 @@ numbers on the sim as on the boat. Only the correction keys move (PAIRED, and th
 names); a key the vessel lacks is removed, so its default applies as on the vessel. Wiring (channel_map,
 reversed, pwm pins) and the sim's own controller gains stay. The vessel's file is never written; the sim's is
 backed up beside itself before a change (``.bak-crane-STAMP``), as astro apply does.
+
+A plant card names what it was fitted with (its ``pairing``: decoupling, decoupling_negative, reverse_thrust_ratio,
+channel_map; a card without one is uncharacterized: identity C, ratio 1, canonical outputs). ``pair`` makes the sim
+state carry exactly that on every up: a sim with ``vessel_state: none`` takes the card's pairing, a sim with a vessel
+takes the vessel's corrections and must match the card's pairing, else it is a startup error (a plant running
+corrections it was not fitted with turns where the robot asks it to run straight).
 """
 
 import datetime
@@ -20,13 +26,52 @@ DEFAULT_STATE = '~/.config/mhseals/hardware_sim.yaml'
 MARK = '# crane sim: correction keys from '
 
 
+IDENTITY = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+CANONICAL = [1, 2, 3, 4]       # the sim's /thrusters/pwm index i drives the card's thruster i (FL, FR, RR, RL)
+PAIRING = ('decoupling', 'decoupling_negative', 'reverse_thrust_ratio', 'channel_map')
+
+
 class StateError(ValueError):
     pass
 
 
-def target():
-    """The sim's state file: ASTRO_STATE as exported (astro's sim profile), else astro's sim default."""
-    return Path(os.path.expanduser(os.environ.get('ASTRO_STATE') or DEFAULT_STATE))
+def card_pairing(card):
+    """The card's pairing with every key concrete (decoupling_negative None: the same as decoupling)."""
+    got = dict((card or {}).get('pairing') or {})
+    unknown = set(got) - set(PAIRING) - {'source'}
+    if unknown:
+        raise StateError(f'card pairing has unknown keys {sorted(unknown)}; keys: {", ".join(PAIRING)}')
+    return effective(got)
+
+
+def effective(state):
+    """The pairing keys of a state mapping as the drive applies them (its defaults where a key is absent)."""
+    c = [float(v) for v in state.get('decoupling') or IDENTITY]
+    n = state.get('decoupling_negative')
+    return {'decoupling': c, 'decoupling_negative': [float(v) for v in n] if n else c,
+            'reverse_thrust_ratio': float(state.get('reverse_thrust_ratio') or 1.0),
+            'channel_map': [int(v) for v in state.get('channel_map') or CANONICAL]}
+
+
+def mismatch(want, got):
+    """'key: card X, state Y; ...' for each pairing key that differs (empty when they match)."""
+    return '; '.join(f'{k}: card {want[k]}, state {got[k]}' for k in PAIRING
+                     if (k == 'channel_map' and want[k] != got[k])
+                     or (k != 'channel_map' and any(abs(a - b) > 1e-9 for a, b in
+                                                    zip(_flat(want[k]), _flat(got[k])))))
+
+
+def _flat(v):
+    return v if isinstance(v, list) else [v]
+
+
+def target(instance=None):
+    """The sim's state file: ASTRO_STATE as exported (astro's sim profile), else astro's sim default (instance N >= 1:
+    its .iN file, as astro names it)."""
+    if os.environ.get('ASTRO_STATE'):
+        return Path(os.path.expanduser(os.environ['ASTRO_STATE']))
+    p = Path(os.path.expanduser(DEFAULT_STATE))
+    return p.with_name(f'{p.stem}.i{instance}{p.suffix}') if instance else p
 
 
 def source(value):
@@ -34,10 +79,10 @@ def source(value):
     return p if p.is_absolute() else paths.ROOT / p
 
 
-def merged(sim, vessel):
+def merged(sim, vessel, keys=PAIRED):
     """The sim state with the vessel's correction keys (a new dict)."""
     out = dict(sim or {})
-    for key in PAIRED:
+    for key in keys:
         if key in vessel:
             out[key] = vessel[key]
         else:
@@ -47,26 +92,58 @@ def merged(sim, vessel):
     return out
 
 
+def pair(card, value, dest=None, now=None, card_name='the card'):
+    """Pair the sim state file DEST (default target()) with CARD (a profile dict): VALUE (a vessel state path) gives
+    the corrections, which must match the card's pairing; None or 'none' writes the card's pairing. The sim's other
+    keys stay. (path, changed, backup); StateError on a mismatch, before anything is written."""
+    import yaml
+    want = card_pairing(card)
+    if value and str(value) != 'none':
+        src = source(value)
+        try:
+            vessel = yaml.safe_load(src.read_text()) or {}
+        except OSError as error:
+            raise StateError(f'vessel_state {value}: {error.strerror}') from None
+        if not isinstance(vessel, dict):
+            raise StateError(f'vessel_state {value}: not a mapping')
+        bad = mismatch(want, effective({**vessel, 'channel_map': want['channel_map']}))
+        if bad:
+            raise StateError(f'{card_name} was not fitted with vessel_state {value} ({bad}): use the card fitted '
+                             'with that state, or --vessel-state none for the card\'s own pairing')
+        rel = str(src.relative_to(paths.ROOT)) if src.is_relative_to(paths.ROOT) else str(src)
+    else:
+        vessel = {k: v for k, v in (card.get('pairing') or {}).items() if k in PAIRING and v is not None}
+        rel = f'{card_name} (vessel_state none)'
+        return _write(dest, {**vessel, 'channel_map': want['channel_map']}, rel, now, keys=PAIRING)
+    return _write(dest, {**vessel, 'channel_map': want['channel_map']}, rel, now, keys=PAIRED + ('channel_map',))
+
+
 def apply(value, dest=None, now=None):
     """Copy VALUE's correction keys into the sim state file DEST (default target()); (path, changed, backup)."""
     import yaml
-    src, dest = source(value), Path(dest) if dest else target()
+    src = source(value)
     try:
         vessel = yaml.safe_load(src.read_text()) or {}
     except OSError as error:
         raise StateError(f'vessel_state {value}: {error.strerror}') from None
     if not isinstance(vessel, dict):
         raise StateError(f'vessel_state {value}: not a mapping')
+    rel = str(src.relative_to(paths.ROOT)) if src.is_relative_to(paths.ROOT) else str(src)
+    return _write(dest, vessel, rel, now)
+
+
+def _write(dest, vessel, rel, now, keys=PAIRED):
+    import yaml
+    dest = Path(dest) if dest else target()
     try:
         old_text = dest.read_text()
     except FileNotFoundError:
         old_text = ''
     sim = yaml.safe_load(old_text) or {} if old_text else {}
-    new = merged(sim, vessel)
+    new = merged(sim, vessel, keys)
     if new == sim and old_text.startswith(MARK):
         return dest, False, None
-    rel = str(src.relative_to(paths.ROOT)) if src.is_relative_to(paths.ROOT) else str(src)
-    text = (f'{MARK}{rel} (crane sim up, vessel_state); the rest is this sim\'s own.\n'
+    text = (f'{MARK}{rel} (crane sim up); the rest is this sim\'s own.\n'
             '# Written by astro apply: measured and tuned state. Undo: astro undo.\n'
             + yaml.safe_dump(new, sort_keys=False, default_flow_style=None, width=120))
     backup = None

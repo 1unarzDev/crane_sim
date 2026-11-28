@@ -62,8 +62,20 @@ def parse_current(text):
     return text
 
 
+def current_value(t2, value):
+    """A run's current for the player flag: None (unset) is the tier's current.start (still water), 'default' the
+    scene's realistic current.default, else parse_current's. The player itself runs still water without the flag."""
+    cur = t2.get('current') or {}
+    if value is None:
+        value = cur.get('start')
+    elif str(value).strip() == 'default':
+        value = cur.get('default')
+    return None if value is None else parse_current(value)
+
+
 def env_args(domain_cfg, env, seed, tier='T2'):
-    """--env KIND:NAME (default: the domain's env.default) as the tier's player flags."""
+    """--env KIND:NAME (default: the domain's env.default) as the tier's player flags ({name}, {seed}, and {config}:
+    the course config of NAME)."""
     section = domain_cfg.get('env') or {}
     env = env or section.get('default')
     if not env:
@@ -75,7 +87,15 @@ def env_args(domain_cfg, env, seed, tier='T2'):
     template = (kinds[kind] or {}).get(tier)
     if template is None:
         raise ConfigError(f'--env {kind}:... has no {tier} form in the domain config')
-    return [str(t).replace('{name}', name).replace('{seed}', str(seed)) for t in template]
+    words = [str(t).replace('{name}', name).replace('{seed}', str(seed)) for t in template]
+    if any('{config}' in w for w in words):      # the family's course config (config/courses/NAME.yaml)
+        from crane import course
+        try:
+            path = str(course.resolve(name))
+        except course.CourseError as error:
+            raise ConfigError(str(error)) from None
+        words = [w.replace('{config}', path) for w in words]
+    return words
 
 
 def card_path(domain_cfg, card):
@@ -138,11 +158,12 @@ def resolve(domain_cfg, tier='T2', env=None, robot=None, card=None, seed=None, p
         if not flag:
             raise ConfigError(f"domain {domain_cfg.get('name', '?')} has no card.T2.flag: its player takes no card")
         a += [flag, card_path(domain_cfg, card)]
+    current = current_value(t2, current)
     if current is not None:
         flag = (t2.get('current') or {}).get('flag')
         if not flag:
             raise ConfigError(f"domain {domain_cfg.get('name', '?')} has no tiers.T2.current.flag")
-        a += [flag, parse_current(current)]
+        a += [flag, current]
     for kv in sets or ():
         if '=' not in str(kv) or not t2.get('set_flag'):
             raise ConfigError(f'--set wants KEY=VALUE and a domain with tiers.T2.set_flag; got {kv}')

@@ -774,17 +774,28 @@ COMMANDS = [
             raw='cat OUT/STUDY/**/progress.json; research status -p crane --campaign STUDY'),
 
     # ---- env (and its alias course) ---------------------------------------------------------------------------
-    Command(('env', 'gen'), 'Make new random courses (buoy layouts) from seeds and save them as files.',
-            'crane.wrap:course', passthrough=True, flags=(DRY,),
-            about='a few CRANE_COURSE_* lines saying what was written.',
-            notes='Give --seed N --out FILE.json for one course, or --seeds A:B --out DIR for many. It waits its '
-                  'turn for Unity, so it can take a while on a busy computer.',
-            details='Runs the Unity course generator headless through heavy unity. Options: [--family F] --seed N '
-                    '--out T.json | --seeds A:B --out DIR | --validate DIR --out V.json; --mode, --set task.param=v. '
-                    "The family defaults to the generator's. Arguments are checked before the heavy unity slot is "
-                    'taken; --dry-run prints the command only.',
-            examples=('crane env gen --seed 3 --out /tmp/c3.json', 'crane env gen --seeds 0:50 --out /tmp/courses'),
-            raw='bin/heavy unity Tools/RoboBoat/generate.sh'),
+    Command(('env', 'gen'), "Make the courses for every simulator from one course config file (the family's "
+            'tasks, ranges and sampling), so each tier drives the same course for a seed.',
+            'crane.course:gen_main', flags=(JSON, QUIET, DRY), json='crane.course.gen/1',
+            about='each tier with how it gets the course (the folder its files went to, or the player flags that '
+                  'build it), then each seed with its course hash.',
+            notes='Edit config/courses/FAMILY.yaml, then run this; T0, T1 and theater read the files it writes and '
+                  'the 3-D world builds the same course from the same file and seed. --dry-run writes nothing.',
+            details='Runs the C# generator through coursegen (Tools/RoboBoat/cli, dotnet) once per seed and copies '
+                    "each truth into every tier's out folder (consume: truth or replay); a tier with consume: "
+                    'generate (T2) gets --crane-course-config CONFIG --crane-course-seed N instead. Seeds default '
+                    "to the config's sampling.seeds. The config's sha256 is part of every truth's identity "
+                    '(generator.identity.options.config_sha256). One truth by hand: coursegen --config CONFIG '
+                    '--seed N --out FILE (Tools/RoboBoat/cli/README.md).',
+            params=(P('config', 'path', metavar='CONFIG', description='A course config, config/courses/FAMILY.yaml, '
+                      'or just FAMILY.'),
+                    sel('seeds', description="Which seeds, e.g. 0:5 (0 to 4) or 1,4,9 (default: the config's "
+                        'sampling.seeds).'),
+                    _json('Print one JSON document: the tiers, the seeds and each truth sha256.')),
+            examples=('crane course gen config/courses/roboboat_2026.yaml',
+                      'crane course gen roboboat_2026 --seeds 0:20',
+                      'crane course gen roboboat_2026 --dry-run'),
+            raw='dotnet coursegen.dll --config config/courses/FAMILY.yaml --seeds A:B --out DIR'),
     Command(('env', 'pack'), 'Bundle the courses for a range of seeds into one file, so a computer that cannot make '
             'courses (a rented box) can still run them.', 'crane.pack:pack_main', flags=(JSON, QUIET),
             export=True, json='crane.env.pack/1',

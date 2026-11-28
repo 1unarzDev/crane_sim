@@ -11,6 +11,8 @@ they were never fitted on. This builds that plant from the very quantities the c
     so a pure-axis effort reaches the speed the boat reached, forward and reverse each;
   * added mass from characterization.t95, at the effort of the measured velocity limit (gate.fit_mu, no lags);
   * the envelope from characterization.motion_limits.velocity;
+  * pairing: the state's decoupling, decoupling_negative and reverse_thrust_ratio and the sim's canonical outputs,
+    the corrections the sim's robot side must run with this card (crane sim up refuses any other);
   * --cross AXIS=RATE: the yaw rate per unit AXIS effort that astro's watch test measured *with the state's
     decoupling in force* (procedures.cross_terms). It is fitted as a port/starboard and a bow/stern thrust
     imbalance (per-thruster kForward/kReverse scales, the same in Unity and in plant.ProfilePlant), with the
@@ -140,8 +142,18 @@ def build(base, state, cross=None, source=""):
         "inputs": [], "gateReport": "", "parameters": params,
         "cross": {k: float(v) for k, v in cross.items()},
     }
+    prof["pairing"] = pairing(state)
     P.validate_profile(prof)
     return prof, notes
+
+
+def pairing(state):
+    """What the twin is fitted with (crane/sim/vstate.py checks a sim's state against it on up): the state's
+    corrections as the drive applies them, the sim's canonical outputs."""
+    c = [float(v) for v in state.get("decoupling") or (1, 0, 0, 0, 1, 0, 0, 0, 1)]
+    n = state.get("decoupling_negative")
+    return {"decoupling": c, "decoupling_negative": [float(v) for v in n] if n else None,
+            "reverse_thrust_ratio": float(state.get("reverse_thrust_ratio") or 1.0), "channel_map": [1, 2, 3, 4]}
 
 
 def _apply_curves(prof, base, char, curves, hw):

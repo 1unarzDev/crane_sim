@@ -29,8 +29,8 @@ CLI = HERE.parent / 'cli'
 DLL = CLI / 'bin' / 'Release' / 'net10.0' / 'coursegen.dll'
 CODE_DIRS = ('Assets/Scripts/Course/Core', 'Assets/Scripts/Course/RoboBoat/Tasks')
 SPEC = json.loads((HERE.parent / 'constraints' / 'roboboat_2026.json').read_text())
-GOLDEN = {('iid', 1): '85f4fa1b61bccdcb3bba1e1eda715a54a05ea79b91dc08ad29043eea0c3db38a',
-          ('corner=hi', 7): 'ea13d0343448a5dddc97e6cc3bf551972ba42ca896ffbe93142acba0e9b3fb09'}
+GOLDEN = {('iid', 1): '5af02917f7064893ad712ec44ae6417e894d0266a53300ebde6a15f3669d4063',
+          ('corner=hi', 7): '94503dcfc789835d297ef2e1c8d40bd20ae403801d648dfff121ced05eebc9c2'}
 MODES = ('iid', 'corner=lo', 'corner=hi', 'corner=mixed')
 PIN = ['--set', 'supply_drop.water_hulls=1', '--set', 'harbor_alert.zone2_offset=7.5']
 

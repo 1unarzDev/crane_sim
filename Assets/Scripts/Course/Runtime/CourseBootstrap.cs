@@ -12,9 +12,11 @@ using UnityEngine.SceneManagement;
 namespace Sim.Course {
     /// <summary>
     /// Builds the course when the scene loads, from CLI flags only (no scene edits):
-    /// <c>--crane-course-family NAME</c> (or a <c>--crane-roboboat-course</c> JSON naming a
-    /// family and seed; a 2025 element list goes to the legacy builder), <c>--crane-course-seed N</c>
-    /// (defaults to <c>--crane-seed</c>), <c>--crane-course-mode iid|corner=lo|hi|mixed</c>,
+    /// <c>--crane-course-config YAML</c> (the family's course config, config/courses/NAME.yaml;
+    /// the editor finds it in the project without the flag), <c>--crane-course-family NAME</c>
+    /// (or a <c>--crane-roboboat-course</c> JSON naming a family and seed; a 2025 element list goes
+    /// to the legacy builder), <c>--crane-course-seed N</c> (defaults to <c>--crane-seed</c>),
+    /// <c>--crane-course-mode iid|corner=lo|hi|mixed</c> (default: the config's),
     /// repeated <c>--crane-course-set task.param=value</c>, <c>--crane-course-replay truth.json</c>,
     /// <c>--crane-course-truth PATH</c> (alias <c>--crane-roboboat-course-truth</c>),
     /// <c>--crane-detection-labels oracle|camera</c>, <c>--crane-ros-course-truth</c>.
@@ -24,8 +26,8 @@ namespace Sim.Course {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Install() {
             string[] args = Environment.GetCommandLineArgs();
-            if (Arg(args, "--crane-course-family") == null && Arg(args, "--crane-course-replay") == null &&
-                Arg(args, JsonCourseSource.Flag) == null) return;
+            if (Arg(args, "--crane-course-family") == null && Arg(args, ConfigFlag) == null &&
+                Arg(args, "--crane-course-replay") == null && Arg(args, JsonCourseSource.Flag) == null) return;
             bool done = false;
             SceneManager.sceneLoaded += (_, _) => {
                 if (done) return;
@@ -55,11 +57,14 @@ namespace Sim.Course {
             string replay = Arg(args, "--crane-course-replay");
             if (replay != null) {
                 source = new ReplayCourseSource(replay);
-                family = FindFamily(((JObj)Json.Parse(File.ReadAllText(replay))).Str("family"));
+                family = FindFamilyAsset(((JObj)Json.Parse(File.ReadAllText(replay))).Str("family"));
             }
             else {
-                family = FindFamily(Arg(args, "--crane-course-family") ?? spec.Str("family"));
-                source = new GeneratedCourseSource(family, Request(args, spec));
+                string configPath = Arg(args, ConfigFlag);
+                string familyName = Arg(args, "--crane-course-family") ?? spec?.Str("family")
+                                    ?? (configPath != null ? CourseConfig.Load(configPath).Name : null);
+                family = FindFamily(familyName, configPath);
+                source = new GeneratedCourseSource(family, Request(args, spec, family));
             }
 
             JObj truth = source.Truth();
@@ -110,13 +115,11 @@ namespace Sim.Course {
             host.AddComponent<RoboBoatStartReset>().Capture(RoboBoatStartReset.FindBoatBody(), start, startYaw);
         }
 
-        public static CourseRequest Request(string[] args, JObj spec) {
+        public static CourseRequest Request(string[] args, JObj spec, CourseFamilyDefinition family) {
             string seedText = Arg(args, "--crane-course-seed") ?? (spec?["seed"] is double d ? d.ToString(CultureInfo.InvariantCulture) : null)
                               ?? Arg(args, "--crane-seed") ?? "0";
-            var request = new CourseRequest {
-                Seed = long.Parse(seedText, CultureInfo.InvariantCulture),
-                Mode = CourseRequest.ParseMode(Arg(args, "--crane-course-mode") ?? spec?.Str("mode"))
-            };
+            var request = CourseRequest.For(family, Arg(args, "--crane-course-mode") ?? spec?.Str("mode"));
+            request.Seed = long.Parse(seedText, CultureInfo.InvariantCulture);
             foreach (string pin in All(args, "--crane-course-set").Concat(spec?.Arr("set").Cast<string>() ?? Enumerable.Empty<string>())) {
                 int eq = pin.IndexOf('=');
                 if (eq <= 0) throw new ArgumentException($"--crane-course-set expects task.param=value, got {pin}");
@@ -125,7 +128,20 @@ namespace Sim.Course {
             return request;
         }
 
-        public static CourseFamilyDefinition FindFamily(string name) {
+        public const string ConfigFlag = "--crane-course-config";
+
+        /// <summary>The family NAME configured from its course config: CONFIG, else
+        /// config/courses/NAME.yaml in the project (the editor; a player is given the flag).</summary>
+        public static CourseFamilyDefinition FindFamily(string name, string configPath = null) {
+            var asset = FindFamilyAsset(name);
+            string path = configPath ?? Path.GetFullPath(Path.Combine(Application.dataPath, "..", "config", "courses", name + ".yaml"));
+            if (!File.Exists(path))
+                throw new ArgumentException($"no course config {path} for family '{name}'; give {ConfigFlag} config/courses/{name}.yaml");
+            return asset.WithConfig(CourseConfig.Load(path));
+        }
+
+        /// <summary>The family's Unity side alone (catalog, spec, scene groups): enough to rebuild a truth.</summary>
+        public static CourseFamilyDefinition FindFamilyAsset(string name) {
             foreach (var f in Resources.LoadAll<CourseFamilyDefinition>(""))
                 if (f.Name == name) return f;
             throw new ArgumentException($"no course family '{name}' under Resources");

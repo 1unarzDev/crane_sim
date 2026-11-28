@@ -22,6 +22,9 @@ namespace Sim.Course {
         public bool angle;
         public string[] options = Array.Empty<string>();
         public string unit = "";
+        /// <summary>Where the range comes from: H the handbook (cite gives the page), D our design choice.</summary>
+        public string tag = "D";
+        public string cite = "";
 
         public static ParamRange Uniform(double lo, double hi, string unit = "m") =>
             new ParamRange { mode = ParamMode.Uniform, min = lo, max = hi, unit = unit };
@@ -38,6 +41,43 @@ namespace Sim.Course {
         /// with an opt-in alternative).</summary>
         public static ParamRange Default(params string[] options) =>
             new ParamRange { mode = ParamMode.Fixed, options = options, unit = "choice" };
+
+        static readonly string[] Forms = { "uniform", "angle", "int", "fixed", "choice", "default" };
+
+        /// <summary>A range from a course config entry: one of {uniform: [lo, hi]}, {angle: [lo, hi]},
+        /// {int: [lo, hi]}, {fixed: v}, {choice: [a, ...]}, {default: [a, ...]}, with optional
+        /// unit, tag and cite.</summary>
+        public static ParamRange FromConfig(object value) {
+            if (!(value is JObj o)) throw new FormatException("a range is a mapping, e.g. {uniform: [1, 2]}");
+            var forms = o.Select(kv => kv.Key).Where(k => Array.IndexOf(Forms, k) >= 0).ToList();
+            if (forms.Count != 1) throw new FormatException($"a range has exactly one of {string.Join(", ", Forms)}");
+            foreach (var kv in o)
+                if (Array.IndexOf(Forms, kv.Key) < 0 && kv.Key != "unit" && kv.Key != "tag" && kv.Key != "cite")
+                    throw new FormatException($"unknown range key '{kv.Key}'");
+            string form = forms[0];
+            ParamRange r;
+            switch (form) {
+                case "uniform": r = Uniform(Pair(o, form).Item1, Pair(o, form).Item2); break;
+                case "angle": r = Angle(Pair(o, form).Item1, Pair(o, form).Item2); break;
+                case "int": r = Int((int)Pair(o, form).Item1, (int)Pair(o, form).Item2); break;
+                case "fixed": r = Fixed(o[form] is double d ? d : throw new FormatException("fixed: a number")); break;
+                default:
+                    var options = (o[form] as List<object> ?? throw new FormatException($"{form}: a list of options"))
+                        .Select(x => Convert.ToString(x, CultureInfo.InvariantCulture)).ToArray();
+                    if (options.Length == 0) throw new FormatException($"{form}: at least one option");
+                    r = form == "choice" ? Choice(options) : Default(options);
+                    break;
+            }
+            if (o.Has("unit")) r.unit = o.Str("unit") ?? throw new FormatException("unit: a string");
+            if (o.Has("tag")) r.tag = o.Str("tag") ?? throw new FormatException("tag: a string");
+            if (o.Has("cite")) r.cite = o.Str("cite") ?? throw new FormatException("cite: a string");
+            return r;
+        }
+
+        static (double, double) Pair(JObj o, string form) {
+            if (o[form] is List<object> l && l.Count == 2 && l[0] is double lo && l[1] is double hi && lo <= hi) return (lo, hi);
+            throw new FormatException($"{form}: [lo, hi] with lo <= hi");
+        }
 
         bool IsChoice => options != null && options.Length > 0;
 
@@ -81,22 +121,10 @@ namespace Sim.Course {
         }
     }
 
-    /// <summary>Where a parameter's range comes from: the handbook (H, with page) or our design
-    /// choice (D). Read by reflection into truth and by coverage tools.</summary>
-    [AttributeUsage(AttributeTargets.Field)]
-    public sealed class CourseParamAttribute : Attribute {
-        public readonly string Cite;
-        public readonly string Tag;
-        public CourseParamAttribute(string tag, string cite = "") { Tag = tag; Cite = cite; }
-    }
-
     public readonly struct ParamEntry {
         public readonly string Path;
         public readonly ParamRange Range;
-        public readonly CourseParamAttribute Source;
-        public ParamEntry(string path, ParamRange range, CourseParamAttribute source) {
-            Path = path; Range = range; Source = source;
-        }
+        public ParamEntry(string path, ParamRange range) { Path = path; Range = range; }
     }
 
     /// <summary>The resolved parameters of one task, by path.</summary>
@@ -110,13 +138,28 @@ namespace Sim.Course {
     }
 
     public static class ParamReflection {
+        static IEnumerable<FieldInfo> Fields(Type type) =>
+            type.GetFields(BindingFlags.Public | BindingFlags.Instance).Where(f => f.FieldType == typeof(ParamRange));
+
         /// <summary>Every ParamRange field of a params object, sorted by ordinal path.</summary>
         public static IReadOnlyList<ParamEntry> Entries(object parameters) =>
-            parameters.GetType().GetFields(BindingFlags.Public | BindingFlags.Instance)
-                .Where(f => f.FieldType == typeof(ParamRange))
-                .Select(f => new ParamEntry(f.Name, (ParamRange)f.GetValue(parameters),
-                    f.GetCustomAttribute<CourseParamAttribute>() ?? new CourseParamAttribute("D")))
+            Fields(parameters.GetType())
+                .Select(f => new ParamEntry(f.Name, (ParamRange)f.GetValue(parameters)))
                 .OrderBy(e => e.Path, StringComparer.Ordinal)
                 .ToList();
+
+        /// <summary>Sets every ParamRange field from the config's ranges: each field needs one, and
+        /// the config may name no other.</summary>
+        public static void Configure(object parameters, JObj ranges) {
+            var fields = Fields(parameters.GetType()).ToDictionary(f => f.Name, StringComparer.Ordinal);
+            foreach (var kv in ranges)
+                if (!fields.ContainsKey(kv.Key))
+                    throw new FormatException($"params.{kv.Key}: no such parameter (known: {string.Join(", ", fields.Keys.OrderBy(k => k, StringComparer.Ordinal))})");
+            foreach (var f in fields.Values) {
+                if (!ranges.Has(f.Name)) throw new FormatException($"params.{f.Name}: missing (every parameter needs a range)");
+                try { f.SetValue(parameters, ParamRange.FromConfig(ranges[f.Name])); }
+                catch (FormatException e) { throw new FormatException($"params.{f.Name}: {e.Message}"); }
+            }
+        }
     }
 }

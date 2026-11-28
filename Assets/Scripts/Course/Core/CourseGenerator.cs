@@ -5,12 +5,19 @@ using System.Linq;
 
 namespace Sim.Course {
     /// <summary>What to generate: seed, sampling mode and pinned parameters
-    /// (<c>--crane-course-set task.param=value</c>).</summary>
+    /// (<c>--crane-course-set task.param=value</c>), and a vessel other than the config's.</summary>
     public sealed class CourseRequest {
         public long Seed;
         public SampleMode Mode = SampleMode.Iid;
         public SortedDictionary<string, string> Overrides = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        public VesselProfile Vessel = new VesselProfile();
+        /// <summary>Null: the course config's vessel.</summary>
+        public VesselProfile Vessel;
+
+        /// <summary>A request with the config's sampling mode (the caller sets the seed).</summary>
+        public static CourseRequest For(CourseFamilyDefinition family, string mode = null) =>
+            new CourseRequest { Mode = mode != null ? ParseMode(mode) : family.Config.Mode };
+
+        public VesselProfile VesselFor(CourseFamilyDefinition family) => Vessel ?? family.Config.Vessel;
 
         public static SampleMode ParseMode(string text) {
             switch ((text ?? "iid").Trim()) {
@@ -34,19 +41,19 @@ namespace Sim.Course {
 
     /// <summary>Family + seed + overrides → truth, in pure C# (§2). Each task draws from its
     /// own fork of the seed, its parameters in sorted path order; after each task its rows are
-    /// checked and only that task is re-forked on failure (≤50), then the layout (≤10).</summary>
+    /// checked and only that task is re-forked on failure (up to the config's task_retries), then
+    /// the layout (layout_retries).</summary>
     public static class CourseGenerator {
-        public const int TaskRetries = 50, LayoutRetries = 10;
-        public const double FootprintMargin = 1.5;  // D: room around a task's objects
-
         public static JObj Generate(CourseFamilyDefinition family, CourseRequest request) {
             var spec = ConstraintSpec.Parse(family.ConstraintSpecText);
             var root = new CourseRng(unchecked((ulong)request.Seed));
             CheckOverrides(family, request);
             var failed = new SortedDictionary<string, int>(StringComparer.Ordinal);
-            for (int j = 0; j < LayoutRetries; j++) {
+            var config = family.Config;
+            for (int j = 0; j < config.LayoutRetries; j++) {
                 var layoutRng = root.Fork(j == 0 ? "layout" : $"layout#{j}");
-                double side = layoutRng.Sign();
+                double side = layoutRng.Sign();  // drawn always, so a fixed side keeps the other draws
+                if (config.Side != "either") side = config.Side == "port" ? 1 : -1;
                 var result = TryLayout(family, request, spec, root, j, side, failed);
                 if (result != null) return Finish(family, request, spec, result, side, j + 1, failed);
             }
@@ -61,9 +68,11 @@ namespace Sim.Course {
             var idsByType = family.Tasks.GroupBy(t => t.TaskType).ToDictionary(g => g.Key, g => g.First().TaskId);
             var done = new List<GeneratedTask>();
             var global = spec.Rows.Where(r => r.Task == "course" && !r.Final).ToList();
+            var vessel = request.VesselFor(family);
+            var config = family.Config;
             foreach (var task in family.Tasks) {
                 GeneratedTask accepted = null;
-                for (int k = 0; k <= TaskRetries && accepted == null; k++) {
+                for (int k = 0; k <= config.TaskRetries && accepted == null; k++) {
                     string key = task.TaskId + (j > 0 ? $"@{j}" : "") + (k > 0 ? $"#{k}" : "");
                     var rng = root.Fork(key);
                     var values = Sample(task, rng, request);
@@ -73,13 +82,14 @@ namespace Sim.Course {
                     Pose2 anchor = task.Place(pc);
                     var layout = task.Generate(new TaskContext {
                         TaskId = task.TaskId, Rng = rng, Anchor = anchor, Side = side, Params = values,
-                        Occupancy = occupancy, Catalog = family.Catalog, Vessel = request.Vessel, Placement = pc
+                        Occupancy = occupancy, Catalog = family.Catalog, Vessel = vessel, Placement = pc,
+                        FootprintMargin = config.FootprintMargin
                     });
                     if (layout.Footprint.Count == 0 && layout.Objects.Count > 0 && !layout.Scattered)
-                        layout.Footprint = Geometry.Hull(layout.Objects.Select(o => o.At), FootprintMargin);
+                        layout.Footprint = Geometry.Hull(layout.Objects.Select(o => o.At), config.FootprintMargin);
                     var candidate = new GeneratedTask { Definition = task, Params = values, Layout = layout, Attempts = k + 1 };
                     var trial = new List<GeneratedTask>(done) { candidate };
-                    var core = CourseTruth.Core(family.Name, side, boundary, request.Vessel, trial, family.Catalog);
+                    var core = CourseTruth.Core(family.Name, side, boundary, vessel, trial, family.Catalog);
                     // This task's rows and those of every task already placed: a later task may
                     // not break an earlier one (e.g. block its aisle), and is re-forked if it does.
                     var rows = trial.SelectMany(t => t.Definition.Constraints(spec).Concat(t.Definition.PathChecks(spec, t.Layout)))
@@ -93,7 +103,7 @@ namespace Sim.Course {
                 placed[task.TaskId] = accepted.Layout;
                 occupancy.Add(accepted.Layout, family.Catalog);
             }
-            var full = CourseTruth.Core(family.Name, side, boundary, request.Vessel, done, family.Catalog);
+            var full = CourseTruth.Core(family.Name, side, boundary, vessel, done, family.Catalog);
             var finalBad = ConstraintEvaluator.Evaluate(spec, full).Where(r => !r.Pass).Select(r => r.Id).ToList();
             foreach (string id in finalBad) Count(failed, $"course:{id}");
             return finalBad.Count == 0 ? done : null;
@@ -101,7 +111,7 @@ namespace Sim.Course {
 
         static JObj Finish(CourseFamilyDefinition family, CourseRequest request, ConstraintSpec spec,
             List<GeneratedTask> tasks, double side, int layoutAttempts, SortedDictionary<string, int> rejected) {
-            var core = CourseTruth.Core(family.Name, side, family.Boundary, request.Vessel, tasks, family.Catalog);
+            var core = CourseTruth.Core(family.Name, side, family.Boundary, request.VesselFor(family), tasks, family.Catalog);
             var results = ConstraintEvaluator.Evaluate(spec, core).Select(r => (object)r.ToJson()).ToList();
             var overrides = new JObj();
             foreach (var kv in request.Overrides) overrides[kv.Key] = kv.Value;
@@ -114,7 +124,7 @@ namespace Sim.Course {
             generator.Set("rejected", rejections);
             string name = $"{family.Name}-s{request.Seed.ToString(CultureInfo.InvariantCulture)}";
             var truth = CourseTruth.Assemble(core, name, family.Name, family.HandbookId, family.HandbookSha256, generator, results);
-            CourseIdentity.Stamp(truth, family.Name, request);
+            CourseIdentity.Stamp(truth, family, request);
             return truth;
         }
 

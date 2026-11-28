@@ -1,47 +1,60 @@
+using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
 using UnityEngine;
 
 namespace Sim.Course {
-    /// <summary>A course family (RoboBoat2026.asset): the ordered task assets, the boundary,
-    /// the catalog, the handbook it follows and its constraint spec. No layout logic.</summary>
+    /// <summary>A course family: its Unity side (this asset: the object catalog, the constraint
+    /// spec and the hand-placed scene groups a generated course replaces) joined with its course
+    /// config (config/courses/&lt;family&gt;.yaml: tasks, ranges, boundary, vessel, sampling). No
+    /// layout logic. <see cref="WithConfig"/> gives the generator a configured copy.</summary>
     [CreateAssetMenu(menuName = "Course/Family")]
     public sealed class CourseFamilyDefinition : ScriptableObject {
-        [SerializeField] string familyName = "roboboat_2026";
-        [SerializeField] List<CourseTaskDefinition> tasks = new List<CourseTaskDefinition>();
+        [SerializeField] string familyName = "";
         [SerializeField] CourseObjectCatalog catalog;
-        [SerializeField, Tooltip("Course area (D): metres behind the start (the shore), length, half width.")]
-        Vector3 boundary = new Vector3(10, 130, 65);
-        [SerializeField] string handbookId = "RoboBoat-2026-Team-Handbook_111125";
-        [SerializeField] string handbookSha256 = "";
-        [SerializeField, Tooltip("Tools/RoboBoat/constraints/<family>.json (a link to this asset).")]
+        [SerializeField, Tooltip("The family's constraint spec (Tools/RoboBoat/constraints/<family>.json links to it).")]
         TextAsset constraintSpec;
         [SerializeField, Tooltip("Hand-placed scene groups a generated course replaces.")]
-        List<string> hideSceneGroups = new List<string> { "SpeedChallenge", "NavigationChannel", "GateTraversal", "Marina", "DeliveryBoats" };
+        List<string> hideSceneGroups = new List<string>();
 
-        string specText;
+        [NonSerialized] string specText;
+        [NonSerialized] CourseConfig config;
+        [NonSerialized] List<CourseTaskDefinition> tasks = new List<CourseTaskDefinition>();
 
         public IReadOnlyList<string> HideSceneGroups => hideSceneGroups ?? new List<string>();
 
         public string Name => familyName;
+        public CourseConfig Config => config ?? throw new InvalidOperationException($"course family '{familyName}' has no course config (config/courses/{familyName}.yaml)");
         public IReadOnlyList<CourseTaskDefinition> Tasks => tasks;
         public CourseObjectCatalog Catalog => catalog;
-        public string HandbookId => handbookId;
-        public string HandbookSha256 => handbookSha256;
+        public string HandbookId => Config.HandbookId;
+        public string HandbookSha256 => Config.HandbookSha256;
+        public CourseBoundary Boundary => Config.Boundary;
+        /// <summary>The spec with the config's toggles and limits applied (the raw spec without a config).</summary>
         public string ConstraintSpecText => specText ?? (constraintSpec != null ? constraintSpec.text : null);
-        public CourseBoundary Boundary => new CourseBoundary { Back = boundary.x, Length = boundary.y, HalfWidth = boundary.z };
 
-        /// <summary>Fills a family outside the asset pipeline (tests and the headless CLI).</summary>
-        public void Configure(string name, IEnumerable<CourseTaskDefinition> taskList,
-            CourseObjectCatalog objectCatalog, string spec, string handbook = null, string handbookSha = null) {
+        /// <summary>A copy of this family configured from <paramref name="courseConfig"/> (whose name
+        /// must be this family's), so the asset itself is never changed.</summary>
+        public CourseFamilyDefinition WithConfig(CourseConfig courseConfig) {
+            if (courseConfig.Name != familyName)
+                throw new ArgumentException($"course config '{courseConfig.Name}' is not for family '{familyName}'");
+            var copy = Instantiate(this);
+            copy.Apply(courseConfig, ConstraintSpecText);
+            return copy;
+        }
+
+        /// <summary>Fills a family outside the asset pipeline (the headless CLI).</summary>
+        public void Configure(string name, CourseObjectCatalog objectCatalog, string spec, CourseConfig courseConfig) {
             familyName = name;
-            tasks = new List<CourseTaskDefinition>(taskList);
             catalog = objectCatalog;
-            specText = spec;
-            boundary = new Vector3(10, 130, 65);
-            if (handbook != null) handbookId = handbook;
-            if (handbookSha != null) handbookSha256 = handbookSha;
+            Apply(courseConfig, spec);
+        }
+
+        void Apply(CourseConfig courseConfig, string spec) {
+            config = courseConfig;
+            specText = courseConfig.ApplyConstraints(spec);
+            tasks = courseConfig.BuildTasks();
         }
 
         /// <summary>sha256 of everything that sets the rules: tasks with their parameter ranges,
@@ -50,14 +63,14 @@ namespace Sim.Course {
             var taskList = new List<object>();
             foreach (var t in tasks) {
                 var ranges = new JObj();
-                foreach (var e in t.ParamEntries) ranges[e.Path] = e.Range.Describe().Set("tag", e.Source.Tag);
+                foreach (var e in t.ParamEntries) ranges[e.Path] = e.Range.Describe().Set("tag", e.Range.tag);
                 taskList.Add(new JObj().Set("id", t.TaskId).Set("type", t.TaskType).Set("params", ranges));
             }
             var b = Boundary;
             var doc = new JObj().Set("name", familyName).Set("tasks", taskList)
                 .Set("boundary", new List<object> { b.Back, b.Length, b.HalfWidth })
                 .Set("catalog", catalog.Describe())
-                .Set("handbook", new JObj().Set("id", handbookId).Set("sha256", handbookSha256))
+                .Set("handbook", new JObj().Set("id", HandbookId).Set("sha256", HandbookSha256))
                 .Set("constraints", ConstraintSpecText ?? "");
             return Hex(Json.Write(doc));
         }

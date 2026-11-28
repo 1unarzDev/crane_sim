@@ -370,11 +370,18 @@ def test_sim_up_check_reaches_crane_and_a_bad_current_is_refused_before_anything
     assert not (tmp_path / 'run').exists()
 
 
-def test_env_gen_checks_its_arguments_before_taking_the_unity_slot(monkeypatch, capsys):
-    from crane import wrap
-    monkeypatch.setattr(wrap, 'execute', lambda cmd, **kw: pytest.fail(f'ran {cmd}'))
-    assert cli.main(['env', 'gen']) == 2 and '--out is required' in capsys.readouterr().err
-    assert cli.main(['env', 'gen', '--seed', '3', '--seeds', '0:2', '--out', '/tmp/x']) == 2
-    assert cli.main(['env', 'gen', '--seed', '3', '--out', '/tmp/c3.json', '--dry-run']) == 0
-    out = capsys.readouterr().out
-    assert 'unity' in out and 'generate.sh --seed 3 --out /tmp/c3.json' in out
+def test_course_gen_dry_run_names_every_tier_and_writes_nothing(tmp_path, capsys):
+    """crane course gen CONFIG --dry-run: each tier with how it gets the course; a bad config or seeds exit 2."""
+    cfg = tmp_path / 'fam.yaml'
+    cfg.write_text('name: fam\nsampling: {seeds: [\'0:2\', 5]}\n'
+                   f'tiers:\n  T1: {{consume: truth, out: {tmp_path / "t1"}}}\n  T2: {{consume: generate}}\n')
+    assert cli.main(['course', 'gen', str(cfg), '--dry-run', '--json']) == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert doc['seeds'] == [0, 1, 5] and doc['tiers']['T1'] == {'consume': 'truth', 'out': str(tmp_path / 't1')}
+    assert doc['tiers']['T2']['player_args'][:2] == ['--crane-course-config', str(cfg)]
+    assert not (tmp_path / 't1').exists()
+    assert cli.main(['course', 'gen', str(tmp_path / 'none.yaml')]) == 2
+    cfg.write_text('name: fam\ntiers: {T0: {consume: truth}}\n')
+    assert cli.main(['course', 'gen', str(cfg), '--seeds', '0']) == 2 and 'needs out' in capsys.readouterr().err
+
+

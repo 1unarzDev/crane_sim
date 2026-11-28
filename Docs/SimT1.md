@@ -118,8 +118,10 @@ starts at 0, as the player's does.
 
 ## The course and the world
 
-The course truth for (family, seed, `--set`) comes from coursegen (`domains/boat/coursegen.py`, the generator the
-player uses), else the committed `domains/boat/courses/<family>-s<seed>.json`. It is written to the state dir as
+The course truth for (family, seed, `--set`) comes from coursegen with the family's course config
+(`config/courses/<family>.yaml`, the file and generator the player uses), else the committed
+`domains/boat/courses/<family>-s<seed>.json` that `crane course gen` wrote. The pool's size and start are
+`config/courses/pool.yaml`'s world. It is written to the state dir as
 `course_truth.json`. The boat starts at the truth's start pose; world = the course truth's frame = `/crane/odom`'s.
 
 `--current 0 | default | SPEED,TOWARD_DEG` sets the water current in the twin (m/s, toward, counter-clockwise from

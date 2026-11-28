@@ -1,0 +1,124 @@
+# RoboBoat 2026: everything that decides how a course is generated. One command makes the course
+# files every tier reads from it:   crane course gen config/courses/roboboat_2026.yaml
+# The same file and seed give the same course everywhere (the generator is the same C# in the
+# command-line tool and in the Unity player). This file's sha256 is part of every course's identity.
+name: roboboat_2026
+handbook: {id: RoboBoat-2026-Team-Handbook_111125, sha256: ee93f4b9775a646657cde91b442f4ed2daedc6f68e3db54e04316bea8e3b2d69}
+
+# The world: a generated course inside a rectangle (metres, course frame: x ahead of the start).
+# back is the rear edge behind the start, which is the shore.
+world: {kind: course}
+boundary: {back: 10, length: 130, half_width: 65}
+side: either                  # side S, the side the course leans to: port, starboard or either (drawn per seed)
+
+# The boat the course is sized for (gate clearances and turning room use it), and the room kept
+# around each task's objects when no task draws its own footprint.
+vessel: {beam: 0.895, length: 1.063, turn_radius: 1.0, source: blastoise-bounds}
+footprint_margin: 1.5
+
+# How parameters are drawn. mode: iid (each at random) or corner=lo|hi|mixed (range ends).
+# seeds: what crane course gen makes when not told (A:B is A..B-1). A task that breaks a rule is
+# redrawn up to task_retries times; then the whole layout, up to layout_retries times.
+sampling: {mode: iid, seeds: ['0:5'], task_retries: 50, layout_retries: 10}
+
+# The rules every course must pass live in the family's constraint spec
+# (Assets/Config/Course/Resources/roboboat_2026.constraints.json). Here you can switch rows off
+# (off: [ROW_ID, ...]) or change a row's limit (limits: {ROW_ID: {min: A, max: B}}).
+constraints: {off: [], limits: {}}
+
+# The tasks, in the order they are placed, and the range each parameter is drawn from:
+#   {uniform: [lo, hi]}   any value in between (metres unless unit says otherwise)
+#   {angle: [lo, hi]}     an orientation in degrees, drawn at random even in corner modes
+#   {int: [lo, hi]}       a whole number, both ends included
+#   {fixed: v}            always v
+#   {choice: [a, b]}      one of the options;  {default: [a, b]}  always a unless pinned (--set)
+# tag: where the range comes from: H the handbook (cite gives the page), D our design choice.
+tasks:
+  - type: entry_gates
+    params:
+      gate_cc: {uniform: [1.83, 3.05], tag: H, cite: 'p.46 6-10 ft, read as c-c (D)'}
+      gate2_cc: {uniform: [1.83, 3.05], tag: H, cite: 'p.46 6-10 ft, read as c-c (D)'}
+      gate2_yaw_deg: {uniform: [-15, 15], unit: deg, tag: D, cite: gate 2 yaw}
+      row_separation: {uniform: [7.62, 30.48], tag: H, cite: 'p.45 25-100 ft'}
+      standoff: {uniform: [1.83, 4.0], tag: H, cite: 'p.45 >= 6 ft; upper bound D'}
+  - type: debris_clearance
+    params:
+      bend: {choice: [away, either], tag: D, cite: 'bend away from side S, or either way'}
+      channel_blacks: {int: [0, 2], tag: D}
+      channel_gates: {int: [4, 7], tag: D, cite: 'a real channel: four or more pairs'}
+      curvature: {uniform: [0.015, 0.045], unit: 1/m, tag: D, cite: '1/m; always visibly curved'}
+      field_blacks: {int: [3, 8], tag: D}
+      field_gap: {uniform: [3, 6], tag: D, cite: last gate to field edge}
+      field_size: {uniform: [15, 30], tag: D, cite: square side}
+      gap_after_entry: {uniform: [3, 8], tag: D, cite: entry gate 2 to first channel gate}
+      heading_deg: {uniform: [-15, 15], unit: deg, tag: D, cite: "channel heading off entry gate 2's normal (heading continuity)"}
+      gate_cc: {uniform: [1.83, 3.05], tag: H, cite: 'p.48 6-10 ft, read as c-c (D)'}
+      gate_spacing: {uniform: [4, 7], tag: D}
+      green_beacons: {int: [1, 2], tag: H, cite: 'p.47 >= 1 each; count D'}
+      red_beacons: {int: [1, 2], tag: H, cite: 'p.47 >= 1 each; count D'}
+  - type: marina
+    params:
+      free_red_min: {int: [1, 1], tag: D, cite: red slips kept free of moored boats (room for a docked supply hull)}
+      green_chance: {fixed: 0.5, unit: p, tag: D, cite: chance a slip shows green}
+      lateral_offset: {uniform: [4, 10], tag: D, cite: 'near pier to the entry line (at least; see mouth_clear)'}
+      mouth_clear: {fixed: 11, tag: D, cite: 'mouth from the start and the entry lane, so zone 2 fits 7-12 m off it and 15 m clear (T5.mouth_clear)'}
+      numbering: {choice: [from_shore, toward_shore], tag: D, cite: slip numbers ascend from or toward the shore}
+      occupied: {int: [0, 2], tag: H, cite: p.54 0-2 stationary boats in red slips}
+      pier_length: {fixed: 8.64, tag: H, cite: p.55 fig 340 in}
+      shore_gap: {uniform: [0, 2], tag: D, cite: spine shore end to the edge}
+      slip_clear: {fixed: 1.52, tag: H, cite: p.55 fig 60 in}
+      spine_width: {fixed: 1.016, tag: H, cite: 'p.56 dock 40 in W: two 20 in cubes'}
+      tine_gap: {uniform: [3.0, 8.0], tag: D, cite: 'tine-tip gap; fig p.55 about 3.9 m'}
+      tine_length: {uniform: [1.22, 3.05], tag: H, cite: p.56 table 4-7 ft vs fig 120 in}
+      tine_width: {fixed: 0.508, tag: D, cite: 20 in cube}
+      yaw_deg: {angle: [-90, 90], tag: D, cite: 'pier axis off the shore normal; the marina turns rigidly'}
+  - type: speed_challenge
+    params:
+      beyond_gate2: {fixed: 3, tag: D, cite: gate at least this far beyond entry gate 2 along its normal (course progression)}
+      direction_source: {default: [marker, sign], tag: H, cite: 'p.49 marker sets the direction (L Jan 14); sign opt-in'}
+      gate_distance: {uniform: [8, 22], tag: D, cite: "gate from the preceding task's exit (channel exit, else entry gate 2); kept short, the venue is compact"}
+      gate_cc: {uniform: [1.83, 3.05], tag: H, cite: 'p.50 6-10 ft, read as c-c (D)'}
+      mark_lateral: {uniform: [-3, 3], tag: D, cite: lateral <= 3 m}
+      marker_at: {uniform: [0.3, 0.7], unit: frac, tag: D, cite: fraction of the leg}
+      marker_color: {choice: [red, green], tag: H, cite: 'p.49 red ccw, green cw'}
+      marker_lateral: {uniform: [1.0, 2.5], tag: D, cite: marker off the leg line}
+      marker_variant: {default: [separate, on_mark], tag: L, cite: 'Jan 14 separate marker (default); H p.49 on the mark'}
+      obstacles: {int: [0, 2], tag: D}
+      sign_color: {choice: [red, green], tag: D}
+      sign_program: {default: [fixed, toggle], tag: D, cite: 'fixed (H: set before the run); toggle opt-in'}
+      toggle_period_s: {uniform: [5, 20], unit: s, tag: D}
+      turn_distance: {uniform: [12.19, 30.48], tag: H, cite: p.50 40-100 ft}
+      yaw_deg: {angle: [-60, 60], tag: D, cite: 'gate normal off the approach bearing, scaled so it stays within 60 deg of the bearing from both the channel exit and entry gate 2 (H p.40 map: the boat runs straight in)'}
+  - type: supply_drop
+    params:
+      ball_hulls: {int: [1, 3], tag: H, cite: p.51 <= 3}
+      min_docked: {int: [1, 2], tag: D, cite: "hulls docked in free red slips (never green, never in or beside a moored boat's slip); the rest scattered among the tasks"}
+      near_max: {fixed: 25, tag: D, cite: "a free hull's nearest other-task object at most this far (T4.near_task)"}
+      reach: {uniform: [4, 20], tag: D, cite: free hull from the object it is scattered by}
+      spacing: {fixed: 8, tag: D, cite: 'free hulls at least this far apart, centre to centre (T4.spacing)'}
+      water_hull_color: {choice: [yellow, orange], tag: H/S, cite: yellow (H) vs orange (S) kept}
+      water_hulls: {int: [1, 3], tag: H, cite: p.51 <= 3}
+  - type: harbor_alert
+    params:
+      base_hz: {choice: ['600', '800', '1000'], tag: H, cite: p.56 600/800/1000 Hz; 1200 opt-in}
+      freq_offset: {uniform: [0, 0.05], unit: frac, tag: H, cite: p.56 +5%}
+      pattern: {choice: [one, two], tag: H, cite: p.57 one 1 s blast (zone 1) or two 0.5 s (zone 2)}
+      repeats: {int: [1, 3], tag: D}
+      trigger_s: {uniform: [60, 240], unit: s, tag: D, cite: sim seconds after the course is ready}
+      zone2_bearing_deg: {uniform: [-120, 120], unit: deg, tag: D, cite: zone 2 buoy bearing off the marina axis at the mouth}
+      zone2_offset: {uniform: [7, 12], tag: D, cite: 'zone 2 buoy off the marina mouth (H p.40 map; T6.zone2)'}
+      zone2_clear: {fixed: 15, tag: D, cite: zone 2 buoy from the start and the entry lane (T6.zone2_lane)}
+      zone_radius: {fixed: 3, tag: D}
+
+# How each simulator gets the course. consume:
+#   truth     reads the course files crane course gen writes to out (T0 and T1 batch runs, and the T1
+#             live sim when it cannot generate)
+#   generate  builds it itself from this file and the seed (the Unity player: --crane-course-config)
+#   replay    rebuilds the world from a course file in out (theater)
+# current: the water current that tier runs, SPEED,TOWARD_DEG (m/s, deg) or 0 for still water.
+# wind: whether that tier blows wind on the boat.
+tiers:
+  T0: {consume: truth, out: domains/boat/courses, current: '0', wind: false}
+  T1: {consume: truth, out: domains/boat/courses, current: '0', wind: false}
+  T2: {consume: generate, current: '0', wind: false}
+  theater: {consume: replay, out: domains/boat/courses}

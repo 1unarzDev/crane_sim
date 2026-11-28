@@ -45,7 +45,7 @@ namespace Sim.Physics.Water.Boat {
         [Tooltip("Total mass [kg]")] public float mass = 30f;
         [Tooltip("Roll, pitch, yaw inertia about the CG [kg m²]")] public float ixx = 2.2f, iyy = 2f, izz = 4.1f;
         [Tooltip("CG offset from the nominal CG [m]")] public float comBow, comPort;
-        public AddedMassTerms addedMass = new() { a11 = 1.5f, a22 = 15f, a26 = 0f, a66 = 1.23f };
+        public AddedMassTerms addedMass = new() { a11 = 1.5f, a22 = 1.5f, a26 = 0f, a66 = 1.23f };
         public SignedDamping surge = new() { d1Pos = 10f, d1Neg = 10f, d2Pos = 19.4f, d2Neg = 19.4f };
         public SignedDamping sway = new() { d1Pos = 15f, d1Neg = 15f, d2Pos = 41.7f, d2Neg = 41.7f };
         public SignedDamping yaw = new() { d1Pos = 10f, d1Neg = 10f, d2Pos = 19.3f, d2Neg = 19.3f };

@@ -364,6 +364,8 @@ def up(cfg, t2, run, o):
     ros = t2.get('ros') or {}
     container = ros.get('container')
     current = resolver.parse_current(o.current) if o.current is not None else None
+    if o.current is not None and str(o.current).strip() == 'default' and t2.get('tier') != 'T1':
+        current = resolver.current_value(t2, 'default')     # the scene's current, spelled out (the player runs still water)
     if t2.get('tier') == 'T1':
         return up_t1(cfg, t2, run, o, current)
     if getattr(o, 'dry_run', False):
@@ -404,7 +406,7 @@ def up(cfg, t2, run, o):
                         ('seed', seed), ('player.path', player), ('tier', 'T2'), ('stack', t2.get('stack') or '')):
         (run / name).write_text(f'{value}\n')
     remember(run, o)
-    pair_state(o, say)
+    pair_state(cfg, o, say)
     if container:
         start_ros(t2, run, d, port, img, nav, container, say, me)
     else:
@@ -427,18 +429,26 @@ def up(cfg, t2, run, o):
     return status(cfg, t2, run, as_json)
 
 
-def pair_state(o, say):
-    """A sim with vessel_state: the vessel's correction keys into the sim's state file (crane/sim/vstate.py)."""
-    value = getattr(o, 'vessel_state', None)
-    if not value or str(value) == 'none':
-        return
+def pair_state(cfg, o, say, card=None):
+    """The sim's state file paired with the plant card on every up (crane/sim/vstate.py): the vessel_state's
+    corrections, which must be what the card was fitted with, or with vessel_state none the card's own pairing.
+    CARD is the card's path (default: --card, else the robot's card; neither: the player's default, uncharacterized)."""
     from crane.sim import vstate
+    value = getattr(o, 'vessel_state', None)
+    ref = card or getattr(o, 'card', None) or resolver.robot_cfg(cfg, getattr(o, 'robot', None)).get('card')
     try:
-        dest, changed, backup = vstate.apply(value)
+        path = resolver.card_path(cfg, ref) if ref else None
+        profile = json.loads(Path(path).read_text()) if path else {}
+    except (resolver.ConfigError, OSError, ValueError) as error:
+        raise SimError(f'card {ref}: {error}') from None
+    try:
+        dest, changed, backup = vstate.pair(profile, value, vstate.target(config.instance()),
+                                            card_name=f'card {Path(path).stem}' if path else 'the default card')
     except vstate.StateError as error:
         raise SimError(str(error)) from None
     if changed:
-        say(f'robot state: {dest} takes the corrections of {value}' + (f' (was kept as {backup.name})' if backup else ''))
+        what = value if value and str(value) != 'none' else 'its card'
+        say(f'robot state: {dest} paired with {what}' + (f' (was kept as {backup.name})' if backup else ''))
 
 
 def start_ros(t2, run, d, port, img, nav, container, say, me):
@@ -555,7 +565,7 @@ def up_t1(cfg, sec, run, o, current):
                         ('stack', sec.get('stack') or '')):
         (run / name).write_text(f'{value}\n')
     remember(run, o)
-    pair_state(o, say)
+    pair_state(cfg, o, say, doc['card'])
     need_image(sec, img)
     subprocess.run(['docker', 'rm', '-f', container], capture_output=True, timeout=60)
     prepare_dirs(sec, run)

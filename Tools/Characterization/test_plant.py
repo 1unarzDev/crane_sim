@@ -11,6 +11,7 @@ Every measured error is printed in the "plant accuracy" section at the end of th
 """
 import copy
 import math
+import os
 import random
 
 import numpy as np
@@ -503,3 +504,25 @@ def test_step_factor_exact_linear_decay(axis, dt):
     for k in range(1, 51):
         pl.step_wrench((0.0, 0.0, 0.0))
         assert math.isclose(pl.state[3 + axis], 0.8 * math.exp(-k * x), rel_tol=1e-9), (axis, dt, k)
+
+
+# ---- every committed card runs straight (no Munk lock-in) ------------------------------------------------------
+
+def _cards():
+    folder = os.path.join(P.HERE, "profiles")
+    return sorted(f for f in os.listdir(folder) if f.endswith(".json") and not f.endswith(".gate.json"))
+
+
+@pytest.mark.parametrize("name", _cards())
+def test_every_card_recovers_straight_running_after_a_yaw_kick(name):
+    """Steady surge, a 1 s yaw moment, then surge alone: the yaw rate dies out. With a22 > a11 and no hull lift the
+    Munk moment (a22 - a11) u v locks the kick into a steady turn (Ideal's a22 = 10 a11 held 0.24 rad/s)."""
+    card = P.load_profile(os.path.join(P.HERE, "profiles", name))
+    dt = card["fixedDeltaTime"]
+    pl = P.ProfilePlant(card, dt)
+    push = 0.3 * sum(t["kForward"] for t in card["thrusters"]) / 4.0
+    for k in range(int(60.0 / dt)):
+        kick = 0.05 * card["izz"] if 20.0 <= k * dt < 21.0 else 0.0
+        pl.step_wrench((push, 0.0, kick))
+    u, v, r = pl.body_velocity()
+    assert u > 0.1 and abs(r) < 1e-3 and abs(v) < 1e-3, (name, u, v, r)

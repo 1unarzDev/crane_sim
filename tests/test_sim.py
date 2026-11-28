@@ -159,8 +159,10 @@ def test_crane_sim_runs_the_world_exactly_as_the_bash_sim_up_did(world_env, args
     # the python side's alone (the state it pairs is checked in test_vessel_state_*)
     still = ([] if '--current' in args else ['--current', '0']) + \
         ([] if '--profile-json' in args else ['--profile-json', str(TWIN)])
+    # a card of its own is not the boat's twin: the python side pairs it with its own state (vessel_state none)
+    own = ['--vessel-state', 'none'] if '--profile-json' in args else []
     for name, cmd in (('bash', [str(bash)]), ('python', [str(shim)])):
-        rc, out, err = _sh([*cmd, *args, *(still if name == 'bash' else [])], env)
+        rc, out, err = _sh([*cmd, *args, *(still if name == 'bash' else own)], env)
         assert rc == 0, (name, out, err)
         docker = (stub / 'docker_run.argv').read_text().splitlines()
         heavy = (stub / 'heavy.argv').read_text().splitlines()
@@ -173,9 +175,15 @@ def test_crane_sim_runs_the_world_exactly_as_the_bash_sim_up_did(world_env, args
         assert rc == 0 and down == 'sim_up: down\n' and not (stub / 'running').exists()
         assert not (run / 'player.pid').exists() and not (run / 'port').exists()
         out = ''.join(line for line in out.splitlines(True) if not line.startswith('sim_up: robot state: '))
+        full = list(heavy)
+        if name == 'python':       # and the course config the player builds the course from (config/courses)
+            i = heavy.index('--crane-course-config')
+            family = 'pool' if '--course' in args else 'roboboat_2026'
+            assert heavy.pop(i + 1) == str(ROOT / 'config' / 'courses' / f'{family}.yaml')
+            heavy.pop(i)
         seen[name] = (_norm(out), _without_workdir(docker), heavy, who, _norm(statuses[0]))
     assert seen['bash'] == seen['python']
-    heavy = seen['python'][2]
+    heavy = full
     port = 10000 + world_env['domain']
     headless = '--window' not in args
     assert heavy[:2] == ['unity', 'env'] and ('xvfb-run' in heavy) == headless
@@ -224,9 +232,13 @@ def test_resolve_gives_the_boat_player_argv_from_the_domain_config(tmp_path):
             '--crane-ros-ip', '127.0.0.1', '--crane-ros-port', '10101',
             '--crane-disable-sitl', '--crane-ros-thruster-pwm', '--crane-roboboat-contract', '--crane-ros-nav-state',
             '--crane-lidar-returns-only', '--crane-lidar-water-level', '0.02',
+            '--crane-course-config', str(ROOT / 'config' / 'courses' / 'roboboat_2026.yaml'),
             '--crane-course-family', 'roboboat_2026', '--crane-course-seed', '1',
             '--crane-roboboat-course-truth', '/r/course_truth.json']
-    assert player.resolve(cfg, ros={'port': 10101}, out='/r') == base
+    still = ['--crane-water-current', '0,0']           # unset: the tier's current.start, spelled out
+    assert player.resolve(cfg, ros={'port': 10101}, out='/r') == base + still
+    assert player.resolve(cfg, ros={'port': 10101}, out='/r', current='default') == \
+        base + ['--crane-water-current', cfg['tiers']['T2']['current']['default']]   # the scene's, only when asked
     assert player.resolve(cfg, tier='unity', seed=1, current='0', card=str(card), ros={'port': 10101}, out='/r') == \
         base + ['--crane-boat-profile-json', str(card.resolve()), '--crane-water-current', '0,0']
     # a card by name from card.dir, a set, a runtime profile, extra args last

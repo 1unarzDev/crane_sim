@@ -2,26 +2,24 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using UnityEngine;
 
 namespace Sim.Course.RoboBoat {
-    [Serializable]
+    /// <summary>Its parameters, by name; the ranges come from the course config (config/courses/).</summary>
     public sealed class HarborAlertParams : ITaskParams {
-        [CourseParam("H", "p.56 600/800/1000 Hz; 1200 opt-in")] public ParamRange base_hz = ParamRange.Choice("600", "800", "1000");
-        [CourseParam("H", "p.56 +5%")] public ParamRange freq_offset = ParamRange.Uniform(0, 0.05, "frac");
-        [CourseParam("H", "p.57 one 1 s blast (zone 1) or two 0.5 s (zone 2)")] public ParamRange pattern = ParamRange.Choice("one", "two");
-        [CourseParam("D")] public ParamRange repeats = ParamRange.Int(1, 3);
-        [CourseParam("D", "sim seconds after the course is ready")] public ParamRange trigger_s = ParamRange.Uniform(60, 240, "s");
-        [CourseParam("D", "zone 2 buoy bearing off the marina axis at the mouth")] public ParamRange zone2_bearing_deg = ParamRange.Uniform(-120, 120, "deg");
-        [CourseParam("D", "zone 2 buoy off the marina mouth (H p.40 map; T6.zone2)")] public ParamRange zone2_offset = ParamRange.Uniform(7, 12);
-        [CourseParam("D", "zone 2 buoy from the start and the entry lane (T6.zone2_lane)")] public ParamRange zone2_clear = ParamRange.Fixed(15);
-        [CourseParam("D")] public ParamRange zone_radius = ParamRange.Fixed(3);
+        public ParamRange base_hz;
+        public ParamRange freq_offset;
+        public ParamRange pattern;
+        public ParamRange repeats;
+        public ParamRange trigger_s;
+        public ParamRange zone2_bearing_deg;
+        public ParamRange zone2_offset;
+        public ParamRange zone2_clear;
+        public ParamRange zone_radius;
     }
 
     /// <summary>Task 6, harbor alert (H pp.56–58): one blast sends the boat to zone 1 at the
     /// sprint's turn mark, two blasts to zone 2, a yellow buoy 7-12 m off the marina mouth (H p.40
     /// map) and at least zone2_clear from the start and the entry lane (D).</summary>
-    [CreateAssetMenu(menuName = "Course/RoboBoat/Harbor Alert")]
     public sealed class HarborAlertTask : CourseTaskDefinition<HarborAlertParams> {
         public override string TaskType => "harbor_alert";
         public override string Cite => "H pp.56-58";
@@ -44,8 +42,8 @@ namespace Sim.Course.RoboBoat {
             // taken, or it is within zone2_clear of the start or the entry lane (start, gate 1,
             // gate 2), redraw both within their ranges (D). None fits: keep the sampled spot and
             // let the rows reject it.
-            var range = new HarborAlertParams();
-            double m = CourseGenerator.FootprintMargin, clear = p.Num(nameof(HarborAlertParams.zone2_clear));
+            var range = Params;
+            double m = c.FootprintMargin, clear = p.Num(nameof(HarborAlertParams.zone2_clear));
             var entry = c.Placement.ByType("entry_gates");
             var lane = new List<P2> { new P2(0, 0) };
             if (entry != null) {

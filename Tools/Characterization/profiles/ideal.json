@@ -7,7 +7,7 @@
     "izz": 4.1,
     "comBow": 0.0,
     "comPort": 0.0,
-    "addedMass": {"a11": 1.5, "a22": 15.0, "a26": 0.0, "a66": 1.23},
+    "addedMass": {"a11": 1.5, "a22": 1.5, "a26": 0.0, "a66": 1.23},
     "surge": {"d1Pos": 10.0, "d1Neg": 10.0, "d2Pos": 19.4, "d2Neg": 19.4},
     "sway": {"d1Pos": 15.0, "d1Neg": 15.0, "d2Pos": 41.7, "d2Neg": 41.7},
     "yaw": {"d1Pos": 10.0, "d1Neg": 10.0, "d2Pos": 19.3, "d2Neg": 19.3},
@@ -21,6 +21,8 @@
         {"name": "rear_left", "x": -0.27, "y": 0.34, "z": 0.0, "alphaDeg": 45.0, "kForward": 51.5, "kReverse": 51.5, "vRef": 16.0, "nV": 0.0, "deadbandUs": 0.0, "offsetUs": 0.0, "tauT": 0.0, "deadTime": 0.0, "submersionDepth": 0.08, "kappa": 0.0}
     ],
     "envelope": {"surge": 2.5, "sway": 1.7, "yaw": 1.9},
+    "pairing": {"decoupling": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], "decoupling_negative": null,
+                "reverse_thrust_ratio": 1.0, "channel_map": [1, 2, 3, 4]},
     "provenance": {
         "kind": "ideal",
         "source": "priors: fusion Hull drag, Otter-scaled added mass, T200 16 V bollard, mixer.tex geometry",
@@ -30,7 +32,7 @@
         "parameters": [
             {"name": "mass", "status": "prior", "reason": "no weigh-in"},
             {"name": "izz", "status": "prior", "reason": "layout estimate"},
-            {"name": "addedMass", "status": "prior", "reason": "Otter-scaled"},
+            {"name": "addedMass", "status": "prior", "reason": "Otter-scaled a11; a22 held at a11: the plant has no hull lift (N_v), so a22 > a11 is a Munk moment that turns every straight run"},
             {"name": "surge", "status": "prior", "reason": "no field data"},
             {"name": "sway", "status": "prior", "reason": "no field data"},
             {"name": "yaw", "status": "prior", "reason": "no field data"},

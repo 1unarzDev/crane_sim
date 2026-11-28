@@ -23,7 +23,7 @@ MonoBehaviour:
     comPort: 0
     addedMass:
       a11: 1.5
-      a22: 15
+      a22: 1.5
       a26: 0
       a66: 1.23
     surge:

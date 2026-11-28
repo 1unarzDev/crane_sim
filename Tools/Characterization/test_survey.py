@@ -234,8 +234,12 @@ def test_short_coasts_are_blamed_on_the_procedure_not_the_curve(tmp_path):
     flagged = [c for c in rep["checks"] if c.get("reason") == "HOLD_INVALID:baseline_unsettled"]
     assert sum(c["evidence"]["channel"] in ("vx", "vy") for c in flagged) >= 10, flagged
     assert all("settle_s" in c["evidence"]["note"] for c in flagged)
-    for n in ("surge+", "surge-"):
-        assert rep["parameters"][n]["status"] == G.PRIOR
+    # the flagged surge- holds leave it underdetermined; surge+ keeps enough settled holds to recover the hull
+    assert rep["parameters"]["surge-"]["status"] == G.PRIOR
+    plus = rep["parameters"]["surge+"]
+    assert plus["status"] == G.IDENTIFIED
+    assert plus["D1"] == pytest.approx(P.IDEAL["surge"]["d1Pos"], rel=0.01)
+    assert plus["D2"] == pytest.approx(P.IDEAL["surge"]["d2Pos"], rel=0.01)
     assert rep["parameters"]["yaw+"]["status"] == G.IDENTIFIED
 
 
@@ -251,6 +255,7 @@ def test_e2e_fixture_profile_is_current(tmp_path):
     prov["inputs"] = [{"path": os.path.basename(i["path"]), "sha256": i["sha256"]} for i in prov["inputs"]]
     prov["gateReport"] = "fixture-survey.gate.json (not kept)"
     prof["name"] = "FixtureSurvey"
+    prof["pairing"] = P.IDEAL["pairing"]          # fitted on the Ideal hull with no corrections
     if os.environ.get("CRANE_WRITE_FIXTURES"):
         with open(E2E_PROFILE, "w") as f:
             json.dump(prof, f, indent=4)

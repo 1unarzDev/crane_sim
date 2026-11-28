@@ -128,6 +128,8 @@ def _parser(verb):
         p.add_argument('--env', help='KIND:NAME, e.g. course:FAMILY (default the domain env.default)')
         p.add_argument('--course', metavar='FAMILY', help='the course family: same as --env course:FAMILY')
         p.add_argument('--card', '--profile-json', dest='card', metavar='F', help='a plant profile JSON or card name')
+        p.add_argument('--vessel-state', metavar='PATH|none',
+                       help="the vessel state whose corrections the robot side runs (none: the card's own pairing)")
         p.add_argument('--profile', help='the runtime profile (--crane-profile; default the tier profile)')
         p.add_argument('--current', metavar='default|0|SPEED,TOWARD_DEG',
                        help='the water current: default (the scene), 0 (still water) or m/s,deg')

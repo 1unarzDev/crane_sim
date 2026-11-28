@@ -75,6 +75,7 @@ namespace Sim.Course.Tests {
                 string cli = File.ReadAllText(file);
                 var identity = (JObj)Json.Path(Json.Parse(cli), "generator.identity");
                 var family = CourseBootstrap.FindFamily(identity.Obj("options").Str("family"));
+                Assert.That(identity.Obj("options").Str("config_sha256"), Is.EqualTo(family.Config.Sha256), file + ": made from another course config");
                 Assert.That(Json.Write(CourseGenerator.Generate(family, FromIdentity(identity)), true) + "\n", Is.EqualTo(cli), file);
                 n++;
             }
@@ -94,11 +95,13 @@ namespace Sim.Course.Tests {
         public void RigFlagsGiveTheSameIdentityAndTheWorldMoveKeepsIt() {
             string[] args = { "player", "--crane-course-seed", "7", "--crane-course-mode", "corner=hi",
                               "--crane-course-set", "supply_drop.water_hulls=1", "--crane-seed", "99" };
-            var request = CourseBootstrap.Request(args, null);
-            var truth = CourseGenerator.Generate(CourseBootstrap.FindFamily("roboboat_2026"), request);
+            var family = CourseBootstrap.FindFamily("roboboat_2026");
+            var request = CourseBootstrap.Request(args, null, family);
+            var truth = CourseGenerator.Generate(family, request);
             var identity = (JObj)Json.Path(truth, "generator.identity");
             Assert.That(Json.Write(identity.Obj("options")),
-                Is.EqualTo("{\"family\":\"roboboat_2026\",\"mode\":\"corner=hi\",\"set\":{\"supply_drop.water_hulls\":\"1\"}}"));
+                Is.EqualTo("{\"family\":\"roboboat_2026\",\"mode\":\"corner=hi\",\"set\":{\"supply_drop.water_hulls\":\"1\"}," +
+                           $"\"config_sha256\":\"{family.Config.Sha256}\"}}"));
             Assert.That(identity.Num("seed"), Is.EqualTo(7));
             Assert.That(identity.Str("pair_key"),
                 Is.EqualTo(CourseIdentity.PairKey(7, identity.Obj("options"), CourseIdentity.Current.SourceSha256)));
@@ -108,12 +111,13 @@ namespace Sim.Course.Tests {
         }
 
         [Test]
-        public void AVesselOtherThanTheDefaultIsPartOfTheIdentity() {
+        public void AVesselOtherThanTheConfigsIsPartOfTheIdentity() {
+            var family = CourseBootstrap.FindFamily("roboboat_2026");
             var request = new CourseRequest { Seed = 7, Mode = SampleMode.CornerHi };
-            var plain = CourseIdentity.Options("roboboat_2026", request);
+            var plain = CourseIdentity.Options(family, request);
             Assert.That(plain.Has("vessel"), Is.False);
-            request.Vessel = new VesselProfile { Beam = 1.2, Source = "test" };
-            var sized = CourseIdentity.Options("roboboat_2026", request);
+            request.Vessel = new VesselProfile { Beam = 1.2, Length = 1.0, TurnRadius = 1.0, Source = "test" };
+            var sized = CourseIdentity.Options(family, request);
             Assert.That(Json.Write(sized.Obj("vessel")), Is.EqualTo(Json.Write(request.Vessel.ToJson())));
             string sha = CourseIdentity.Current.SourceSha256;
             Assert.That(CourseIdentity.PairKey(7, sized, sha), Is.Not.EqualTo(CourseIdentity.PairKey(7, plain, sha)));

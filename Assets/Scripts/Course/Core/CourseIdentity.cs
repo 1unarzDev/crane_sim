@@ -26,9 +26,9 @@ namespace Sim.Course {
 
     /// <summary>Course identity (docs: Tools/RoboBoat/cli/README.md), stamped into
     /// <c>generator.identity</c> of every generated truth by Unity and by the command-line build
-    /// alike: seed, options, generator version, truth_sha256 and the pair key
-    /// sha256(canonical {seed, options, source_sha256}). Added after the truth hash, so the
-    /// hash and its goldens are unchanged.</summary>
+    /// alike: seed, options (with the course config's sha256), generator version, truth_sha256
+    /// and the pair key sha256(canonical {seed, options, source_sha256}). Added after the truth
+    /// hash, so the hash and its goldens are unchanged.</summary>
     public static class CourseIdentity {
         public const int Version = 1;
 
@@ -91,13 +91,14 @@ namespace Sim.Course {
             catch (Exception) { return null; }
         }
 
-        public static JObj Options(string family, CourseRequest request) {
+        public static JObj Options(CourseFamilyDefinition family, CourseRequest request) {
             var set = new JObj();
             foreach (var kv in request.Overrides) set[kv.Key] = kv.Value;
-            var options = new JObj().Set("family", family).Set("mode", CourseRequest.ModeName(request.Mode)).Set("set", set);
-            // The vessel sizes the course; the default one stays implicit so its identities keep their pair keys.
-            var vessel = request.Vessel.ToJson();
-            if (Json.Write(vessel) != Json.Write(new VesselProfile().ToJson())) options.Set("vessel", vessel);
+            var options = new JObj().Set("family", family.Name).Set("mode", CourseRequest.ModeName(request.Mode)).Set("set", set)
+                .Set("config_sha256", family.Config.Sha256);
+            // The vessel sizes the course; the config's is covered by config_sha256, another is spelled out.
+            var vessel = request.VesselFor(family).ToJson();
+            if (Json.Write(vessel) != Json.Write(family.Config.Vessel.ToJson())) options.Set("vessel", vessel);
             return options;
         }
 
@@ -106,9 +107,9 @@ namespace Sim.Course {
                 .Set("source_sha256", sourceSha256)));
 
         /// <summary>Writes generator.identity (and generator.crane_commit) from <see cref="Current"/>.</summary>
-        public static void Stamp(JObj truth, string family, CourseRequest request) => Stamp(truth, family, request, Current);
+        public static void Stamp(JObj truth, CourseFamilyDefinition family, CourseRequest request) => Stamp(truth, family, request, Current);
 
-        public static void Stamp(JObj truth, string family, CourseRequest request, GeneratorVersion version) {
+        public static void Stamp(JObj truth, CourseFamilyDefinition family, CourseRequest request, GeneratorVersion version) {
             var generator = (JObj)truth["generator"];
             var options = Options(family, request);
             generator.Set("crane_commit", version.CraneCommit);

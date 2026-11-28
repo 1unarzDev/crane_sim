@@ -9,17 +9,18 @@ using UnityEngine;
 
 namespace Sim.Course.Cli {
     /// <summary>coursegen: the course truth for a seed and options, from the generator files in
-    /// Assets/ (compiled by reference) and the family assets Unity loads, byte-identical to
-    /// CourseCli.Generate in the editor. Usage: README.md.</summary>
+    /// Assets/ (compiled by reference), the course config (config/courses/&lt;family&gt;.yaml) and
+    /// the family assets Unity loads, byte-identical to CourseCli.Generate in the editor. Usage: README.md.</summary>
     static class Program {
         const string Usage =
             "usage: coursegen --seed N [--out FILE]   one truth (stdout without --out)\n" +
             "       coursegen --seeds A:B --out DIR   seeds A..B-1 as DIR/<family>-s<N>.json + failures.txt, one JSON summary line\n" +
-            "         [--family roboboat_2026] [--mode iid|corner=lo|corner=hi|corner=mixed] [--set task.param=value]...\n" +
+            "         [--config YAML | --family NAME]  the course config (default config/courses/roboboat_2026.yaml)\n" +
+            "         [--mode iid|corner=lo|corner=hi|corner=mixed] [--set task.param=value]...   (mode default: the config's)\n" +
             "         [--root CRANE]                  the checkout to read (default: the one it was built from)\n" +
             "       coursegen --version | --sources | --help\n" +
             "exit 0 ok, 2 bad arguments, 3 stale build or a seed failed to generate";
-        static readonly string[] Valued = { "--seed", "--seeds", "--out", "--family", "--mode", "--set", "--root" };
+        static readonly string[] Valued = { "--seed", "--seeds", "--out", "--config", "--family", "--mode", "--set", "--root" };
         static readonly string[] Switches = { "--version", "--sources", "--help", "-h" };
 
         static int Main(string[] args) {
@@ -61,8 +62,12 @@ namespace Sim.Course.Cli {
                 return 0;
             }
 
-            var family = FamilyAssets.Load(root, Arg(args, "--family") ?? "roboboat_2026");
-            var request = new CourseRequest { Mode = CourseRequest.ParseMode(Arg(args, "--mode")) };
+            string configPath = Arg(args, "--config") ?? Path.Combine(root, "config", "courses", (Arg(args, "--family") ?? "roboboat_2026") + ".yaml");
+            var config = CourseConfig.Load(configPath);
+            if (Arg(args, "--family") != null && Arg(args, "--family") != config.Name)
+                throw new ArgumentException($"--family {Arg(args, "--family")} but {configPath} is family {config.Name}");
+            var family = FamilyAssets.Load(root, config);
+            var request = CourseRequest.For(family, Arg(args, "--mode"));
             for (int i = 0; i + 1 < args.Length; i++) {
                 if (args[i] != "--set") continue;
                 int eq = args[i + 1].IndexOf('=');
@@ -116,13 +121,14 @@ namespace Sim.Course.Cli {
         }
     }
 
-    /// <summary>Reads a family the way Unity deserializes it: the family asset, its task assets
-    /// (class from the script guid), the catalog and the constraint spec, all by guid. Refuses a
-    /// serialized field it does not know, so an asset change cannot be silently ignored.</summary>
+    /// <summary>Reads a family the way Unity deserializes it: the family asset, its catalog and
+    /// constraint spec by guid, joined with the course config. Refuses a serialized field it does
+    /// not know, so an asset change cannot be silently ignored.</summary>
     static class FamilyAssets {
         const string Dir = "Assets/Config/Course/Resources";
 
-        public static CourseFamilyDefinition Load(string root, string name) {
+        public static CourseFamilyDefinition Load(string root, CourseConfig config) {
+            string name = config.Name;
             var guids = new Dictionary<string, string>();
             foreach (string meta in Directory.GetFiles(Path.Combine(root, "Assets"), "*.meta", SearchOption.AllDirectories)) {
                 string line = File.ReadLines(meta).FirstOrDefault(l => l.StartsWith("guid: ", StringComparison.Ordinal));
@@ -132,25 +138,9 @@ namespace Sim.Course.Cli {
                 .FirstOrDefault(f => Fields(f).TryGetValue("familyName", out var n) && n == name)
                 ?? throw new ArgumentException($"no course family '{name}' under {Dir}");
             var f = Fields(familyPath);
-            Known(familyPath, f, "familyName", "tasks", "catalog", "boundary", "handbookId", "handbookSha256", "constraintSpec", "hideSceneGroups");
-
-            var tasks = new List<CourseTaskDefinition>();
-            foreach (string reference in List(familyPath, "tasks")) {
-                string assetPath = guids[Guid(reference)];
-                var t = Fields(assetPath);
-                Known(assetPath, t, "taskId");
-                string script = Path.GetFileNameWithoutExtension(guids[Guid(t["m_Script"])]);
-                var type = typeof(CourseTaskDefinition).Assembly.GetTypes().Single(x => x.Name == script && typeof(CourseTaskDefinition).IsAssignableFrom(x));
-                var task = (CourseTaskDefinition)RuntimeHelpers.GetUninitializedObject(type);
-                task.SetTaskId(t.TryGetValue("taskId", out var id) ? id : "");
-                tasks.Add(task);
-            }
+            Known(familyPath, f, "familyName", "catalog", "constraintSpec", "hideSceneGroups");
             var family = (CourseFamilyDefinition)RuntimeHelpers.GetUninitializedObject(typeof(CourseFamilyDefinition));
-            family.Configure(f["familyName"], tasks, Catalog(guids[Guid(f["catalog"])]),
-                File.ReadAllText(guids[Guid(f["constraintSpec"])]), f["handbookId"], f["handbookSha256"]);
-            var b = Inline(f["boundary"]);
-            typeof(CourseFamilyDefinition).GetField("boundary", BindingFlags.NonPublic | BindingFlags.Instance)
-                .SetValue(family, new Vector3(Float(b["x"]), Float(b["y"]), Float(b["z"])));
+            family.Configure(f["familyName"], Catalog(guids[Guid(f["catalog"])]), File.ReadAllText(guids[Guid(f["constraintSpec"])]), config);
             return family;
         }
 
@@ -193,16 +183,6 @@ namespace Sim.Course.Cli {
             foreach (string key in fields.Keys)
                 if (!key.StartsWith("m_", StringComparison.Ordinal) && !known.Contains(key))
                     throw new ArgumentException($"{path}: serialized field '{key}' is not read by coursegen; teach Tools/RoboBoat/cli/Program.cs");
-        }
-
-        static IEnumerable<string> List(string path, string key) {
-            bool on = false;
-            foreach (string raw in File.ReadAllLines(path)) {
-                if (raw == $"  {key}:") { on = true; continue; }
-                if (!on) continue;
-                if (!raw.StartsWith("  - ", StringComparison.Ordinal)) yield break;
-                yield return raw.Substring(4);
-            }
         }
 
         static Dictionary<string, string> Inline(string map) =>

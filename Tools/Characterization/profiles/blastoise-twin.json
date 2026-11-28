@@ -170,5 +170,26 @@
             "surge": 0.0,
             "sway": 0.0
         }
+    },
+    "pairing": {
+        "decoupling": [
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.008,
+            0.0,
+            1.0
+        ],
+        "decoupling_negative": null,
+        "reverse_thrust_ratio": 1.0,
+        "channel_map": [
+            1,
+            2,
+            3,
+            4
+        ]
     }
 }
