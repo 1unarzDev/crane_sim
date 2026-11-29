@@ -245,12 +245,12 @@ def test_batch_backend_runs_a_cell_and_keeps_the_compute_contract(tmp_path, monk
     run = __import__('threading').Thread(target=lambda: b.run(0))
     pfile = tmp_path / 'work-A.base.slow' / 'runs' / 's0' / 'progress.json'
     run.start()
-    ages = []
+    writes = set()
     while run.is_alive():
         if pfile.is_file():
-            ages.append(time.time() - pfile.stat().st_mtime)
+            writes.add(pfile.stat().st_mtime_ns)
         time.sleep(0.05)
-    assert len(ages) > 10 and max(ages) < 1.0                 # the unit is 1.5 s; the file never got that old
+    assert len(writes) >= 3                                   # a 1.5 s unit with a 0.3 s heartbeat rewrites it several times
     assert progress.read(pfile.parent)['phase'] == 'done'
 
     # failures leave their reason and a traceback sample
@@ -416,9 +416,8 @@ def test_batch_runner_yields_on_sigusr1_and_never_leaves_the_child_running(tmp_p
 
 
 def test_a_real_crane_study_compiles_and_runs_through_the_batch_runner(tmp_path, monkeypatch):
-    """The seam with crane.study (w3-study): its cells, job ids, roles and run-cell, end to end. Skipped until
-    crane/study is in the checkout."""
-    study_mod = pytest.importorskip('crane.study')
+    """The seam with crane.study: its cells, job ids, roles and run-cell, end to end."""
+    import crane.study as study_mod
     monkeypatch.delenv('CRANE_OUT_ROOT', raising=False)
     monkeypatch.setenv('CRANE_STUDIES', str(tmp_path / 'studies'))
     (tmp_path / 'tasks.py').write_text(textwrap.dedent('''

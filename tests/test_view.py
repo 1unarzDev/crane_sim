@@ -19,6 +19,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT)]
 
+from crane.frames import FrameError  # noqa: E402
 from crane import record  # noqa: E402
 from crane.view import layers as vlayers, scene  # noqa: E402
 from theater import traj as ctraj  # noqa: E402
@@ -79,7 +80,7 @@ def test_records_overlay_in_one_frame_and_on_one_clock(tmp_path):
     assert bad[inside].all() and not bad[(ra.x < 3.5)].any()             # in the keep-out box, inside the lane
     # different origins need a transform; a wall clock beside a sim clock needs an offset
     c = a_record(tmp_path / 'c', 'c', {**enu, 'origin': 'dock'}, SIM)
-    with pytest.raises(Exception, match='origins differ'):
+    with pytest.raises(FrameError, match='origins differ'):
         scene.load([a.path, c.path])
     sc2 = scene.load([a.path, c.path], transforms=[None, {'from': 'dock', 'to': 'pool', 'xyz': [10.0, 0.0, 0.0], 'yaw': 0.0}])
     assert sc2.runs[1].x[0] == pytest.approx(10.0, abs=0.011)

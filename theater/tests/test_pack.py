@@ -82,10 +82,6 @@ class SynthTest(unittest.TestCase):
         self.assertEqual(len(a[2]), 4)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class FromSelectTest(unittest.TestCase):
     def test_select_and_ctraj_become_a_pack(self):
         from theater import traj
@@ -124,3 +120,7 @@ class FromSelectTest(unittest.TestCase):
         p = pack.progress_along(line, xs, ys)
         self.assertTrue(all(b >= a for a, b in zip(p, p[1:])))
         self.assertAlmostEqual(p[-1], 1.0, places=2)
+
+
+if __name__ == '__main__':
+    unittest.main()

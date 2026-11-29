@@ -108,9 +108,9 @@ def test_store_round_trip_and_fastsim_plant(tmp_path):
     again = plantcard.load('roboboat/blastoise@HEAD', store=tmp_path)
     assert again.sha == saved.sha and again.particles.n == 64
     (Path(again.path) / 'particles.npz').write_bytes(b'tampered')
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError, match='do not match the card sha256'):
         C.read_dir(again.path)
-    fastsim = pytest.importorskip('fastsim.plant')
+    import fastsim.plant as fastsim
     from plantcard.marine.fastsim_plant import CardPlant
     lim = fastsim.Limits(vmax=(1.5, 0.5, 0.8), vmin=(-0.5, -0.5, -0.8), accel=(0.5, 0.5, 0.5),
                          decel=(-0.5, -0.5, -0.5), goal_tol=(0.5, 0.2), precise_tol=(0.2, 0.1), rotate_above=1.0,

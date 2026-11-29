@@ -474,13 +474,14 @@ def test_population_scorers_rank_cards_with_a_session_held_out_split(tmp_path, c
     git(repo, 'init', '-q')
     write(repo, 'pop.py', '''\
         import random
+        import zlib
 
 
         def ep(args, seed, cell):
             """y = the card's gain times the condition's level, plus session-shared and per-seed noise."""
             import json
             g = json.loads(open(args['card']).read())['gain']
-            r = random.Random(seed * 1000 + hash(cell['condition']['session_id']) % 997)
+            r = random.Random(seed * 1000 + zlib.crc32(cell['condition']['session_id'].encode()) % 997)
             return {'y': g * args['level'] + 0.05 * r.gauss(0, 1)}
 
 
