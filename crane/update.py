@@ -28,7 +28,7 @@ from pathlib import Path
 
 from crane import output, paths
 
-RELEASES = 'https://github.com/1unarzDev/crane_ml/releases'
+RELEASES = 'https://github.com/1unarzDev/crane_sim/releases'
 HEADROOM = 1 << 30                       # free space kept after a player is unpacked (1 GB)
 TARBALL = re.compile(r'crane-player-([0-9a-f]{7,40})-linux-x86_64\.tar\.(zst|gz)$')
 KEEP = ('current', 'prev')

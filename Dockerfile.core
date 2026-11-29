@@ -20,5 +20,5 @@ RUN pip install --no-cache-dir --root-user-action=ignore -e /opt/crane_ml \
 
 ENV PYTHONPATH=/opt/crane_ml PYTHONDONTWRITEBYTECODE=1
 WORKDIR /opt/crane_ml
-LABEL org.opencontainers.image.source="https://github.com/1unarzDev/crane_ml"
+LABEL org.opencontainers.image.source="https://github.com/1unarzDev/crane_sim"
 CMD ["crane", "--help"]

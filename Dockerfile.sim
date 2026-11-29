@@ -32,5 +32,5 @@ RUN --mount=type=bind,from=player,target=/player \
  && chmod -R a+rX /opt/crane-player
 
 ENV CRANE_PLAYER=/opt/crane-player/current/CRANE.x86_64
-LABEL org.opencontainers.image.source="https://github.com/1unarzDev/crane_ml"
+LABEL org.opencontainers.image.source="https://github.com/1unarzDev/crane_sim"
 CMD ["crane", "--help"]

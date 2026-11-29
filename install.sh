@@ -4,7 +4,7 @@
 #   ./install.sh                     # on a terminal: core and the wizard's extra, then `crane setup` asks the rest
 #   ./install.sh [--yes] [--dir D] [--components core,fast,gpu,view,field,data,setup,player] [--domains boat,...]
 #                [--no-clone] [--dry-run]
-#   curl -fsSL https://raw.githubusercontent.com/1unarzDev/crane_ml/main/install.sh | bash -s -- --yes
+#   curl -fsSL https://raw.githubusercontent.com/1unarzDev/crane_sim/main/install.sh | bash -s -- --yes
 #
 # From a checkout it installs that checkout; otherwise it clones (or updates) the repo into --dir (default
 # ~/crane_ml). Idempotent, never uses sudo, prints every step before it runs it. --dry-run prints them only.
@@ -15,7 +15,7 @@
 # `crane setup` (the wizard: components, domains, sizes, the player, crane doctor).
 set -euo pipefail
 
-REPO_URL=${CRANE_REPO_URL:-https://github.com/1unarzDev/crane_ml.git}
+REPO_URL=${CRANE_REPO_URL:-https://github.com/1unarzDev/crane_sim.git}
 yes=0 dir='' components=core domains='' clone=1 dry=0 given=0 player=0
 here=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)
 

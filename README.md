@@ -154,7 +154,7 @@ not override the locally resolved versions.
 Clone the repository:
 
 ```bash
-git clone https://github.com/1unarzDev/crane_ml.git
+git clone https://github.com/1unarzDev/crane_sim.git
 ```
 
 Install [Unity Hub](https://docs.unity3d.com/hub/manual/InstallHub.html), choose **Add project
