@@ -77,7 +77,7 @@ namespace Sim.Tests.Editor {
         }
 
         [Test]
-        public void OmniThrusterUsesProportionalShaftVelocityCommands() {
+        public void OmniThrusterIsVelocityControlledUpToItsMaxShaftSpeed() {
             var config = AssetDatabase.LoadAssetAtPath<ThrusterConfig>(
                 "Assets/Config/OmniThrusterConfig.asset");
 

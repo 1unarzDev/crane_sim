@@ -112,9 +112,11 @@ namespace Crane.Theater.Tests {
             var s = State(m, sc);
             for (int f = 0; f < s.FrameCount; f += 37) {
                 var fs = s.Evaluate(f);
-                foreach (var g in fs.ghosts) Assert.IsFalse(float.IsNaN(g.pos.x));
-                Assert.IsFalse(float.IsNaN(fs.camPos.x));
+                foreach (var g in fs.ghosts) Assert.IsFalse(HasNaN(g.pos), $"ghost at frame {f}");
+                Assert.IsFalse(HasNaN(fs.camPos), $"camera at frame {f}");
             }
         }
+
+        static bool HasNaN(Vector3 v) => float.IsNaN(v.x) || float.IsNaN(v.y) || float.IsNaN(v.z);
     }
 }

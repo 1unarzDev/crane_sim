@@ -1,4 +1,4 @@
-// Regression gate for the corrected hydrodynamics profile (DECISIONS D8/D9, I1-defect-verification V1-V3).
+// Regression gate for the corrected hydrodynamics profile (known defects V1-V3 of the legacy dynamics).
 // These tests state CORRECT physics. Tagged KnownDefectVn tests are EXPECTED TO FAIL on the legacy
 // FossenDynamics / GeneralDynamics. Tests tagged PhysicsInvariantControl are expected to pass on legacy
 // code and guard against the harness itself being wrong. No production code is modified or extracted:
@@ -68,7 +68,7 @@ namespace Sim.Tests.PhysicsInvariants {
     }
 
     public class PhysicsInvariantTests {
-        const float Mass = 23.468f;          // Blastoise.prefab rigid-body tree mass (I1-defect-verification V1)
+        const float Mass = 23.468f;          // Blastoise.prefab rigid-body tree mass
         const float Inertia = 2.0f;          // isotropic stand-in, kg m^2
         const float MaSurge = 6f, MaSway = 8f, MaHeave = 2f, MaRoll = 0.15f, MaPitch = 0.25f, MaYaw = 0.35f;
 
@@ -152,6 +152,7 @@ namespace Sim.Tests.PhysicsInvariants {
         [Test, Category("KnownDefectV1")]
         public void AddedMass_Force_OpposesAcceleration() {
             using var rig = new FossenRig(false, true, false);
+            rig.Set("XdotU", 6f);   // set explicitly, never rely on prefab defaults
             rig.Start();
             rig.Step();
             rig.Body.linearVelocity = new Vector3(0, 0, 0.1f);   // acceleration along +surge

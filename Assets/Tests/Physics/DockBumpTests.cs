@@ -79,7 +79,8 @@ namespace Sim.Tests.Physics {
                 if (!scaled)
                     Assert.That(ratio, Is.EqualTo((Mass + A22 + Buoy) / (Mass + Buoy)).Within(0.05f),
                         "without the scale the boat's contact mass is M_RB only");
-                Assert.That(float.IsFinite(ratio), Is.True);
+                else
+                    Assert.That(ratio, Is.EqualTo(1f).Within(0.05f), "with the scale the boat's contact mass includes A22");
             }
             UnityEngine.Debug.Log(line);
         }

@@ -8,7 +8,7 @@ using Sim.Course.RoboBoat;
 using UnityEngine;
 
 namespace Sim.Course.Tests {
-    /// <summary>Generator, evaluator and truth tests (design §7). The fuzz size comes from
+    /// <summary>Generator, evaluator and truth tests. The fuzz size comes from
     /// CRANE_COURSE_FUZZ (default 100 seeds per mode; 5000 for the full campaign).</summary>
     public sealed class CourseGeneratorTests {
         static string Root => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
@@ -230,7 +230,8 @@ namespace Sim.Course.Tests {
             Assert.That(a, Is.EqualTo(b), "camera-mode perception truth must not vary with sign, marker or beacon colour");
             foreach (JObj e in ((JObj)Json.Parse(a)).Arr("elements")) {
                 string label = e.Str("label");
-                Assert.That(label.Contains("light") || label == "banner" ? !label.Contains("red") && !label.Contains("green") && !label.Any(char.IsDigit) : true, label);
+                if (label.Contains("light") || label == "banner")
+                    Assert.That(!label.Contains("red") && !label.Contains("green") && !label.Any(char.IsDigit), label);
             }
             // Camera ids hash colour-free keys, depend on the salt and not on the logged seed.
             string[] colours = { "red", "green", "yellow", "black", "blue", "white", "orange" };

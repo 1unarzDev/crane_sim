@@ -46,7 +46,7 @@ namespace Sim.Tests.Physics {
         }
 
         /// <summary>End to end: a characterization-v2 survey fixture went through the adapter and the
-        /// gate into profiles/fixture-survey.json (test_mhseals_physics.py keeps it current); here it is
+        /// gate into profiles/fixture-survey.json; here it is
         /// imported into an asset, selected the way a run selects it, validated, and the plant model it
         /// builds reaches the steady speeds of the imported D.</summary>
         [Test]

@@ -4,7 +4,7 @@ using Sim.Physics.Water.Boat;
 using Sim.Physics.Water.Dynamics;
 
 namespace Sim.Tests.Physics {
-    /// <summary>Design §7 analytic checks on the model the plant and Unity step together
+    /// <summary>Analytic checks on the model the plant and Unity step together
     /// (MarinePlanarModel.Step), against closed forms and RK4 at 1 ms.</summary>
     public sealed class MarineAnalyticTests {
         private static void Report(string what, double dt, double error) =>
@@ -12,7 +12,7 @@ namespace Sim.Tests.Physics {
 
         /// <summary>
         /// Transient tolerance. With the exponential step factor (MarinePlanarModel.StepTerm) the
-        /// linearized decay is exact, so design §7's 2 % holds up to the 0.5 accuracy limit of
+        /// linearized decay is exact, so the 2 % target holds up to the 0.5 accuracy limit of
         /// dt·J/M_eff. Past it only the first-order bound dt·J/M_eff is asserted (both logged).
         /// </summary>
         private static double TransientTolerance(MarinePlanarModel m, int axis, double speed, double dt) {
@@ -38,7 +38,7 @@ namespace Sim.Tests.Physics {
             Planar f = m.UnityForce(nu, tauH, m.Jacobian(nu), dt);
             double meff = 15, cj = MarinePlanarModel.StepTerm(meff, 1000, dt);
             Assert.That(f.X, Is.EqualTo(tauH.X - (5 + cj) * tauH.X / (meff + cj)).Within(1e-9));
-            // c·J is the review's h = (M_eff/J)(e^x − 1) rescaled from step h to Unity's dt.
+            // c·J is h = (M_eff/J)(e^x − 1) rescaled from step h to Unity's dt.
             double x = dt * 1000 / meff, h = meff / 1000 * (Math.Exp(x) - 1);
             Assert.That(meff + cj, Is.EqualTo(dt / h * (meff + h * 1000)).Within(1e-9));
             Assert.That(MarinePlanarModel.StepTerm(meff, 1e-3, dt) / (dt * 1e-3), Is.EqualTo(0.5).Within(1e-6),
