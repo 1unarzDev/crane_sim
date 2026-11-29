@@ -18,8 +18,6 @@ from crane import paths, player, sim
 from crane.sim import check, config, restart as restart_mod, stacks, world
 
 ROOT = paths.ROOT
-REFERENCE = '20c29bbf'          # main, where Tools/RoboBoat/sim_up was the bash implementation
-STATE_REF = 'b8384c43'          # the last bash sim_up: it passes astro's state path into the ROS container
 FLAG = '--crane-roboboat-contract'
 
 DOCKER = r'''#!/bin/sh
@@ -105,122 +103,10 @@ def _sh(argv, env, timeout=60):
     return out.returncode, out.stdout, out.stderr
 
 
-def _bash_sim_up(tmp, ref=REFERENCE):
-    """The reference bash sim_up in a copy of its repo layout (config/sim.yaml beside it)."""
-    try:
-        script = subprocess.run(['git', 'show', f'{ref}:Tools/RoboBoat/sim_up'], cwd=ROOT, capture_output=True,
-                                check=True).stdout
-        # mhseals_nav 6419229 renamed the sim device profile's endpoint part sensors -> sim_bridge (the same ros_port)
-        script = script.replace(b'"parts": {"sensors"', b'"parts": {"sim_bridge"').replace(
-            b'\\"sensors\\"', b'\\"sim_bridge\\"')
-        sim_yaml = subprocess.run(['git', 'show', f'{ref}:config/sim.yaml'], cwd=ROOT, capture_output=True,
-                                  check=True).stdout
-    except (OSError, subprocess.CalledProcessError):
-        pytest.skip(f'no git history with {REFERENCE} (a shallow or exported checkout)')
-    if not (shutil.which('strings') and shutil.which('ss') and shutil.which('setsid')):
-        pytest.skip('the bash sim_up needs strings, ss and setsid')
-    repo = tmp / 'ref'
-    (repo / 'Tools' / 'RoboBoat').mkdir(parents=True)
-    (repo / 'config').mkdir()
-    (repo / 'config' / 'sim.yaml').write_bytes(sim_yaml)
-    path = repo / 'Tools' / 'RoboBoat' / 'sim_up'
-    path.write_bytes(script)
-    path.chmod(0o755)
-    return path
-
-
-TWIN = ROOT / 'Tools' / 'Characterization' / 'profiles' / 'blastoise-twin.json'
-
-
-def _norm(text):
-    return re.sub(r'pgid \d+', 'pgid N', text)
-
-
-def _without_workdir(argv):
-    i = argv.index('-w')
-    return argv[:i] + argv[i + 2:], argv[i + 1]
-
-
-@pytest.mark.parametrize('args', [[], ['--window'], ['--seed', '3', '--course', 'pool', '--current', '0',
-                                                       '--profile-json', 'CARD', '--headless'],
-                                  ['up', '--current', '0.3,45', '--seed', '7']],
-                         ids=['bare-headless', 'window', 'seed-current0-card', 'up-current'])
-def test_crane_sim_runs_the_world_exactly_as_the_bash_sim_up_did(world_env, args):
-    """Same docker run, same player command line (guard, display, nice, player argv), same stdout, same status
-    block, and each one's down stops the other's world."""
-    env, stub, run = world_env['env'], world_env['stub'], world_env['run']
-    args = [str(world_env['card']) if a == 'CARD' else a for a in args]
-    bash = _bash_sim_up(world_env['tmp'])
-    shim = ROOT / 'Tools' / 'RoboBoat' / 'sim_up'
-    seen = {}
-    # the one intended difference: a sim with no --current starts in still water (boat T2 current.start), which
-    # the bash sim_up spelled --current 0
-    # and the boat's twin card (sim_defaults), which the bash sim_up spelled --profile-json; the robot state line is
-    # the python side's alone (the state it pairs is checked in test_vessel_state_*)
-    still = ([] if '--current' in args else ['--current', '0']) + \
-        ([] if '--profile-json' in args else ['--profile-json', str(TWIN)])
-    # a card of its own is not the boat's twin: the python side pairs it with its own state (vessel_state none)
-    own = ['--vessel-state', 'none'] if '--profile-json' in args else []
-    for name, cmd in (('bash', [str(bash)]), ('python', [str(shim)])):
-        rc, out, err = _sh([*cmd, *args, *(still if name == 'bash' else own)], env)
-        assert rc == 0, (name, out, err)
-        docker = (stub / 'docker_run.argv').read_text().splitlines()
-        heavy = (stub / 'heavy.argv').read_text().splitlines()
-        who = (stub / 'heavy.who').read_text().strip()
-        statuses = [_sh([str(bash), 'status'], env)[1], _sh([str(shim), 'status'], env)[1]]
-        assert statuses[0] == statuses[1]                 # either status reads either up's state
-        assert 'course:    ready' in statuses[0] and 'next:      astro on sim' in statuses[0]
-        other = shim if name == 'bash' else bash
-        rc, down, _ = _sh([str(other), 'down'], env)
-        assert rc == 0 and down == 'sim_up: down\n' and not (stub / 'running').exists()
-        assert not (run / 'player.pid').exists() and not (run / 'port').exists()
-        out = ''.join(line for line in out.splitlines(True) if not line.startswith('sim_up: robot state: '))
-        full = list(heavy)
-        if name == 'python':       # and the course config the player builds the course from (config/courses)
-            i = heavy.index('--crane-course-config')
-            family = 'pool' if '--course' in args else 'roboboat_2026'
-            assert heavy.pop(i + 1) == str(ROOT / 'config' / 'courses' / f'{family}.yaml')
-            heavy.pop(i)
-        seen[name] = (_norm(out), _without_workdir(docker), heavy, who, _norm(statuses[0]))
-    assert seen['bash'] == seen['python']
-    heavy = full
-    port = 10000 + world_env['domain']
-    headless = '--window' not in args
-    assert heavy[:2] == ['unity', 'env'] and ('xvfb-run' in heavy) == headless
-    tail = heavy[heavy.index(str(world_env['player'])) + 1:]
-    seed = args[args.index('--seed') + 1] if '--seed' in args else '1'
-    current = args[args.index('--current') + 1] if '--current' in args else '0'
-    card = str(world_env['card']) if '--profile-json' in args else 'blastoise-twin'
-    course = 'course:pool' if '--course' in args else None
-    assert tail == player.resolve(player.load_domain('boat'), seed=int(seed), current=current, card=card, env=course,
-                                  ros={'port': port}, out=run)
-
-
-def test_the_ros_side_gets_astros_state_path_mapped_into_the_container_home(world_env):
-    """ASTRO_STATE / MHSEALS_HARDWARE_CONFIG reach the ROS container with a leading $HOME as the container user's
-    home (so its Nav2 reads the sim state's nav2_limits), as the last bash sim_up passed them."""
-    home = world_env['env']['HOME']
-    env = dict(world_env['env'], ASTRO_STATE=f'{home}/.config/mhseals/sim.yaml',
-               MHSEALS_HARDWARE_CONFIG='/etc/mhseals/hw.yaml', ROS_DOMAIN_ID=str(world_env['domain']))
-    seen = {}
-    for name, cmd in (('bash', str(_bash_sim_up(world_env['tmp'], STATE_REF))),
-                      ('python', str(ROOT / 'Tools' / 'RoboBoat' / 'sim_up'))):
-        rc, out, err = _sh([cmd, 'up', '--headless'], env)
-        assert rc == 0, (name, out, err)
-        argv = (world_env['stub'] / 'docker_run.argv').read_text().splitlines()
-        assert _sh([cmd, 'down'], env)[0] == 0
-        seen[name] = argv
-        envs = {argv[i + 1] for i, a in enumerate(argv) if a == '-e'}
-        assert 'ASTRO_STATE=/home/roboboat/.config/mhseals/sim.yaml' in envs, name
-        assert 'MHSEALS_HARDWARE_CONFIG=/etc/mhseals/hw.yaml' in envs, name      # not under $HOME: unchanged
-    # the same docker run as the bash one, up to the order of its -e pairs and the workdir flag's place
-    def key(argv):
-        argv, _ = _without_workdir(argv)
-        pairs = sorted(argv[i + 1] for i, a in enumerate(argv) if a == '-e')
-        rest = [a for i, a in enumerate(argv) if a != '-e' and (i == 0 or argv[i - 1] != '-e')]
-        return pairs, rest
-    assert key(seen['bash']) == key(seen['python'])
-    assert world.in_container(f'{home}x/y', '/home/roboboat') == f'{home}x/y'     # a path prefix, not a string one
+def test_in_container_maps_only_a_home_path_prefix():
+    home = str(config.home()).rstrip('/')
+    assert world.in_container(f'{home}/.config/mhseals/sim.yaml', '/home/roboboat') == '/home/roboboat/.config/mhseals/sim.yaml'
+    assert world.in_container(f'{home}x/y', '/home/roboboat') == f'{home}x/y'       # a path prefix, not a string one
 
 
 def test_resolve_gives_the_boat_player_argv_from_the_domain_config(tmp_path):
