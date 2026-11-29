@@ -934,7 +934,7 @@ def test_instances_are_parallel_worlds_with_their_own_domain_container_and_state
     sim._take_instance([])
 
 
-def test_sim_up_runs_on_enter_enter_every_param_has_a_default_and_each_picker_lists_valid_values(capsys):
+def test_sim_up_help_gives_every_param_a_default_and_each_picker_lists_valid_values(capsys):
     """astro's form for sim up: every param shows a default and a meaning; the pickers (sim up --list) print
     VALUE<TAB>meaning lines whose values sim up accepts; --current default is the scene's; --tier T1/T0 refuse in
     one line naming crane run."""

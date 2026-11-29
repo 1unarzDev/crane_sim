@@ -1,5 +1,5 @@
-"""Gate checks (design section 4): every reason code and signature on small synthetic inputs, the
-degenerate cases, and the pure-Python fault-injection closure (design section 7)."""
+"""Gate checks: every reason code and signature on small synthetic inputs, the degenerate cases, and the
+pure-Python fault-injection closure."""
 import copy
 import math
 from functools import lru_cache

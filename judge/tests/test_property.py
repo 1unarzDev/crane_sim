@@ -1,4 +1,4 @@
-"""Property metrics follow the NLC three-valued semantics (MATH.md 1.4)."""
+"""Property metrics follow the NLC three-valued semantics."""
 
 import numpy as np
 

@@ -1,7 +1,6 @@
-"""The cross-study hard contracts (CRANE_TOOLING_COORDINATION.md), as executable checks.
-
-Each test is one contract other sessions build on: the fastsim import paths, judge.stats, the cluster backends and
-their entry points, the plant card, sim_up, the help.yaml command names and the rented boxes' sparse list.
+"""Contracts that other tools and repos rely on, as executable checks: the fastsim import paths, judge.stats, the
+cluster backends and their entry points, the plant card, sim_up, the help.yaml command names and the rented boxes'
+sparse list.
 """
 import importlib
 import json
@@ -22,7 +21,7 @@ BACKENDS = {'fastsim': 'crane_backends.fastsim:ClusterBackend', 'unity': 'crane_
             'crane-batch': 'crane_backends.batch:ClusterBackend'}
 HELP_NAMES = ['crane doctor', 'crane run', 'crane view', 'crane board', 'crane fit', 'crane compare',
               'crane sim check', 'crane bench player', 'crane bench fast', 'crane build player', 'crane card show',
-              'crane card export']   # card and bench: one entry per verb (astro's rule, 2026-11-24)
+              'crane card export']   # card and bench: one help entry per verb
 
 
 def test_fastsim_import_paths_and_their_shapes():
@@ -85,7 +84,7 @@ def test_cluster_backends_and_entry_points():
     assert r.returncode == 0 and r.stdout.strip() == 'ok', r.stderr
 
 
-def test_characterized_plant_card_is_untouched():
+def test_characterized_plant_card_keeps_its_path_and_shape():
     # The contract is the path and the profile shape its readers use (plantcard.marine.seed, domains/boat/plant.py),
     # not its bytes: a refit legitimately rewrites the numbers, so no content hash is pinned here.
     doc = json.loads((ROOT / 'Tools' / 'Characterization' / 'profiles' / 'characterized.json').read_bytes())

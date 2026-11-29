@@ -1,4 +1,4 @@
-"""Analytic, energy, thruster and sweep checks of the exact twin ``plant.ProfilePlant`` (design 7).
+"""Analytic, energy, thruster and sweep checks of the exact twin ``plant.ProfilePlant``.
 
 Accuracy rule. Every accuracy check runs at dt in {0.005, 0.01, 0.02, 0.04} against RK4 at 1 ms with
 the design tolerance (steady 1 %, t95/decay/rise/turn 2 %). Where the profile is past the design's
@@ -487,8 +487,8 @@ def test_sweep_mirror_symmetry(dt):
 @pytest.mark.parametrize("dt", [0.005, 0.01, 0.02, 0.04])
 @pytest.mark.parametrize("axis", [0, 1, 2])
 def test_step_factor_exact_linear_decay(axis, dt):
-    """Review follow-up: per axis, c*J = (dt/h)(M_eff + h J) - M_eff with the review's
-    h = (M_eff/J)(e^{dt J/M_eff} - 1), so a linear-damping decay is exactly e^{-dt J/M_eff}/tick."""
+    """Per axis, c*J = (dt/h)(M_eff + h J) - M_eff with h = (M_eff/J)(e^{dt J/M_eff} - 1), so a linear-damping
+    decay is exactly e^{-dt J/M_eff}/tick."""
     prof = copy.deepcopy(IDEAL)
     for a in P.AXES:
         prof[a].update(d2Pos=0.0, d2Neg=0.0)

@@ -1,5 +1,5 @@
 """theater/web/ctraj.js (the browser and Worker reader) decodes what theater/traj.py writes: the golden
-file, a 6-DOF run with its LOD, and a fleet pack. Skipped without node >= 18."""
+file, a 6-DOF run with its LOD, and a fleet pack. Skipped without node."""
 
 import json
 import shutil

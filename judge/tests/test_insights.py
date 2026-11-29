@@ -1,5 +1,5 @@
 """Seeded-fault tests: every insight generator must find a planted divergence, localise it and
-stay quiet on a clean control (design-judge 6.3)."""
+stay quiet on a clean control."""
 
 import numpy as np
 import pytest

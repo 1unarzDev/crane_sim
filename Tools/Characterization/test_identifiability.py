@@ -1,7 +1,7 @@
 """Identifiability: simulator-truth recovery on the fixture, for the estimators the gate keeps.
 
-Kept from the owner's adversarial suite: ID-01..08 (mixer, current/bias split, latency) and
-ID-11/12 (drag terms, thrust-vs-drag scale). Each case asserts its expected outcome directly:
+Cases ID-01..08 (mixer, current/bias split, latency) and ID-11/12 (drag terms, thrust-vs-drag scale). Each case
+asserts its expected outcome directly:
 PASS cases recover the truth, ABSTAIN cases must abstain with the named reason.
 """
 import math

@@ -1,7 +1,7 @@
-"""Course truth, validator and agent-tool tests (design §7), stdlib unittest:
+"""Course truth, validator and agent-tool tests, stdlib unittest:
     python3 -m unittest discover -s Tools/RoboBoat/tests
 
-Optional, set by the Codex campaigns:
+Optional, for the fuzz and C# agreement checks (set them by hand):
     CRANE_COURSE_FUZZ_DIR        every truth in it must pass validate.py
     CRANE_COURSE_CSHARP_VERDICTS CourseCli.Validate output; Python must agree on every row of
                                  every truth in CRANE_COURSE_VERDICT_DIR

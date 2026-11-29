@@ -19,7 +19,7 @@ import plant as P
 import synthetic as S
 
 FIT = "f20261025T141200"
-CFG = {"levels": [1.0, 0.75, 0.5, 0.25], "repeats": 2, "steady_share": 0.4}  # config/physics.yaml survey
+CFG = {"levels": [1.0, 0.75, 0.5, 0.25], "repeats": 2, "steady_share": 0.4}  # the producer's survey settings
 SIGMA = (0.01, 0.01, 0.005)  # odometry vx, vy [m/s], wz [rad/s]
 
 
@@ -228,7 +228,7 @@ def test_dirty_software_tree_is_provenance_missing(tmp_path):
 def test_short_coasts_are_blamed_on_the_procedure_not_the_curve(tmp_path):
     """The producer's settle_s 10 s: the Ideal hull's surge/sway coasts have not settled, so those
     holds are HOLD_INVALID:baseline_unsettled (lengthen settle_s) with the fix named. Holds biased
-    below detection can still add a MISFIT (open item in the handoff)."""
+    below detection can still add a MISFIT (a known gap)."""
     path = write_survey(str(tmp_path / "data"), settle_s=10.0)
     rep = G.run_gate(*MP.adapt(path), yaml_path=path)
     flagged = [c for c in rep["checks"] if c.get("reason") == "HOLD_INVALID:baseline_unsettled"]
