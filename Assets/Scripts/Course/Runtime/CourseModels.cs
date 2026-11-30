@@ -66,7 +66,7 @@ namespace Sim.Course {
                     if (lit != null) sr.sharedMaterial = lit;
                     sr.material.SetTexture("_BaseColorMap", CourseVisuals.LedDots());
                     sr.material.SetColor("_BaseColor", new Color(0.12f, 0.12f, 0.12f));
-                    var anchor = go.GetComponent<CourseObjectAnchor>() ?? go.AddComponent<CourseObjectAnchor>();
+                    if (!go.TryGetComponent(out CourseObjectAnchor anchor)) anchor = go.AddComponent<CourseObjectAnchor>();
                     anchor.StateSlot = sr;
                     var dark = new Material(mats[i]) { name = "LED_Housing (sign)" };
                     dark.SetColor("_BaseColor", new Color(0.04f, 0.04f, 0.045f));

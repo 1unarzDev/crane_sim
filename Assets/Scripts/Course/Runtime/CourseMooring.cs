@@ -11,7 +11,7 @@ namespace Sim.Course {
         Rigidbody body;
 
         public static void Moor(GameObject go, float mass) {
-            var body = go.GetComponent<Rigidbody>() ?? go.AddComponent<Rigidbody>();
+            if (!go.TryGetComponent(out Rigidbody body)) body = go.AddComponent<Rigidbody>();   // not ??: the editor's fake null
             body.isKinematic = false;
             body.useGravity = false;
             body.mass = mass;
@@ -20,7 +20,7 @@ namespace Sim.Course {
             body.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;   // tilt: the float
             body.interpolation = RigidbodyInterpolation.Interpolate;
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            var m = go.GetComponent<CourseMooring>() ?? go.AddComponent<CourseMooring>();
+            if (!go.TryGetComponent(out CourseMooring m)) m = go.AddComponent<CourseMooring>();
             m.Anchor = go.transform.position;
             Collide(go);
         }
