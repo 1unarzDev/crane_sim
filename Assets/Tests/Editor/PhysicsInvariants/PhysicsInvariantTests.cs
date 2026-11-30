@@ -1,9 +1,9 @@
-// Regression gate for the corrected hydrodynamics profile (known defects V1-V3 of the legacy dynamics).
-// These tests state CORRECT physics. Tagged KnownDefectVn tests are EXPECTED TO FAIL on the legacy
-// FossenDynamics / GeneralDynamics. Tests tagged PhysicsInvariantControl are expected to pass on legacy
-// code and guard against the harness itself being wrong. No production code is modified or extracted:
-// components are built on bare GameObjects, a recording IPhysicsBody replaces the Rigidbody through
-// reflection, and the private FixedUpdate is invoked directly. No scene or ROS connection is used.
+// Physical invariants of the hull hydrodynamics components (FossenDynamics, GeneralDynamics): added mass
+// opposes acceleration with the right magnitude, the added-mass Coriolis wrench matches Fossen and does no
+// work, drag does not depend on heading, a spawn or episode reset gives no impulse, and energy does not grow
+// without damping. Tests in the HarnessCheck category guard the harness itself. Components are built on
+// bare GameObjects, a recording IPhysicsBody replaces the Rigidbody through reflection, and the private
+// FixedUpdate is invoked directly. No scene or ROS connection is used.
 using System;
 using System.Reflection;
 using NUnit.Framework;
@@ -72,11 +72,10 @@ namespace Sim.Tests.PhysicsInvariants {
         const float Inertia = 2.0f;          // isotropic stand-in, kg m^2
         const float MaSurge = 6f, MaSway = 8f, MaHeave = 2f, MaRoll = 0.15f, MaPitch = 0.25f, MaYaw = 0.35f;
 
-        // FossenDynamics.FixedUpdate divides by Time.deltaTime. The test reads the very same static
-        // immediately before each Step(), so the dt used for integration is the component's own dt.
+        // FossenDynamics steps with Time.fixedDeltaTime; the test integrates with the same value.
         static float StepDt() {
-            float dt = Time.deltaTime;
-            Assert.Greater(dt, 1e-5f, "Time.deltaTime is not usable in this EditMode run: " + dt);
+            float dt = Time.fixedDeltaTime;
+            Assert.Greater(dt, 1e-5f, "Time.fixedDeltaTime is not usable in this EditMode run: " + dt);
             return dt;
         }
 
@@ -108,11 +107,11 @@ namespace Sim.Tests.PhysicsInvariants {
             return ke;
         }
 
-        // ---------------- V1 ----------------
+        // ---------------- added mass ----------------
 
-        [TestCase("surge", 6f, Category = "KnownDefectV1")]
-        [TestCase("surge", 12f, Category = "KnownDefectV1")]
-        [TestCase("sway", 9f, Category = "KnownDefectV1")]
+        [TestCase("surge", 6f, Category = "Hydrodynamics")]
+        [TestCase("surge", 12f, Category = "Hydrodynamics")]
+        [TestCase("sway", 9f, Category = "Hydrodynamics")]
         public void AddedMass_StepResponse_IsForceOverMassPlusAddedMass(string axis, float ma) {
             using var rig = new FossenRig(false, true, false);
             rig.Set(axis == "surge" ? "XdotU" : "YdotV", ma);   // set explicitly, never rely on prefab defaults
@@ -133,23 +132,23 @@ namespace Sim.Tests.PhysicsInvariants {
             float measured = (vAt60 - vAt20) / dtSum;
             float expected = Fext / (Mass + ma);
             Assert.AreEqual(expected, measured, 0.03f * expected,
-                $"{axis} MA={ma}: a={measured:F4} m/s^2, correct F/(M+MA)={expected:F4} (Fossen 2011, MA>0). Legacy applies +MA*nuDot (V1).");
+                $"{axis} MA={ma}: a={measured:F4} m/s^2, expected F/(M+MA)={expected:F4} (Fossen 2011, MA>0)");
         }
 
         [TestCase("surge", 6f), TestCase("surge", 12f), TestCase("sway", 9f)]
-        [Category("PhysicsInvariantControl")]
+        [Category("HarnessCheck")]
         public void Control_AddedMass_ImpliedMagnitudeMatchesCoefficient(string axis, float ma) {
             AssertImpliedAddedMass(axis, ma, ma);
         }
 
-        [Test, Category("PhysicsInvariantControl")]
+        [Test, Category("HarnessCheck")]
         public void Mutant_DoubledAddedMass_IsDetected() {
             // Component built with 2x the coefficient the test expects must fail the magnitude check.
             Assert.Throws<AssertionException>(() => AssertImpliedAddedMass("surge", 12f, 6f));
             Assert.Throws<AssertionException>(() => AssertImpliedAddedMass("sway", 16f, 8f));
         }
 
-        [Test, Category("KnownDefectV1")]
+        [Test, Category("Hydrodynamics")]
         public void AddedMass_Force_OpposesAcceleration() {
             using var rig = new FossenRig(false, true, false);
             rig.Set("XdotU", 6f);   // set explicitly, never rely on prefab defaults
@@ -160,7 +159,7 @@ namespace Sim.Tests.PhysicsInvariants {
             Assert.Less(rig.Body.RelForce.z, 0f, "hydrodynamic added-mass force must be -MA*nuDot (opposes acceleration)");
         }
 
-        [Test, Category("KnownDefectV1")]
+        [Test, Category("Hydrodynamics")]
         public void Reset_ClearsStatePrev_NoImpulseAfterReset() {
             using var rig = new FossenRig(false, true, false);
             rig.Start();
@@ -181,19 +180,19 @@ namespace Sim.Tests.PhysicsInvariants {
             }
             rig.Step();
             Assert.Less(rig.Body.RelForce.magnitude, 0.01f,
-                $"reset impulse {rig.Body.RelForce.z:F1} N; FossenDynamics must implement ICraneEpisodeResettable and clear statePrev");
+                $"reset impulse {rig.Body.RelForce.z:F1} N: the reset velocity jump was read as an acceleration");
         }
 
-        [Test, Category("KnownDefectV1")]
+        [Test, Category("Hydrodynamics")]
         public void SpawnMoving_FirstTickHasNoImpulse() {
             using var rig = new FossenRig(false, true, false);
             rig.Body.linearVelocity = new Vector3(0, 0, 1.0f);
-            rig.Start();                                          // statePrev starts at zero in legacy
+            rig.Start();
             rig.Step();
             Assert.Less(rig.Body.RelForce.magnitude, 0.01f, $"first-tick impulse {rig.Body.RelForce.z:F1} N");
         }
 
-        // ---------------- V2 ----------------
+        // ---------------- Coriolis, damping, energy ----------------
 
         // Expected hydrodynamic wrench -C_A(nu)nu for diagonal M_A (Fossen 2011), body FLU:
         //   force  = -(w x (A1 v)),  moment = -(v x (A1 v) + w x (A2 w)).
@@ -244,13 +243,13 @@ namespace Sim.Tests.PhysicsInvariants {
         }
 
         [TestCase(1f, 0.2f, 0.5f), TestCase(-0.7f, 0.3f, -0.4f), TestCase(0.5f, -0.6f, 0.8f)]
-        [Category("KnownDefectV2")]
+        [Category("Hydrodynamics")]
         public void Coriolis_Planar_SignedWrenchMatchesFossen(float u, float v, float r) {
             foreach (var ma in MaSets)
                 AssertSignedCoriolis(ma, new[] { u, v, 0f, 0f, 0f, r }, $"planar u={u} v={v} r={r} a11={ma[0]} a22={ma[1]}");
         }
 
-        [Test, Category("KnownDefectV2")]
+        [Test, Category("Hydrodynamics")]
         public void Coriolis_Random6Dof_SignedWrenchMatchesFossen_AndIsPowerFreeAndQuadratic() {
             var rng = new System.Random(20261021);
             float R() => (float)(rng.NextDouble() * 2.0 - 1.0);
@@ -270,7 +269,7 @@ namespace Sim.Tests.PhysicsInvariants {
             }
         }
 
-        [Test, Category("KnownDefectV2")]
+        [Test, Category("Hydrodynamics")]
         public void Coriolis_PowerIsZero_General6Dof() {
             using var rig = new FossenRig(false, false, true);
             var v = new Vector3(0.3f, -0.1f, 0.9f);
@@ -282,7 +281,7 @@ namespace Sim.Tests.PhysicsInvariants {
             Assert.Greater(rig.Body.RelForce.magnitude + rig.Body.Torque.magnitude, 0.1f, "Coriolis wrench is vacuously zero");
         }
 
-        [Test, Category("KnownDefectV2")]
+        [Test, Category("Hydrodynamics")]
         public void Damping_IsRotationEquivariant_OverHeading() {
             Vector3 vLocal = new Vector3(0.8f, 0.1f, -0.4f);
             Vector3 wLocal = new Vector3(0.2f, 0.3f, -0.5f);      // includes roll/pitch components
@@ -301,7 +300,7 @@ namespace Sim.Tests.PhysicsInvariants {
             }
         }
 
-        [Test, Category("PhysicsInvariantControl")]
+        [Test, Category("HarnessCheck")]
         public void Control_FossenQuadraticDrag_ScalesWithVAbsV() {
             Vector3 Drag(Vector3 v) {
                 using var rig = new FossenRig(true, false, false);
@@ -318,10 +317,8 @@ namespace Sim.Tests.PhysicsInvariants {
             }
         }
 
-        // WEAK, NOT A GATE: with damping on, dissipation (~0.6 J/step) swamps the legacy
-        // Coriolis/added-mass energy error (~0.003-0.04 W), and explicit Euler with a lagged
-        // added-mass force is not energy-consistent. Use the damping-off variant below as the gate.
-        [Test, Category("WeakInvariantNonGate")]
+        // With damping on, dissipation dominates; the damping-off test below is the sharper energy check.
+        [Test, Category("Hydrodynamics")]
         public void ZeroCommand_EnergyDoesNotIncrease_FullFossenStack() {
             using var rig = new FossenRig(true, true, true);
             Vector3 v = new Vector3(-0.3f, 0.05f, 1.0f), w = new Vector3(0.05f, -0.4f, 0.03f);
@@ -343,7 +340,7 @@ namespace Sim.Tests.PhysicsInvariants {
             Assert.Less(prev, e0, "energy must decay with zero command");
         }
 
-        [Test, Category("KnownDefectV2")]
+        [Test, Category("Hydrodynamics")]
         public void ZeroCommand_Conservative_DampingOff_EnergyDoesNotGrow() {
             using var rig = new FossenRig(false, true, true);
             Vector3 v = new Vector3(-0.3f, 0.05f, 1.0f), w = new Vector3(0.05f, -0.4f, 0.03f);
@@ -367,7 +364,7 @@ namespace Sim.Tests.PhysicsInvariants {
             Assert.LessOrEqual(prev, 1.01f * e0, $"energy grew from {e0:F3} to {prev:F3} J with damping off");
         }
 
-        // ---------------- V3 ----------------
+        // ---------------- pressure drag (GeneralDynamics) ----------------
 
         static (GameObject go, RecordingBody body, GeneralDynamics gd) BuildGeneral(float yawDeg) {
             var go = new GameObject("general-rig") { hideFlags = HideFlags.HideAndDontSave };
@@ -403,7 +400,7 @@ namespace Sim.Tests.PhysicsInvariants {
             } finally { UnityEngine.Object.DestroyImmediate(go); }
         }
 
-        [Test, Category("KnownDefectV3")]
+        [Test, Category("Hydrodynamics")]
         public void PressureDrag_IsRotationEquivariant_OverHeading() {
             Vector3 vLocal = new Vector3(-0.6f, 0.3f, 0.2f);
             Vector3 f0 = PressureForce(0f, vLocal);
@@ -411,11 +408,11 @@ namespace Sim.Tests.PhysicsInvariants {
             foreach (float yaw in new[] { 30f, 90f, 160f }) {
                 Vector3 f = PressureForce(yaw, vLocal);
                 Assert.AreEqual(0f, (f - f0).magnitude, 1e-3f * f0.magnitude + 1e-4f,
-                    $"body-frame pressure force differs at heading {yaw}: {f} vs {f0} (normals double-transformed, V3)");
+                    $"body-frame pressure force differs at heading {yaw}: {f} vs {f0}");
             }
         }
 
-        [Test, Category("KnownDefectV3")]
+        [Test, Category("Hydrodynamics")]
         public void PressureDrag_QuadraticTerm_ScalesWithVSquared() {
             void Cfg(GeneralDynamics g) {
                 g.pressureDragLinearCoefficient = 0f; g.suctionDragLinearCoefficient = 0f;
@@ -425,7 +422,7 @@ namespace Sim.Tests.PhysicsInvariants {
             float f1 = PressureForce(0f, new Vector3(-0.5f, 0, 0), Cfg).magnitude;
             float f2 = PressureForce(0f, new Vector3(-1.0f, 0, 0), Cfg).magnitude;
             Assert.Greater(f2, 0f, "force vacuously zero");
-            Assert.AreEqual(4f, f2 / f1, 0.05f, $"F(2v)/F(v)={f2 / f1:F3}; quadratic term is (v^2)/(v^2) in legacy (V3)");
+            Assert.AreEqual(4f, f2 / f1, 0.05f, $"F(2v)/F(v)={f2 / f1:F3}, expected 4");
         }
     }
 }

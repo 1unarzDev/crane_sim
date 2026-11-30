@@ -6,11 +6,12 @@ using Sim.Utils;
 
 namespace Sim.Physics.Water.Dynamics {
     /// <summary>
-    /// DEPRECATED, replaced by <see cref="MarineHydrodynamics"/> in the plant. It applied +M_A·ν̇
-    /// (wrong sign; now −M_A·ν̇ if re-enabled), keeps pre-reset state and reads surge from the mesh's sway axis (I1 V1/V2).
-    /// The boat bootstrap disables it at runtime; delete it once Blastoise.prefab drops it.
+    /// 6-DOF Fossen hydrodynamics on a Unity body: linear plus quadratic damping, added mass (−M_A·ν̇, Unity
+    /// integrates M_RB) and the added-mass Coriolis wrench −C_A(ν)ν, all in body axes. The boat plant uses
+    /// <see cref="MarineHydrodynamics"/> instead and disables this at runtime unless --crane-roboboat-legacy-physics
+    /// is given.
     /// </summary>
-    public class FossenDynamics : MonoBehaviour {
+    public class FossenDynamics : MonoBehaviour, ICraneEpisodeResettable {
         [Header("Features")]
         [SerializeField] private bool Damping = true;
         [SerializeField] private bool AddedMass = true;
@@ -47,14 +48,14 @@ namespace Sim.Physics.Water.Dynamics {
         [SerializeField, Tooltip("Yaw")] private float Nrr = 30.0f;
 
         private const int nStates = 6;
-        private float[,] Cor = new float[nStates, nStates];
-        private float[,] Ma = new float[nStates, nStates];
         private float[,] D = new float[nStates, nStates];
         private float[] state = new float[nStates];
         private float[] statePrev = new float[nStates];
-        private float[] stateDot = new float[nStates];
+        private bool havePrev;   // false until a tick has recorded statePrev: no finite-difference impulse on the first tick
 
         private IPhysicsBody body;
+
+        public int ResetPriority => 0;
 
         void OnValidate() {
             if (GetComponent<Rigidbody>() == null && GetComponent<ArticulationBody>() == null)
@@ -70,138 +71,79 @@ namespace Sim.Physics.Water.Dynamics {
             else throw new MissingComponentException($"{name} requires a Rigidbody or ArticulationBody!");
         }
 
-        private void Start() {
-            Ma[0, 0] = XdotU;
-            Ma[1, 1] = YdotV;
-            Ma[2, 2] = ZdotW;
-            Ma[3, 3] = KdotP;
-            Ma[4, 4] = MdotQ;
-            Ma[5, 5] = NdotR;
-            state = GetState();
-        }
+        private void Start() => havePrev = false;
+
+        public void CaptureEpisodeInitialState() { }
+
+        // A reset moves the body and zeroes its velocities; the next tick must not read that jump as an acceleration.
+        public void ResetEpisode(in CraneEpisodeResetContext context, CraneEpisodeResetPhase phase) => havePrev = false;
 
         private void FixedUpdate() {
             using var marker = CraneProfiler.VehicleDynamics.Auto();
             using var componentMarker = CraneProfiler.VehicleDynamicsFossen.Auto();
-            state = GetState();
-            stateDot = GetStateDot(state, statePrev, Time.deltaTime);
-            Cor = CalculateCoriolisMatrix(state);
-            D = CalculateDampingMatrix(state);
+            ReadState(state);
+            if (!havePrev) {
+                Array.Copy(state, statePrev, nStates);
+                havePrev = true;
+            }
+            float dt = Time.fixedDeltaTime;   // the physics step (what Time.deltaTime is inside FixedUpdate)
 
             (Vector3 Fd, Vector3 Td) = CalculateDampingForceTorque(state);
-            (Vector3 Fc, Vector3 Tc) = CalculateCoriolisForceTorque(Cor, state);
-            (Vector3 Fma, Vector3 Tma) = CalculateAddedMassForceTorque(Ma, stateDot);
+            (Vector3 Fc, Vector3 Tc) = CalculateCoriolisForceTorque(state);
+            (Vector3 Fma, Vector3 Tma) = CalculateAddedMassForceTorque(state, statePrev, dt);
 
             float DampingFactor = Damping ? 1.0f : 0.0f;
             float CoriolisFactor = Coriolis ? 1.0f : 0.0f;
             float AddedMassFactor = AddedMass ? 1.0f : 0.0f;
 
             // Unity already integrates M_RB, so the added-mass reaction is -M_A * nuDot (total (M_RB + M_A) nuDot = tau).
-            // It was +M_A * nuDot, which made the hull respond (M_RB - M_A) faster than rigid-body (I1 V1).
             Vector3 F = DampingFactor * Fd + CoriolisFactor * Fc - AddedMassFactor * Fma;
             Vector3 T = DampingFactor * Td + CoriolisFactor * Tc - AddedMassFactor * Tma;
 
-            // Convert from right-handed, z-up to left-handed, y-up (Unity's coordinate system)
-            F = new Vector3(-F.y, F.z, F.x); // Switch y and z, negate new y
-            T = new Vector3(T.y, -T.z, -T.x); // Switch y and z, negate new z
+            // Body FLU to Unity's left-handed, y-up body axes. Both are body-frame quantities.
+            F = new Vector3(-F.y, F.z, F.x);
+            T = new Vector3(T.y, -T.z, -T.x);
 
             body.AddRelativeForce(F);
-            body.AddTorque(T);
+            body.AddRelativeTorque(T);
             Array.Copy(state, statePrev, nStates);
         }
 
-        private float[] GetState() {
-            float[] eta = state;
-            Vector3 worldVelocity = body.linearVelocity;
-            Vector3<FLU> localVelocity = transform.InverseTransformDirection(worldVelocity).To<FLU>();
-            Vector3<FLU> localAngularVelocity = -body.angularVelocity.To<FLU>();
-
-            eta[0] = localVelocity.x; //forward velocity
-            eta[1] = localVelocity.y;
-            eta[2] = localVelocity.z;
-
-            eta[3] = localAngularVelocity.x;
-            eta[4] = localAngularVelocity.y;
-            eta[5] = localAngularVelocity.z;
-            return eta;
+        // nu = (u, v, w, p, q, r) in body FLU. Both velocities are taken in the body frame.
+        private void ReadState(float[] eta) {
+            Vector3<FLU> v = transform.InverseTransformDirection(body.linearVelocity).To<FLU>();
+            Vector3<FLU> w = -transform.InverseTransformDirection(body.angularVelocity).To<FLU>();
+            eta[0] = v.x; eta[1] = v.y; eta[2] = v.z;
+            eta[3] = w.x; eta[4] = w.y; eta[5] = w.z;
         }
 
-        private float[] GetStateDot(float[] currentState, float[] previousState, float dt) {
-            float[] retStateDot = new float[6];
-            for (var i = 0; i < nStates; i++) {
-                retStateDot[i] = (currentState[i] - previousState[i]) / dt;
-            }
-            return retStateDot;
-        }
-        private float[,] CalculateCoriolisMatrix(float[] eta) {
-            float[,] C = new float[6, 6];
-            C[0, 5] = YdotV * eta[1];
-            C[1, 5] = XdotU * eta[0];
-            C[5, 0] = YdotV * eta[1];
-            C[5, 1] = YdotV * eta[0];
-            return C;
-        }
-
-        private float[,] CalculateDampingMatrix(float[] eta) {
+        private (Vector3, Vector3) CalculateDampingForceTorque(float[] eta) {
             D[0, 0] = Xu + Xuu * Mathf.Abs(eta[0]);
             D[1, 1] = Yv + Yvv * Mathf.Abs(eta[1]);
             D[2, 2] = Zw + Zww * Mathf.Abs(eta[2]);
             D[3, 3] = Kp + Kpp * Mathf.Abs(eta[3]);
             D[4, 4] = Mq + Mqq * Mathf.Abs(eta[4]);
             D[5, 5] = Nr + Nrr * Mathf.Abs(eta[5]);
-            return D;
-        }
-        private (Vector3, Vector3) CalculateDampingForceTorque(float[] eta) {
-            Vector3 Fd = new(); // Damping force
-            Vector3 Td = new(); // Damping torque
-
-            // Calculating linear damping force
-            for (int i = 0; i < 3; i++) {
-                for (int j = 0; j < 3; j++) {
-                    Fd[i] += D[i, j] * eta[j];
-                }
-            }
-
-            // Calculating angular damping torque
-            for (int i = 0; i < 3; i++) {
-                for (int j = 0; j < 3; j++) {
-                    Td[i] += D[i + 3, j + 3] * eta[j + 3];
-                }
-            }
-
+            var Fd = new Vector3(D[0, 0] * eta[0], D[1, 1] * eta[1], D[2, 2] * eta[2]);
+            var Td = new Vector3(D[3, 3] * eta[3], D[4, 4] * eta[4], D[5, 5] * eta[5]);
             return (-Fd, -Td);
         }
 
-
-        private (Vector3, Vector3) CalculateCoriolisForceTorque(float[,] C, float[] eta) {
-            Vector3 Fc = new();
-            Vector3 Tc = new();
-
-            for (int i = 0; i < 3; i++) {
-                for (int j = 0; j < 6; j++) {
-                    if (j < 3)
-                        Fc[i] += C[i, j] * eta[j];
-                    else
-                        Tc[i] += C[i, j] * eta[j];
-                }
-            }
-
-            return (Fc, Tc);
+        // -C_A(nu) nu for a diagonal M_A (Fossen 2011, eq. 6.43): force -(w x A1 v), moment -(v x A1 v + w x A2 w).
+        // It does no work: nu . (C_A(nu) nu) = 0.
+        private (Vector3, Vector3) CalculateCoriolisForceTorque(float[] eta) {
+            var v = new Vector3(eta[0], eta[1], eta[2]);
+            var w = new Vector3(eta[3], eta[4], eta[5]);
+            var a1v = new Vector3(XdotU * v.x, YdotV * v.y, ZdotW * v.z);
+            var a2w = new Vector3(KdotP * w.x, MdotQ * w.y, NdotR * w.z);
+            return (-Vector3.Cross(w, a1v), -(Vector3.Cross(v, a1v) + Vector3.Cross(w, a2w)));
         }
 
-        private (Vector3, Vector3) CalculateAddedMassForceTorque(float[,] AddedMassMatrix, float[] etaDot) {
-            Vector3 F = new();
-            Vector3 T = new();
-
-            for (int i = 0; i < 3; i++) {
-                for (int j = 0; j < 6; j++) {
-                    if (j < 3)
-                        F[i] += AddedMassMatrix[i, j] * etaDot[j];
-                    else
-                        T[i] += AddedMassMatrix[i, j] * etaDot[j];
-                }
-            }
-
+        // M_A nuDot with nuDot from the last two ticks.
+        private (Vector3, Vector3) CalculateAddedMassForceTorque(float[] eta, float[] etaPrev, float dt) {
+            float k = dt > 0f ? 1f / dt : 0f;
+            var F = new Vector3(XdotU * (eta[0] - etaPrev[0]), YdotV * (eta[1] - etaPrev[1]), ZdotW * (eta[2] - etaPrev[2])) * k;
+            var T = new Vector3(KdotP * (eta[3] - etaPrev[3]), MdotQ * (eta[4] - etaPrev[4]), NdotR * (eta[5] - etaPrev[5])) * k;
             return (F, T);
         }
     }

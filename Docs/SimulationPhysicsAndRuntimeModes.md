@@ -148,11 +148,12 @@ submersion, six-degree-of-freedom actuation, and stronger rotational/heave hydro
 
 - linear and quadratic damping in surge, sway, heave, roll, pitch, and yaw;
 - diagonal added-mass derivatives;
-- a limited Coriolis matrix based on the configured surge/sway terms;
+- the added-mass Coriolis wrench −C_A(ν)ν for that diagonal M_A, which does no work;
 - body-relative linear and angular velocity transformed through ROS FLU conventions.
 
-The implementation estimates acceleration by a fixed-step finite difference and applies the sum
-of enabled damping, Coriolis, and added-mass forces. Coefficients must be identified for the actual
+The implementation estimates acceleration by a fixed-step finite difference (skipped on the first
+tick and after an episode reset, so neither produces an impulse) and applies the sum of enabled
+damping, Coriolis, and added-mass forces in body axes. `PhysicsInvariantTests` guard these laws. Coefficients must be identified for the actual
 vehicle; the defaults are not universal hydrodynamic truth.
 
 `FullOmniController` maps translation plus roll/yaw requests to four horizontal corner thrusters
