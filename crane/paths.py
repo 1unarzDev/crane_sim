@@ -3,7 +3,13 @@
 import os
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent          # the crane_ml checkout
+# The files crane reads at run time, relative to the checkout. A wheel carries them as crane/_root/ in the same
+# layout (setup.py copies them), so a release install (no clone) resolves ROOT there; a checkout is unchanged.
+BUNDLE = ('config', 'bin/heavy', 'docker/bridge', 'crane/sim/t1node.py', 'Tools/Characterization/plant.py',
+          'Tools/Characterization/profiles', 'Tools/Characterization/states')
+CHECKOUT = Path(__file__).resolve().parent.parent
+ROOT = CHECKOUT if (CHECKOUT / 'config' / 'domains').is_dir() else Path(__file__).resolve().parent / '_root'
+IS_CHECKOUT = (ROOT / '.git').exists() or (ROOT / 'Assets').is_dir()    # a clone, or an exported source tree
 CONFIG = ROOT / 'config'
 DOMAINS = CONFIG / 'domains'
 SIM_UP = ROOT / 'Tools' / 'RoboBoat' / 'sim_up'

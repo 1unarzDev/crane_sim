@@ -293,3 +293,28 @@ def test_deploy_venv_plan_reinstalls_without_the_crane_link():
     assert venv_plan({'venv': 'yes', 'link': 'no'}, 'core', False, False)[0] == './install.sh'
     assert venv_plan({'venv': 'no', 'link': 'yes'}, 'core', False, False)[0] == './install.sh'
     assert venv_plan({'venv': 'yes', 'link': 'no'}, 'core', False, True) is None
+
+
+@pytest.mark.skipif(not shutil.which('uv'), reason='uv builds the wheel and its venv')
+def test_a_release_wheel_runs_the_sim_without_a_checkout(tmp_path, home):
+    """The wheel (built through the sdist, as crane build wheel does) carries paths.BUNDLE, so an install with no
+    clone resolves the boat sim; the commands that need the Unity project say so in one line."""
+    dist, venv = tmp_path / 'dist', tmp_path / 'venv'
+    subprocess.run(['uv', 'build', '--quiet', '--out-dir', str(dist), str(ROOT)], check=True, timeout=600)
+    wheel = next(dist.glob('crane-*.whl'))
+    subprocess.run(['uv', 'venv', '--quiet', '--python', sys.executable, str(venv)], check=True)
+    subprocess.run(['uv', 'pip', 'install', '--quiet', '--python', str(venv / 'bin' / 'python'), str(wheel)],
+                   check=True, timeout=600)
+    env = {**_env(home, tmp_path / 'none'), 'PATH': f'{venv / "bin"}{os.pathsep}/usr/bin:/bin'}
+    env.pop('PYTHONPATH', None)
+
+    def crane(*argv):
+        return subprocess.run([str(venv / 'bin' / 'crane'), *argv], capture_output=True, text=True, env=env,
+                              cwd=tmp_path, timeout=120)
+    show = crane('sim', 'up', 'roboboat', '--dry-run')
+    assert show.returncode == 0, show.stderr
+    root = venv.glob('lib/python*/site-packages/crane/_root')
+    assert '--crane-course-config' in show.stdout and 'blastoise-twin.json' in show.stdout
+    assert str(ROOT) not in show.stdout and next(root).is_dir()
+    built = crane('build', 'player')
+    assert built.returncode == 2 and 'needs a source checkout' in built.stderr

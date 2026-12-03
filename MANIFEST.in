@@ -1,0 +1,8 @@
+# The sdist carries crane/paths.py BUNDLE so the wheel built from it can bundle them (setup.py).
+graft config
+include bin/heavy
+graft docker/bridge
+include Tools/Characterization/plant.py
+graft Tools/Characterization/profiles
+graft Tools/Characterization/states
+global-exclude __pycache__ *.pyc
