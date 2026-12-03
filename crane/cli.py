@@ -6,39 +6,44 @@ the noun or after the verb, on commands that take them.
 
 import argparse
 import re
+import shutil
 import sys
 import textwrap
 
 from crane import commands as reg
 from crane import output
 
-TOP = """crane: simulators and experiments for our robots (boat, sub, drones, modular).
+TOP = 'crane: simulators and experiments for our robots (boat, sub, drones, modular).'
 
-Words you will meet:
-  tier         how detailed a simulation is. T0 abstract (no physics) and T1 dynamic (physics) are the
-               light simulators: no graphics, many seeds a second. T2 unity is the full 3-D simulator, run
-               in real time with the robot's own software. --tier takes T0|T1|T2 or abstract|dynamic|unity.
-  ROS          the robot software framework; in T2 the same navigation software as on the boat drives.
-  domain       a kind of robot world (boat, sub, drones, modular, toy); --domain picks one.
-  seed         a number that fixes the random parts (course layout, noise): the same seed, the same run.
-  run          one simulated episode for one seed, saved in its own folder.
-  plant card   a robot's physics numbers (mass, drag, thrust...) measured on the water.
-  bundle       the .tgz file astro saves after a day of testing; crane fit reads it.
-  study        a planned experiment: several settings over many seeds, compared fairly.
-  held-out     seeds kept back for the final test; crane refuses to run them unless you confirm.
-  cluster      the shared pool of compute machines (ours and rented) that runs big studies.
-  astro        the field-testing tool used on the water; crane reads the files it records."""
+GLOSSARY = (
+    ('tier', 'how detailed a simulation is. T0 abstract (no physics) and T1 dynamic (physics) are the light '
+             'simulators: no graphics, many seeds a second. T2 unity is the full 3-D simulator, run in real time with '
+             "the robot's own software. --tier takes T0|T1|T2 or abstract|dynamic|unity."),
+    ('ROS', 'the robot software framework; in T2 the same navigation software as on the boat drives.'),
+    ('domain', 'a kind of robot world (boat, sub, drones, modular, toy); --domain picks one.'),
+    ('seed', 'a number that fixes the random parts (course layout, noise): the same seed, the same run.'),
+    ('run', 'one simulated episode for one seed, saved in its own folder.'),
+    ('plant card', "a robot's physics numbers (mass, drag, thrust...) measured on the water."),
+    ('bundle', 'the .tgz file astro saves after a day of testing; crane fit reads it.'),
+    ('study', 'a planned experiment: several settings over many seeds, compared fairly.'),
+    ('held-out', 'seeds kept back for the final test; crane refuses to run them unless you confirm.'),
+    ('cluster', 'the shared pool of compute machines (ours and rented) that runs big studies.'),
+    ('astro', 'the field-testing tool used on the water; crane reads the files it records.'),
+)
 
-TOP_EXAMPLES = """examples:
-  crane doctor                                            check this computer; says what to run next
-  crane sim up                                            start the 3-D simulator and wait until it is ready
-  crane run --domain toy --seeds 0:3                      simulate seeds 0, 1 and 2 in the light simulator
-  crane run --domain boat --tier T1 --seeds 0:2           the boat's course with physics, seeds 0 and 1
-  crane view --live --domain boat --tier T1 --seed 3      try settings live with sliders in a window
-  crane help                                              every command; crane NOUN VERB --help for one
+EXAMPLES = (
+    ('crane doctor', 'check this computer; says what to run next'),
+    ('crane sim up', 'start the 3-D simulator and wait until it is ready'),
+    ('crane run --domain toy --seeds 0:3', 'simulate seeds 0, 1 and 2 in the light simulator'),
+    ('crane run --domain boat --tier T1 --seeds 0:2', "the boat's course with physics, seeds 0 and 1"),
+    ('crane view --live --domain boat --tier T1 --seed 3', 'try settings live with sliders in a window'),
+    ('crane help', 'every command; crane NOUN VERB --help for one'),
+)
 
-exit codes: 0 ok, 1 something failed (a FAIL verdict too), 2 a mistake in the command or config,
-75 a wait ran out of time"""
+EXIT_CODES = ('exit codes: 0 ok, 1 something failed (a FAIL verdict too), 2 a mistake in the command or config, '
+              '75 a wait ran out of time')
+
+TOP_EXAMPLES = '\n'.join(['examples:', *(f'  {cmd:<56}{what}' for cmd, what in EXAMPLES), '', EXIT_CODES])
 
 FLAG_PARAMS, FLAG_OF, params_of = reg.FLAG_PARAMS, reg.FLAG_OF, reg.params_of
 
@@ -109,12 +114,93 @@ def add_param(parser, param, groups):
     target.add_argument(param.name, **kw)
 
 
-WIDTH = 100
+# ---- help layout: one width for everything, from the terminal ------------------------------------------------
+
+NARROW = 80          # below this, a listing puts each summary under its name
 
 
-def _wrap(text, indent=''):
-    return '\n'.join(textwrap.wrap(text, WIDTH, initial_indent=indent, subsequent_indent=indent,
-                                   break_on_hyphens=False, break_long_words=False))
+def width():
+    """The terminal's columns (COLUMNS wins), 80 when piped, never below 40; no upper cap."""
+    return max(40, shutil.get_terminal_size((80, 24)).columns)
+
+
+def _lines(text, cols, indent='', hang=None):
+    """One paragraph filled to `cols`, continuation lines indented by `hang` (default: `indent`). Words never split at
+    hyphens; a word longer than a whole line (a long path) breaks after a '/' where it can, else where it must."""
+    hang = indent if hang is None else hang
+    text = re.sub(r' (?=[^\w\s]{1,3}(?: |$))', '\0', text)       # a lone '.' or '|' stays with the word before it
+    lines = textwrap.wrap(text, cols, initial_indent=indent, subsequent_indent=hang, break_on_hyphens=False,
+                          break_long_words=False)
+    out = []
+    for line in lines:
+        while len(line) > cols:
+            lead = len(line) - len(line.lstrip(' '))
+            cuts = [i + 1 for i, ch in enumerate(line[:cols]) if ch == '/' and i > lead and re.search(r'\w', line[i:])]
+            cut = cuts[-1] if cuts else cols
+            out.append(line[:cut])
+            line = hang + line[cut:]
+        out.append(line)
+    return [line.replace('\0', ' ') for line in out]
+
+
+def _wrap(text, indent='', hang=None, cols=None):
+    return '\n'.join(_lines(text, cols or width(), indent, hang)) or indent.rstrip()
+
+
+def rows(pairs, indent=2, cols=None):
+    """Name/summary pairs: two columns when wide, the summary under its name when narrow or when a name is longer
+    than its column. Summaries wrap with their continuation lines indented."""
+    cols = cols or width()
+    pad = ' ' * indent
+    if cols < NARROW:
+        return '\n'.join(_wrap(name, pad, pad + '  ', cols) + ('\n' + _wrap(what, pad + '    ', cols=cols) if what else '')
+                         for name, what in pairs)
+    col = min(max(len(n) for n, _ in pairs), cols // 2 - indent - 2)
+    under = ' ' * (indent + col + 2)
+    lines = []
+    for name, what in pairs:
+        if len(name) > col:
+            lines += [_wrap(name, pad, pad + '  ', cols), _wrap(what, under, cols=cols)]
+        else:
+            lines.append(_wrap(what, f'{pad}{name:<{col}}  ', under, cols=cols))
+    return '\n'.join(lines)
+
+
+class Help(argparse.RawDescriptionHelpFormatter):
+    """argparse's layout at our width: option help under the option when narrow, and no splitting at hyphens
+    (so ~/.cache/crane-runs or --allow-dirty stays whole). Descriptions and epilogs arrive already filled."""
+
+    def __init__(self, prog, **kw):
+        cols = width()
+        kw.setdefault('width', cols)
+        kw.setdefault('max_help_position', 30 if cols >= NARROW else 6)
+        super().__init__(prog, **kw)
+
+    def _split_lines(self, text, cols):
+        return _lines(self._whitespace_matcher.sub(' ', text).strip(), cols)
+
+    def _format_usage(self, usage, actions, groups, prefix):
+        text = super()._format_usage(usage, actions, groups, prefix)
+        if all(len(line) <= self._width for line in text.splitlines()):
+            return text
+        # argparse leaves a given usage unwrapped and lets a long group overflow its hanging indent: refill it,
+        # keeping each [...] / (...) group on one line
+        flat, depth = [], 0
+        for ch in ' '.join(re.sub(r'\x1b\[[0-9;]*m', '', text).split()):         # colour off when refilled
+            depth += (ch in '[({') - (ch in '])}')
+            flat.append('\0' if ch == ' ' and depth > 0 else ch)
+        flat = ''.join(flat)
+        head = len(f'usage: {self._prog} ')
+        fits = head <= self._width // 3 and head + max(map(len, flat.split())) <= self._width
+        return _wrap(flat, hang=' ' * (head if fits else 4), cols=self._width).replace('\0', ' ') + '\n\n'
+
+
+def _top():
+    return '\n'.join([_wrap(TOP), '', 'Words you will meet:', rows(GLOSSARY)])
+
+
+def _top_epilog():
+    return '\n'.join(['examples:', rows(EXAMPLES), '', _wrap(EXIT_CODES)])
 
 
 def _description(command):
@@ -128,13 +214,17 @@ def _description(command):
     return '\n\n'.join(_wrap(p) for p in parts)
 
 
+def _example(command):
+    return _wrap(command, '  ', '      ')
+
+
 def _epilog(command):
-    lines = ['example:' if len(command.examples) == 1 else 'examples:', *(f'  {e}' for e in command.examples)]
+    lines = ['example:' if len(command.examples) == 1 else 'examples:', *(_example(e) for e in command.examples)]
     tech = [_wrap(command.details, '  ')] if command.details else []
     if command.raw:
-        tech.append(f'  raw: {command.raw}')
+        tech.append(_wrap(f'raw: {command.raw}', '  ', '      '))
     if command.json:
-        tech.append(f'  --json schema: {command.json}')
+        tech.append(_wrap(f'--json schema: {command.json}', '  ', '      '))
     if tech:
         lines += ['', 'details:', *tech]
     return '\n'.join(lines)
@@ -157,7 +247,7 @@ def _not_yet(command):
 def leaf(sub, name, command, aliases=()):
     parser = sub.add_parser(name, aliases=list(aliases), help=_not_yet(command) + first_sentence(command.summary),
                             description=_description(command), epilog=_epilog(command), usage=_usage(command),
-                            formatter_class=argparse.RawDescriptionHelpFormatter)
+                            formatter_class=Help)
     parser.set_defaults(_command=command)
     groups = {'__required__': set(command.groups)}
     for param in params_of(command):      # a passthrough's are shown in --help; its tool parses them
@@ -168,23 +258,27 @@ def leaf(sub, name, command, aliases=()):
 
 
 def build_parser():
-    ap = argparse.ArgumentParser(prog='crane', description=TOP, epilog=TOP_EXAMPLES,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(prog='crane', description=_top(), epilog=_top_epilog(), formatter_class=Help)
     ap.add_argument('--version', action='version', version=_version())
     sub = ap.add_subparsers(dest='noun', metavar='NOUN')
     for noun in reg.NOUNS:
         if not noun.verbs:
             leaf(sub, noun.name, reg.BY_WORDS[(noun.name,)], noun.aliases)
             continue
-        np = sub.add_parser(noun.name, aliases=list(noun.aliases), description=noun.summary,
+        np = sub.add_parser(noun.name, aliases=list(noun.aliases), description=_wrap(noun.summary),
                             help=('(not yet) ' if all(c.today for c in noun.verbs) else '') + noun.summary,
-                            epilog='examples:\n' + '\n'.join(f'  {c.examples[0]}' for c in noun.verbs),
-                            formatter_class=argparse.RawDescriptionHelpFormatter,
-                            usage=f'crane {noun.name} {{{",".join(c.verb for c in noun.verbs)}}} [ARGS...]')
+                            epilog='examples:\n' + '\n'.join(_example(c.examples[0]) for c in noun.verbs),
+                            formatter_class=Help,
+                            usage=f'crane {noun.name} {_verbs(noun)} [ARGS...]')
         vs = np.add_subparsers(dest='verb', metavar='VERB', prog=f'crane {noun.name}')
         for command in noun.verbs:
             leaf(vs, command.verb, command)
     return ap
+
+
+def _verbs(noun):
+    listed = f'{{{",".join(c.verb for c in noun.verbs)}}}'
+    return listed if len(listed) <= width() - 4 else 'VERB'          # the verbs are listed below it anyway
 
 
 def _version():
@@ -264,14 +358,11 @@ def help_main(args):
     if topic and len(shown) == 1:
         build_parser().parse_args([*shown[0].words, '--help'])
         return output.OK
-    rows = [(c.name, _not_yet(c) + first_sentence(c.summary)) for c in shown]
-    width = max(len(r[0]) for r in rows)
-    for name, summary in rows:
-        print(f'  {name:<{width}}  {summary}')
+    print(rows([(c.name, _not_yet(c) + first_sentence(c.summary)) for c in shown]))
     if topic:
         print('examples:')
         for c in shown:
-            print(f'  {c.examples[0]}')
+            print(_example(c.examples[0]))
     out.next(f'crane {topic[0]} VERB --help' if topic else 'crane NOUN [VERB] --help')
     return output.OK
 
