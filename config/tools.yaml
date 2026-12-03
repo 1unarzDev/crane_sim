@@ -1,0 +1,10 @@
+# What each install component needs on this machine. The install record (crane/install.py) lists the components
+# an install has; crane doctor reports a tool one of them needs and this machine lacks as one line with its fix, so
+# a newer crane can name a tool an older install never had. os: only on those systems; optional: a warning only.
+core:
+  python3: {why: 'runs crane (3.10 or newer)', windows: {exe: python}, hint: {linux: 'your package manager (python3)', windows: 'winget install Python.Python.3.12'}}
+  uv: {why: 'installs and updates crane', optional: true, hint: {linux: 'curl -LsSf https://astral.sh/uv/install.sh | sh', windows: 'winget install astral-sh.uv'}}
+player:
+  zstd: {why: 'unpacks the release player', os: [linux], hint: {linux: 'sudo apt install zstd  (pacman -S zstd, dnf install zstd)'}}
+  docker: {why: 'the ROS side of crane sim (the player itself needs none)', hint: {linux: 'https://docs.docker.com/engine/install/', windows: 'winget install Docker.DockerDesktop'}}
+  xvfb-run: {why: 'headless T2 sims (a window needs none)', os: [linux], optional: true, hint: {linux: 'sudo apt install xvfb  (pacman -S xorg-server-xvfb)'}}

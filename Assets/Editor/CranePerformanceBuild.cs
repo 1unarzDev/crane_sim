@@ -56,12 +56,18 @@ public static class CranePerformanceBuild {
             buildScenes.Add(extraScene.Replace('\\', '/'));
         }
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output)) ?? ".");
+        // development (the default, for local benches and profiling) or release: what members install,
+        // without the on-screen error console, the player-connection listener and debug payloads.
+        string config = ReadArgument("--crane-build-config", "development");
+        if (config != "development" && config != "release")
+            throw new ArgumentException("--crane-build-config is development or release, not " + config);
         var options = new BuildPlayerOptions {
             scenes = buildScenes.ToArray(),
             locationPathName = output,
             target = windows ? BuildTarget.StandaloneWindows64 : BuildTarget.StandaloneLinux64,
-            options = BuildOptions.Development
+            options = config == "release" ? BuildOptions.None : BuildOptions.Development
         };
+        Debug.Log($"CRANE_BUILD_CONFIG {config} target={options.target}");
         BuildReport report;
         WriteCourseGeneratorVersion();
         try { report = BuildPipeline.BuildPlayer(options); }

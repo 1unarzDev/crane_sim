@@ -13,16 +13,21 @@ using UnityEngine.SceneManagement;
 namespace Sim.Performance {
     /// <summary>
     /// Picks and applies the simulation profile for every player launch.
-    /// Precedence: --crane-sim-profile NAME, then a saved manual choice, then auto. Auto runs the
-    /// real scene once per device: per tier warm 3 s, measure 6 s capped (must deliver 97% of the
-    /// cap), then 4 s uncapped (must sustain 1.05x the cap), with real time held and zero stale
-    /// observations in both; steps down a tier on any failure; the result is cached beside the saved choice.
+    /// Precedence: --crane-sim-profile NAME, then a saved manual choice, then auto. Auto never
+    /// benchmarks on the boot path or swaps tiers mid-session: a device starts on the tier its GPU
+    /// suggests (CraneTierPolicy), or on its cached tier. While a device is unsettled, each session
+    /// measures the tier it is on once, after a warm-up long enough for first-use shader compiles:
+    /// 6 s capped (must deliver 97% of the cap), then 4 s uncapped (must sustain 1.05x the cap), with
+    /// real time held and zero stale observations in both. The verdict sets the next boot's tier
+    /// (down on a failure, one up to probe when there is headroom) and is cached beside the saved choice.
     /// --crane-sim-profile NAME --crane-sim-profile-save stores NAME as the manual choice;
     /// saving auto forgets both the manual choice and the cached measurement.
     /// </summary>
     internal sealed class CraneSimProfileSelector : MonoBehaviour {
         internal static readonly string[] Tiers = { "full", "balanced", "minimal" };
-        private const float WarmSeconds = 3f;
+        // First use of each HDRP pipeline state compiles on the render thread; a shorter warm-up
+        // measured those compiles and failed tiers the device can hold.
+        private const float WarmSeconds = 15f;
         private const float MeasureSeconds = 6f;
         // Measured with the frame cap lifted: the tier must sustain 5% above its own cap, so a
         // pass leaves headroom and a capped run never queues work behind the sensors.
@@ -46,6 +51,8 @@ namespace Sim.Performance {
             public string profile;
             public string source;
             public string device;
+            public string ceiling;    // auto: the highest tier measured to fail here ("" none)
+            public bool settled;      // auto: later sessions stop measuring
         }
 
         [Serializable] private sealed class Report {
@@ -71,8 +78,8 @@ namespace Sim.Performance {
         private string tier;
         private string source;
         private CraneSimProfile profile;
-        private bool needsBenchmark;
-        private bool benchmarking;
+        private bool needsMeasure;
+        private string ceiling = "";
         private readonly List<string> benchmarkLines = new();
         private readonly Dictionary<RenderTexture, Vector2Int> baseSizes = new();
         private Report report;
@@ -121,7 +128,11 @@ namespace Sim.Performance {
             else if (requested == null && saved?.source == "manual" &&
                      Array.IndexOf(Tiers, saved.profile) >= 0) Select(saved.profile, "saved");
             else if (requested == null && Application.isEditor) Select("full", "editor-default");
-            else if (cachedAuto) Select(saved.profile, "auto-cache");
+            else if (cachedAuto) {
+                Select(saved.profile, "auto-cache");
+                ceiling = saved.ceiling ?? "";
+                needsMeasure = !saved.settled && !unattended || measure;
+            }
             else if (unattended && !measure) {
                 // Unattended runs must be reproducible and never spend seconds benchmarking.
                 Select(Tiers[0], "unattended-default");
@@ -130,10 +141,12 @@ namespace Sim.Performance {
                     "--crane-sim-profile-measure.");
             }
             else {
-                Select(Tiers[0], "auto-benchmark");
-                needsBenchmark = true;
+                int start = CraneTierPolicy.StartTier(Tiers, SystemInfo.graphicsDeviceVendor,
+                    SystemInfo.graphicsDeviceName, SystemInfo.graphicsMemorySize);
+                Select(Tiers[start], "auto-device");
+                needsMeasure = true;
             }
-            if (cachedAuto && source != "auto-cache" && !needsBenchmark &&
+            if (cachedAuto && source != "auto-cache" &&
                 Array.IndexOf(Tiers, tier) < Array.IndexOf(Tiers, saved.profile))
                 Debug.LogWarning($"CRANE_SIM_PROFILE {tier} is above the {saved.profile} tier " +
                     "measured for this device; it may not hold its frame cap or real time.");
@@ -143,8 +156,7 @@ namespace Sim.Performance {
         private void Select(string name, string why) {
             tier = name;
             source = why;
-            profile = Resources.Load<CraneSimProfile>("SimProfiles/" +
-                char.ToUpperInvariant(name[0]) + name.Substring(1));
+            profile = Resources.Load<CraneSimProfile>("SimProfiles/" + Capitalized(name));
             if (profile == null) {
                 Fail($"Sim profile asset SimProfiles/{name} is missing from Resources.");
                 return;
@@ -189,51 +201,52 @@ namespace Sim.Performance {
             if (profile == null) return;
             if (!string.IsNullOrEmpty(requestedScene) &&
                 !scene.name.Equals(requestedScene, StringComparison.OrdinalIgnoreCase)) return;
-            if (needsBenchmark) {
-                needsBenchmark = false;
-                benchmarking = true;
-                StartCoroutine(Benchmark());
-            }
             ApplyScene();
+            if (needsMeasure) {
+                needsMeasure = false;
+                StartCoroutine(MeasureForNextBoot());
+            }
         }
 
-        private IEnumerator Benchmark() {
-            for (int i = Array.IndexOf(Tiers, tier); ; i++) {
-                // Phase 1, as shipped (capped): the cap must actually be delivered, since sensor
-                // spikes overrun frames that an uncapped average hides.
-                yield return new WaitForSecondsRealtime(WarmSeconds);
-                Measurement capped = default;
-                yield return Measure(MeasureSeconds, m => capped = m);
-                bool pass = capped.Fps >= MinDeliveredFraction * profile.FrameRateCap &&
-                    capped.Rtf >= MinRealTimeFactor && capped.Stale == 0;
-                // Phase 2, cap lifted: headroom of 5% above the cap.
-                Measurement open = default;
-                if (pass) {
-                    Application.targetFrameRate = -1;
-                    yield return new WaitForSecondsRealtime(1f);
-                    yield return Measure(UncappedSeconds, m => open = m);
-                    pass = open.Fps >= MinFrameRateMargin * profile.FrameRateCap &&
-                        open.Rtf >= MinRealTimeFactor && open.Stale == 0;
-                }
-                string line = $"{Tiers[i]} capped fps={capped.Fps:F1} cap={profile.FrameRateCap} " +
-                    $"rtf={capped.Rtf:F3} stale={capped.Stale} uncapped fps={open.Fps:F1} " +
-                    $"need={MinFrameRateMargin * profile.FrameRateCap:F1} stale={open.Stale} " +
-                    (pass ? "pass" : "fail");
-                Debug.Log($"CRANE_SIM_PROFILE_BENCHMARK {line}");
-                benchmarkLines.Add(line);
-                if (pass || i == Tiers.Length - 1) {
-                    if (!pass) Debug.LogWarning("CRANE_SIM_PROFILE no tier holds its frame cap " +
-                        "and real time on this device; staying on minimal.");
-                    break;
-                }
-                Select(Tiers[i + 1], "auto-benchmark");
-                ApplyScene();
+        /// <summary>One measurement of the tier this session runs on; the verdict only changes
+        /// what the next boot starts on (CraneTierPolicy.Next).</summary>
+        private IEnumerator MeasureForNextBoot() {
+            yield return new WaitForSecondsRealtime(WarmSeconds);
+            int current = Array.IndexOf(Tiers, tier);
+            // Phase 1, as shipped (capped): the cap must actually be delivered, since sensor
+            // spikes overrun frames that an uncapped average hides.
+            Measurement capped = default;
+            yield return Measure(MeasureSeconds, m => capped = m);
+            bool pass = capped.Fps >= MinDeliveredFraction * profile.FrameRateCap &&
+                capped.Rtf >= MinRealTimeFactor && capped.Stale == 0;
+            // Phase 2, cap lifted: headroom of 5% above the cap, and the probe-up evidence.
+            Measurement open = default;
+            if (pass) {
+                Application.targetFrameRate = -1;
+                yield return new WaitForSecondsRealtime(1f);
+                yield return Measure(UncappedSeconds, m => open = m);
+                Application.targetFrameRate = profile.FrameRateCap > 0 ? profile.FrameRateCap : -1;
+                pass = open.Fps >= MinFrameRateMargin * profile.FrameRateCap &&
+                    open.Rtf >= MinRealTimeFactor && open.Stale == 0;
             }
-            Application.targetFrameRate = profile.FrameRateCap > 0 ? profile.FrameRateCap : -1;
-            WriteSaved(Path.Combine(Application.persistentDataPath, SavedFileName), tier, "auto");
-            benchmarking = false;
-            EmitReport();
+            var caps = new int[Tiers.Length];
+            for (int i = 0; i < Tiers.Length; i++)
+                caps[i] = Resources.Load<CraneSimProfile>("SimProfiles/" + Capitalized(Tiers[i]))
+                    ?.FrameRateCap ?? 0;
+            CraneTierPolicy.Decision next = CraneTierPolicy.Next(current, pass, open.Fps,
+                Array.IndexOf(Tiers, ceiling), caps);
+            string line = $"{tier} capped fps={capped.Fps:F1} cap={profile.FrameRateCap} " +
+                $"rtf={capped.Rtf:F3} stale={capped.Stale} uncapped fps={open.Fps:F1} " +
+                $"need={MinFrameRateMargin * profile.FrameRateCap:F1} stale={open.Stale} " +
+                $"{(pass ? "pass" : "fail")}; next boot {Tiers[next.Next]} ({next.Why})";
+            Debug.Log($"CRANE_SIM_PROFILE_MEASURED {line}");
+            benchmarkLines.Add(line);
+            WriteSaved(Path.Combine(Application.persistentDataPath, SavedFileName), Tiers[next.Next],
+                "auto", next.Ceiling >= 0 ? Tiers[next.Ceiling] : "", next.Settled);
         }
+
+        private static string Capitalized(string name) =>
+            char.ToUpperInvariant(name[0]) + name.Substring(1);
 
         private struct Measurement {
             public double Fps, Rtf;
@@ -305,7 +318,7 @@ namespace Sim.Performance {
                     water.caustics = false;
                 }
             if (!profile.Spectator) CraneRuntimeOptions.DisableSpectatorRendering();
-            if (!benchmarking) EmitReport();
+            EmitReport();
         }
 
         /// <summary>A requested rate with no sensor (or no private Hz field) behind it did nothing.</summary>
@@ -409,13 +422,15 @@ namespace Sim.Performance {
             }
         }
 
-        private static void WriteSaved(string path, string name, string why) {
+        private static void WriteSaved(string path, string name, string why, string ceiling = "",
+                                       bool settled = false) {
             try {
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 // Concurrent players write whole files: temp name per process, then rename.
                 string temp = $"{path}.{System.Diagnostics.Process.GetCurrentProcess().Id}.tmp";
                 File.WriteAllText(temp, JsonUtility.ToJson(new Saved {
-                    profile = name, source = why, device = DeviceSignature()
+                    profile = name, source = why, device = DeviceSignature(), ceiling = ceiling,
+                    settled = settled
                 }, true));
                 try {
                     if (File.Exists(path)) File.Replace(temp, path, null);

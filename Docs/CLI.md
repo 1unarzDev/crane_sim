@@ -1585,6 +1585,7 @@ Build the simulator program, the docker images or the Python package.
 
 ```sh
 crane build player --tarball
+crane build player --target windows --config release --tarball
 ```
 
 Build the 3-D simulator program (no window) from this checkout, labelled with the code version.
@@ -1596,12 +1597,14 @@ Needs this project's Unity editor installed, and waits its turn for Unity. --ski
 | Param | Type | Description |
 |---|---|---|
 | `--tarball` | bool | Also pack it into one file to copy to other computers. |
+| `--target` | str | Which computers it runs on. One of `linux`, `windows`. (default `linux`) |
+| `--config` | str | development keeps the profiler hooks and error console for local benches; release is what members install. One of `development`, `release`. (default `development`) |
 | `--skip-unity` | bool | Label and pack an existing build only. |
 | `--editor` | path | The Unity editor to use (default UNITY_EDITOR, else the project's version). |
 | `--builds` | path | The builds folder (default Builds in this checkout). |
 | `--dry-run` | bool | Show the Unity command; build nothing. |
 
-Details: Builds the headless Linux player through heavy unity and stamps Builds/CRANE-Worker/crane-build-manifest.json with the source commit; --tarball writes Builds/crane-player-<commit12>-linux-x86_64.tar.zst and its .sha256.
+Details: Builds the player through heavy unity and stamps Builds/CRANE-Worker/crane-build-manifest.json (Builds/CRANE-Worker-Windows/ for --target windows) with the source commit; --tarball writes Builds/crane-player-<commit12>-linux-x86_64.tar.zst (windows: -windows-x86_64.zip) and its .sha256. --config release drops the Development flag: no on-screen error console, no player-connection listener; releases ship it.
 
 ### crane build images
 

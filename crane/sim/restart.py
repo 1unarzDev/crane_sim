@@ -18,8 +18,9 @@ import subprocess
 import sys
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
-from crane.sim import config, world
+from crane.sim import config, psocache, world
 from crane.sim.config import SimError
 
 WHAT = ('nav', 'ros', 'player')
@@ -234,11 +235,16 @@ def _read_port(run):
 def with_display(t2, argv, mode):
     """The saved player argv with its display wrapper swapped for MODE (window or headless); the rest unchanged."""
     try:
-        nice = argv.index('nice')
         env = argv.index('env')
-    except ValueError:
+        if 'nice' in argv:                                   # a launch saved before the player ran un-niced
+            at = argv.index('nice') + 3
+        elif 'xvfb-run' in argv:                             # env -u WAYLAND_DISPLAY SDL.. xvfb-run -a -s SCREEN exe
+            at = argv.index('xvfb-run') + 4
+        else:                                                # env SDL_VIDEODRIVER=x11 exe
+            at = env + 2
+        exe, args = argv[at], argv[at + 1:]
+    except (ValueError, IndexError):
         raise SimError('the saved player launch has no display wrapper to swap; crane sim up --fresh', 2) from None
-    exe, args = argv[nice + 3], argv[nice + 4:]
     return world.launch_cmd(t2, argv[:env], mode, exe, args)
 
 
@@ -274,9 +280,11 @@ def player(cfg, t2, run, as_json=False, mode=None):
     for p in [*run.glob('player*.log'), run / truth]:
         p.unlink(missing_ok=True)
     mode = world._read(run / 'mode') or 'headless'
+    psocache.sync(world._read(run / 'player.path'))
     proc = world.spawn_player(run, argv, f'{me} {mode}')
     limit = config.ready_s(t2)
-    _say(f'player queued on heavy unity ({mode}), waiting up to {limit} s for the course', as_json)
+    queued = 'queued on heavy unity' if argv and Path(argv[0]).name == 'heavy' else 'starting'
+    _say(f'player {queued} ({mode}), waiting up to {limit} s for the course', as_json)
     outcome = world.wait_course(t2, run, proc, limit)
     stamp = _record(run, 'player')
     if outcome == 'exited':

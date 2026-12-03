@@ -53,7 +53,7 @@ import sys
 import time
 
 KINDS = ('unity', 'sim', 'preview')   # slot classes; the preview always has one slot
-POLL_S = 20
+POLL_S = 2             # a waiter re-checks slots and memory this often (each pass reads /proc and lock files only)
 RESERVE_TTL_S = 120   # a reserved entry (heavy probe --reserve) expires this long after its last probe
 HOLD_S = 60           # a slot held for a reserved key is released if the key's job has not started by then
 BYPASS_MAX_S = 1800   # an oldest waiter stuck on memory may be bypassed once, until it has waited this long

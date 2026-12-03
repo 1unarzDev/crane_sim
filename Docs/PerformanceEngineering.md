@@ -93,13 +93,17 @@ Selection, highest precedence first:
 2. A saved manual choice: add `--crane-sim-profile-save` to store the named tier in
    `<persistentDataPath>/crane-sim-profile.json`; `--crane-sim-profile auto --crane-sim-profile-save`
    forgets it (and the cached measurement).
-3. Auto: the cached result for this device (CPU model, core count, GPU, graphics API), or else a
-   measurement in the real scene. Per tier: warm 3 s, measure 6 s capped (must deliver 97% of the
-   cap), then 4 s with the cap lifted (must sustain 1.05x the cap). Both need a real-time factor of
-   at least 0.95 and zero stale observations; any failure steps down a tier. Measuring takes about
-   14 s per tier tried (14 s on a fast machine, 42 s worst case). Unattended launches
-   (`-batchmode`, `--crane-worker`, `--crane-benchmark`) never measure: they use the cached tier or
-   Full and log `CRANE_SIM_PROFILE_UNATTENDED`; add `--crane-sim-profile-measure` to measure anyway.
+3. Auto, never on the boot path: the cached tier for this device (CPU model, core count, GPU,
+   graphics API), else a start tier from the GPU (`CraneTierPolicy`: integrated or software GPUs and
+   under 3.5 GB VRAM start lowest, under 7 GB start Balanced, else Full). Until a device settles, each
+   session measures the tier it runs on once, after a 15 s warm-up (first-use shader compiles): 6 s
+   capped (must deliver 97% of the cap), then 4 s with the cap lifted (must sustain 1.05x the cap),
+   both with a real-time factor of at least 0.95 and zero stale observations. The verdict only sets the
+   next boot: a failure steps down and marks that tier as this device's ceiling; a pass with 1.5x the
+   higher tier's cap uncapped tries one tier up; otherwise it settles. Sessions never switch tiers to
+   measure. Unattended launches (`-batchmode`, `--crane-worker`, `--crane-benchmark`) never measure:
+   they use the cached tier or Full and log `CRANE_SIM_PROFILE_UNATTENDED`; add
+   `--crane-sim-profile-measure` to measure anyway.
    `Tools/Bench/run_worker.sh` (`CRANE_SIM_PROFILE`) pins `full` by default. Concurrent players write the cache atomically.
 
 Warnings: forcing a tier above the cached auto tier, `--crane-sim-profile-save` without a profile,
@@ -111,8 +115,8 @@ The editor without the flag uses the saved choice or Full and never measures. Ad
 of the selected tier with `--crane-sim-set "CameraHz=10,Spectator=false"` (field names as in the
 table; `FrameRateCap=0` uncaps); the assets stay untouched. Every launch logs
 `CRANE_SIM_PROFILE_RESOLVED {json}` with the effective values and their source
-(`cli`, `saved`, `auto-cache`, `auto-benchmark`, `editor-default`), plus one
-`CRANE_SIM_PROFILE_BENCHMARK` line per measured tier.
+(`cli`, `saved`, `auto-cache`, `auto-device`, `editor-default`), plus a
+`CRANE_SIM_PROFILE_MEASURED` line with the verdict and the next boot's tier when a session measures.
 
 `--crane-sim-profile headless` is rejected (exit 3): buoyancy, hydrodynamics and LiDAR water
 culling query HDRP water, which needs a graphics device. A graphics-free tier needs a CPU water

@@ -1,4 +1,5 @@
-"""crane build player: the headless Linux player build, its manifest stamp and its release tarball."""
+"""crane build player: the player build (Linux or Windows, development or release), its manifest stamp and its release
+archive (a .tar.zst for Linux, a .zip for Windows, both holding CRANE-Worker/)."""
 
 import hashlib
 import json
@@ -8,12 +9,21 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
 from crane import paths
 
 EXECUTE_METHOD = 'CranePerformanceBuild.BuildLinuxWorker'
+# What each player target is called in Unity, in CranePerformanceBuild, in Builds/ and in release asset names.
+TARGETS = {
+    'linux': {'unity': 'StandaloneLinux64', 'crane': 'linux64', 'dir': 'CRANE-Worker', 'exe': 'CRANE.x86_64',
+              'asset': 'linux-x86_64'},
+    'windows': {'unity': 'StandaloneWindows64', 'crane': 'windows64', 'dir': 'CRANE-Worker-Windows',
+                'exe': 'CRANE.exe', 'asset': 'windows-x86_64'},
+}
+CONFIGS = ('development', 'release')
 # Left out of the tarball: debug symbols and Burst's do-not-ship folder (the player runs without them).
 LEAVE_OUT = re.compile(r'(_s\.debug$|_BurstDebugInformation_DoNotShip)')
 
@@ -34,10 +44,13 @@ def source_state(repo=paths.ROOT):
     return git('rev-parse', 'HEAD').strip(), bool(git('status', '--porcelain', '--untracked-files=no').strip())
 
 
-def unity_command(editor, log, commit, dirty, project=paths.ROOT):
+def unity_command(editor, log, commit, dirty, project=paths.ROOT, target='linux', config='development'):
+    t = TARGETS[target]
     return [str(paths.HEAVY), 'unity', str(editor), '-batchmode', '-nographics', '-quit',
-            '-projectPath', str(project), '-buildTarget', 'StandaloneLinux64', '-executeMethod', EXECUTE_METHOD,
-            '-logFile', str(log), '--crane-source-commit', commit, '--crane-source-dirty', str(dirty).lower()]
+            '-projectPath', str(project), '-buildTarget', t['unity'], '-executeMethod', EXECUTE_METHOD,
+            '-logFile', str(log), '--crane-source-commit', commit, '--crane-source-dirty', str(dirty).lower(),
+            '--crane-build-target', t['crane'], '--crane-build-config', config,
+            '--crane-build-output', f"Builds/{t['dir']}/{t['exe']}"]
 
 
 def stamp_manifest(build_dir, commit, dirty):
@@ -49,18 +62,30 @@ def stamp_manifest(build_dir, commit, dirty):
     return manifest
 
 
-def make_tarball(build_dir, out_dir, commit):
-    """out_dir/crane-player-<commit12>-linux-x86_64.tar.zst (zstd when found, else .tar.gz) holding
-    build_dir as CRANE-Worker/, and its .sha256 (sha256sum format). Returns the tarball's path."""
+def archive_name(commit, target='linux', zst=True):
+    """crane-player-<commit12>-<os>-x86_64 plus .tar.zst / .tar.gz (Linux) or .zip (Windows)."""
+    ext = 'zip' if target == 'windows' else f'tar.{"zst" if zst else "gz"}'
+    return f"crane-player-{commit[:12]}-{TARGETS[target]['asset']}.{ext}"
+
+
+def make_tarball(build_dir, out_dir, commit, target='linux'):
+    """out_dir/<archive_name> holding build_dir as CRANE-Worker/ (Linux: .tar.zst when zstd is found, else .tar.gz;
+    Windows: .zip, which Windows opens itself), and its .sha256 (sha256sum format). Returns the archive's path."""
     build_dir, out_dir = Path(build_dir), Path(out_dir)
     zstd = shutil.which('zstd')
-    out = out_dir / f'crane-player-{commit[:12]}-linux-x86_64.tar.{"zst" if zstd else "gz"}'
+    out = out_dir / archive_name(commit, target, zst=bool(zstd))
     tmp = out.with_name(out.name + '.part')
 
     def keep(info):
         return None if LEAVE_OUT.search(info.name) else info
 
-    if zstd:
+    if target == 'windows':
+        with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+            for f in sorted(build_dir.rglob('*')):
+                rel = f.relative_to(build_dir).as_posix()
+                if not LEAVE_OUT.search(rel) and (f.is_file() or f.is_dir()):
+                    z.write(f, f'CRANE-Worker/{rel}')
+    elif zstd:
         with open(tmp, 'wb') as sink:
             proc = subprocess.Popen([zstd, '-q', '-T0', '-19', '-c'], stdin=subprocess.PIPE, stdout=sink)
             with tarfile.open(fileobj=proc.stdin, mode='w|') as tar:
@@ -82,13 +107,14 @@ def make_tarball(build_dir, out_dir, commit):
 
 def main(args):
     builds = Path(args.builds).resolve() if args.builds else paths.BUILDS
-    build_dir = builds / paths.PLAYER_BUILD.name
+    target, config = getattr(args, 'target', None) or 'linux', getattr(args, 'config', None) or 'development'
+    build_dir = builds / TARGETS[target]['dir']
     commit, dirty = source_state()
     if not args.skip_unity:
         editor = Path(args.editor) if args.editor else editor_path()
         stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
         log = builds / 'logs' / f'build-player-{stamp}.log'
-        cmd = unity_command(editor, log, commit, dirty)
+        cmd = unity_command(editor, log, commit, dirty, target=target, config=config)
         print('crane build player: ' + ' '.join(cmd))
         if args.dry_run:
             return 0
@@ -107,7 +133,7 @@ def main(args):
     print(f'crane build player: stamped {build_dir}/crane-build-manifest.json (sourceCommit {commit[:12]}, '
           f'sourceDirty {str(dirty).lower()})')
     if args.tarball:
-        out = make_tarball(build_dir, builds, commit)
+        out = make_tarball(build_dir, builds, commit, target)
         print(f'crane build player: {out} ({out.stat().st_size / 1e6:.1f} MB) and {out.name}.sha256')
     return 0
 
@@ -117,9 +143,9 @@ def main(args):
 DOCKERFILES = {'core': 'Dockerfile.core', 'gpu': 'Dockerfile.gpu', 'sim': 'Dockerfile.sim'}
 
 
-def newest_tarball(builds=paths.BUILDS):
-    """The newest crane-player-*.tar.* in builds that has its .sha256, or None."""
-    found = sorted((p for p in Path(builds).glob('crane-player-*-linux-x86_64.tar.*')
+def newest_tarball(builds=paths.BUILDS, target='linux'):
+    """The newest player archive of target in builds that has its .sha256, or None."""
+    found = sorted((p for p in Path(builds).glob(f"crane-player-*-{TARGETS[target]['asset']}.*")
                     if not p.name.endswith('.sha256') and p.with_name(p.name + '.sha256').is_file()),
                    key=lambda p: p.stat().st_mtime)
     return found[-1] if found else None

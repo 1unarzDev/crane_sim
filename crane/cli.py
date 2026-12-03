@@ -11,7 +11,7 @@ import sys
 import textwrap
 
 from crane import commands as reg
-from crane import output
+from crane import output, paths
 
 TOP = 'crane: simulators and experiments for our robots (boat, sub, drones, modular).'
 
@@ -294,6 +294,10 @@ def _leading_flags(argv):
     return flags
 
 
+# Nouns that work on the Unity project or the source itself; a release install (a wheel) has neither.
+CHECKOUT_ONLY = ('build', 'bench', 'deploy')
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     leading = _leading_flags(argv)
@@ -316,6 +320,10 @@ def main(argv=None):
     if command is None:
         build_parser().parse_args(argv[:2])          # an unknown verb: argparse names the choices, exit 2
         return output.USAGE
+    if command.noun in CHECKOUT_ONLY and not paths.IS_CHECKOUT:
+        return output.Output().fail(' '.join(command.words), 'needs a source checkout (this is a release install)',
+                                    'git clone https://github.com/1unarzDev/crane_sim && cd crane_sim && ./install.sh',
+                                    output.USAGE)
     words = len(command.words)
     rest = argv[words:]
     bad = leading - set(command.flags)

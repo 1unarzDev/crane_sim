@@ -28,7 +28,8 @@ crane doctor
 crane sim up roboboat-high
 ```
 
-`crane help` lists every command. Without an install, `bin/crane` runs this checkout.
+To run the sim without a checkout, use `install.sh --release` ([install](Docs/Install.md)). `crane help` lists
+every command. Without an install, `bin/crane` runs this checkout.
 
 Docs: [CLI](Docs/CLI.md) · [install](Docs/Install.md) · [engine](Docs/Engine.md) ·
 [physics and modes](Docs/SimulationPhysicsAndRuntimeModes.md) · [performance](Docs/PerformanceEngineering.md) ·

@@ -3,7 +3,13 @@
 import os
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent          # the crane_ml checkout
+# The files crane reads at run time, relative to the checkout. A wheel carries them as crane/_root/ in the same
+# layout (setup.py copies them), so a release install (no clone) resolves ROOT there; a checkout is unchanged.
+BUNDLE = ('config', 'bin/heavy', 'docker/bridge', 'crane/sim/t1node.py', 'Tools/Characterization/plant.py',
+          'Tools/Characterization/profiles', 'Tools/Characterization/states')
+CHECKOUT = Path(__file__).resolve().parent.parent
+ROOT = CHECKOUT if (CHECKOUT / 'config' / 'domains').is_dir() else Path(__file__).resolve().parent / '_root'
+IS_CHECKOUT = (ROOT / '.git').exists() or (ROOT / 'Assets').is_dir()    # a clone, or an exported source tree
 CONFIG = ROOT / 'config'
 DOMAINS = CONFIG / 'domains'
 SIM_UP = ROOT / 'Tools' / 'RoboBoat' / 'sim_up'
@@ -23,8 +29,18 @@ def player_candidates():
     """Players in the order sim_up tries them, then the installed ones (crane update, crane deploy): current, prev."""
     out = [Path(p) for p in [os.environ.get('CRANE_PLAYER')] if p]
     out += [PLAYER_BUILD / 'CRANE.x86_64', HOME / '.cache' / 'crane-phase1' / 'player' / 'CRANE.x86_64']
-    out += [PLAYER_STORE / link / 'CRANE.x86_64' for link in ('current', 'prev')]
-    return out
+    out += [store_player(link) for link in ('current', 'prev')]
+    return [p for p in out if p]
+
+
+def store_player(link='current'):
+    """The player executable a store link names (a symlink, or a Windows pointer file), else None."""
+    p = PLAYER_STORE / link
+    exe = 'CRANE.exe' if os.name == 'nt' else 'CRANE.x86_64'
+    if p.is_file() and not p.is_symlink():
+        name = p.read_text().strip()
+        return PLAYER_STORE / name / exe if name else None
+    return p / exe
 
 
 def fit_out(bundle):

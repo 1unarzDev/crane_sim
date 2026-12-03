@@ -409,15 +409,18 @@ commands:
     summary: Build the 3-D simulator program (no window) from this checkout, labelled with the code version.
     level: setup
     notes: Needs this project's Unity editor installed, and waits its turn for Unity. --skip-unity only re-labels and packs a build you already have.
-    details: Builds the headless Linux player through heavy unity and stamps Builds/CRANE-Worker/crane-build-manifest.json with the source commit; --tarball writes Builds/crane-player-<commit12>-linux-x86_64.tar.zst and its .sha256.
+    details: "Builds the player through heavy unity and stamps Builds/CRANE-Worker/crane-build-manifest.json (Builds/CRANE-Worker-Windows/ for --target windows) with the source commit; --tarball writes Builds/crane-player-<commit12>-linux-x86_64.tar.zst (windows: -windows-x86_64.zip) and its .sha256. --config release drops the Development flag: no on-screen error console, no player-connection listener; releases ship it."
     params:
       - {name: "--tarball", type: bool, description: Also pack it into one file to copy to other computers.}
+      - {name: "--target", default: linux, choices: [linux, windows], description: Which computers it runs on.}
+      - {name: "--config", default: development, choices: [development, release], description: development keeps the profiler hooks and error console for local benches; release is what members install.}
       - {name: "--skip-unity", type: bool, description: Label and pack an existing build only.}
       - {name: "--editor", type: path, default: auto, description: "The Unity editor to use (default UNITY_EDITOR, else the project's version)."}
       - {name: "--builds", type: path, description: The builds folder (default Builds in this checkout).}
       - {name: "--dry-run", type: bool, description: Show the Unity command; build nothing.}
     examples:
       - crane build player --tarball
+      - crane build player --target windows --config release --tarball
 
   - name: crane deploy
     run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane deploy

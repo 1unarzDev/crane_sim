@@ -9,6 +9,7 @@ a tmux server or another container.
 
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -17,7 +18,7 @@ import time
 from pathlib import Path
 
 from crane import paths, player as resolver
-from crane.sim import config, t1
+from crane.sim import config, psocache, t1
 from crane.sim.config import PROG, SimError
 
 
@@ -126,6 +127,7 @@ def state(cfg, t2, run):
         'current': current or None, 'current_text': _current_text(t2, current) if current else None,
         'restarted': _read(run / 'restarted') or None,
         'logs': [str(run / n) for n in ((t1.LOG, 'ros.log') if is_t1 else ('player.log', 'player-stdout.log', 'ros.log'))],
+        'errors': None if is_t1 else log_errors(log),
         'next': nxt,
     }
 
@@ -140,6 +142,25 @@ def other_instances(t2):
             found.append({'instance': i, 'tier': 'T1' if _read(path / 'tier') == 'T1' else 'T2',
                           'ros_domain_id': _read(path / 'domain') or None, 'container': container})
     return found
+
+
+ERROR_LINE = re.compile(r'\b[A-Z]\w*Exception\b|^(?:Error|ERROR)\b')
+
+
+def log_errors(path, top=1):
+    """{'lines', 'kinds', 'top': [(count, text)]}: the error and exception lines of a player log, grouped with their
+    numbers blanked (a release player never shows them on screen; status names them in one line)."""
+    kinds = {}
+    try:
+        with open(path, errors='replace') as f:
+            for line in f:
+                if ERROR_LINE.search(line) and not line.startswith('ROS-TCP: '):   # expected retries
+                    key = re.sub(r'\d+(\.\d+)?', 'N', line.strip())[:120]
+                    kinds[key] = kinds.get(key, 0) + 1
+    except OSError:
+        return {'lines': 0, 'kinds': 0, 'top': []}
+    ranked = sorted(((n, k) for k, n in kinds.items()), reverse=True)
+    return {'lines': sum(kinds.values()), 'kinds': len(kinds), 'top': ranked[:top]}
 
 
 def status_lines(s):
@@ -170,6 +191,11 @@ def status_lines(s):
     if s.get('restarted'):
         lines.append(f"  restarted: {s['restarted']}")
     lines.append(f"  logs:      {'  '.join(s['logs'])}")
+    e = s.get('errors') or {}
+    if e.get('lines'):
+        n, text = e['top'][0]
+        lines.append(f"  errors:    {e['lines']} in player.log, {e['kinds']} kind{'s' if e['kinds'] > 1 else ''} "
+                     f"(most: {text} x{n}); crane sim logs")
     if s.get('instance'):
         lines.insert(1, f"  instance:  {s['instance']}")
     for o in s.get('instances') or []:
@@ -221,6 +247,8 @@ def down(cfg, t2, run, as_json=False, stream=None):
         except ValueError:
             pass
         (run / 'player.pid').unlink(missing_ok=True)
+    if _read(run / 'player.path'):
+        psocache.sync(_read(run / 'player.path'))  # keep what this player compiled beyond the next reboot
     container = (t2.get('ros') or {}).get('container')
     try:
         if container:
@@ -291,13 +319,14 @@ def docker_args(t2, run, d, port, img, nav=None):
 
 
 def launch_cmd(t2, guard, mode, player, args):
-    """guard + the display wrapper + nice + the player: what runs in the player's own process group."""
+    """guard + the display wrapper + the player: what runs in the player's own process group. The player runs at
+    normal priority: on a few-core machine a niced player lost its boot to the ROS stack starting beside it."""
     width, height = (t2.get('screen') or [1280, 720])[:2]
     view = ['env', 'SDL_VIDEODRIVER=x11']   # the owner's display (XWayland under Wayland)
     if mode == 'headless':                 # only xvfb's display: with WAYLAND_DISPLAY set, SDL would pick Wayland
         view = ['env', '-u', 'WAYLAND_DISPLAY', 'SDL_VIDEODRIVER=x11', 'xvfb-run', '-a', '-s',
                 f'-screen 0 {width}x{height}x24']
-    return [*guard, *view, 'nice', '-n', '10', player, *args]
+    return [*guard, *view, player, *args]
 
 
 def _tail(path, n=20):
@@ -410,26 +439,144 @@ def up(cfg, t2, run, o):
         (run / name).write_text(f'{value}\n')
     remember(run, o)
     pair_state(cfg, o, say)
+    phases = Phases(say)
+
+    # 1. the player, in its own process group (pid == pgid). It goes first: it builds the course without ROS and
+    # its connector retries until the endpoint listens. On a shared host it queues on heavy unity, and the ROS side
+    # waits for that admission so the stack's memory never counts against the player's own.
+    argv = launch_cmd(t2, guard, mode, player, args)
+    save_argv(run, 'player.argv', argv)
+    psocache.sync(player)                         # last boot's compiled pipeline states, if /tmp lost them
+    proc = spawn_player(run, argv, f'{me} {mode}')
+    stop = lambda: down(cfg, t2, run, stream=sys.stderr if as_json else None)   # noqa: E731
+    if guard:
+        say(f'player queued on heavy unity ({mode})')
+        if wait_admitted(run, proc) == 'exited':
+            _tail(run / 'player-stdout.log')
+            stop()
+            raise SimError(f'the player exited before it started, see {run}/player-stdout.log', 1)
+        phases.mark('queue (heavy)')
+
+    # 2. the ROS side, beside the booting player
+    endpoint = None
     if container:
-        start_ros(t2, run, d, port, img, nav, container, say, me)
+        try:
+            start_ros(t2, run, d, port, img, nav, container, say, me, wait=False)
+        except SimError:
+            stop()
+            raise
+        endpoint = (port, container, int(ros.get('endpoint_s', 60)))
+        phases.mark('ROS container')
     else:
         say('no ROS side (--stack none): the player runs alone')
 
-    # 2. the player, through heavy unity, in its own process group (pid == pgid)
-    argv = launch_cmd(t2, guard, mode, player, args)
-    save_argv(run, 'player.argv', argv)
-    proc = spawn_player(run, argv, f'{me} {mode}')
+    # 3. both ready: the endpoint listening and the course built (each with its stated timeout)
     limit = config.ready_s(t2)
-    say(f'player queued on heavy unity ({mode}), waiting up to {limit} s for the course')
-    outcome = wait_course(t2, run, proc, limit)
+    say(f'player starting ({mode}), waiting up to {limit} s for the course')
+    outcome = wait_ready(t2, run, proc, limit, endpoint, phases)
     if outcome == 'exited':
         _tail(run / 'player-stdout.log')
-        down(cfg, t2, run, stream=sys.stderr if as_json else None)
+        stop()
         raise SimError(f'the player exited, see {run}/player.log', 1)
+    if outcome == 'ros-exited':
+        _tail(run / 'ros.log')
+        stop()
+        raise SimError(f'the ROS side exited, see {run}/ros.log', 1)
+    if outcome == 'no-endpoint':
+        stop()
+        raise SimError(f'no endpoint on port {port} in {endpoint[2]} s, see {run}/ros.log', 1)
     if outcome == 'timeout':
-        down(cfg, t2, run, stream=sys.stderr if as_json else None)
+        stop()
         raise SimError(f'course not ready in {limit} s, see {run}/player.log and {run}/player-stdout.log', 1)
+    phases.report()
     return status(cfg, t2, run, as_json)
+
+
+class Phases:
+    """Wall time of each step of an up, printed as one closing line: where a slow boot went."""
+
+    def __init__(self, say):
+        self.say = say
+        self.t0 = self.last = time.monotonic()
+        self.steps = []
+
+    def mark(self, name):
+        now = time.monotonic()
+        self.steps.append((name, now - self.last))
+        self.last = now
+
+    def report(self):
+        steps = ', '.join(f'{n} {s:.1f}' for n, s in self.steps)
+        self.say(f'ready in {time.monotonic() - self.t0:.1f} s' + (f' ({steps})' if steps else ''))
+
+
+ADMITTED = ('slot', 'acquired'), ('grant', 'from the coordinator')
+
+
+def wait_admitted(run, proc, poll=0.2):
+    """Until heavy admits the player (its 'slot N acquired' or 'grant ... from the coordinator' line, or the player's
+    own log appears): 'admitted' or 'exited'. No timeout here: heavy has its own (HEAVY_WAIT_S)."""
+    while True:
+        text = _read(run / 'player-stdout.log')
+        if (run / 'player.log').exists() or any(all(w in line for w in words)
+                                                for line in text.splitlines() if line.startswith('heavy:')
+                                                for words in ADMITTED):
+            return 'admitted'
+        if proc.poll() is not None:
+            return 'exited'
+        time.sleep(poll)
+
+
+def wait_ready(t2, run, proc, limit, endpoint, phases, poll=0.2):
+    """The course marker in the player log and (with ENDPOINT = (port, container, seconds)) the endpoint listening,
+    whichever comes first: 'ready', 'exited', 'ros-exited', 'no-endpoint' or 'timeout'. The player log is read from
+    where the last poll stopped."""
+    marker, t0 = t2.get('ready_marker') or '', time.monotonic()
+    log, course = LogTail(run / 'player.log'), not marker
+    listening_ = endpoint is None
+    last_check = 0.0
+    while True:
+        if not course and marker in log.read():
+            course = True
+            phases.mark('course built')
+        if not listening_:
+            port, container, endpoint_s = endpoint
+            if listening(port):
+                listening_ = True
+                phases.mark('ROS endpoint')
+            elif time.monotonic() - last_check >= 2:      # docker inspect is slow: every 2 s
+                last_check = time.monotonic()
+                if not ros_up(container):
+                    return 'ros-exited'
+            if not listening_ and time.monotonic() - t0 >= endpoint_s:
+                return 'no-endpoint'
+        if course and listening_:
+            return 'ready'
+        if proc.poll() is not None:
+            return 'exited'
+        if time.monotonic() - t0 >= limit:
+            return 'timeout'
+        time.sleep(poll)
+
+
+class LogTail:
+    """A growing log read from where the last read stopped (a marker split across reads is still found)."""
+
+    def __init__(self, path, keep=4096):
+        self.path, self.keep, self.pos, self.tail = Path(path), keep, 0, ''
+
+    def read(self):
+        try:
+            with open(self.path, 'rb') as f:
+                if f.seek(0, 2) < self.pos:      # truncated or replaced: start again
+                    self.pos, self.tail = 0, ''
+                f.seek(self.pos)
+                new = f.read().decode('utf-8', 'replace')
+                self.pos = f.tell()
+        except OSError:
+            return self.tail
+        self.tail = (self.tail + new)[-max(self.keep, len(new) + self.keep):]
+        return self.tail
 
 
 def pair_state(cfg, o, say, card=None):
@@ -454,8 +601,8 @@ def pair_state(cfg, o, say, card=None):
         say(f'robot state: {dest} paired with {what}' + (f' (was kept as {backup.name})' if backup else ''))
 
 
-def start_ros(t2, run, d, port, img, nav, container, say, me):
-    """1. the ROS side, logged to the state dir; wait for its endpoint (stated timeout)."""
+def start_ros(t2, run, d, port, img, nav, container, say, me, wait=True):
+    """The ROS side, logged to the state dir; with WAIT, wait for its endpoint (stated timeout)."""
     ros = t2.get('ros') or {}
     subprocess.run(['docker', 'rm', '-f', container], capture_output=True, timeout=60)
     prepare_dirs(t2, run)
@@ -467,6 +614,8 @@ def start_ros(t2, run, d, port, img, nav, container, say, me):
         last = (out.stderr.strip().splitlines() or [''])[-1]
         raise SimError(f'docker run failed (exit {out.returncode}): {last}; check the image: docker image ls {img}', 1)
     say(f'ROS side starting (domain {d}, endpoint port {port}, log {run}/ros.log)')
+    if not wait:
+        return
     limit, t0 = int(ros.get('endpoint_s', 60)), time.monotonic()
     while not listening(port):
         if not ros_up(container):
@@ -474,7 +623,7 @@ def start_ros(t2, run, d, port, img, nav, container, say, me):
             raise SimError(f'the ROS side exited, see {run}/ros.log', 1)
         if time.monotonic() - t0 >= limit:
             raise SimError(f'no endpoint on port {port} in {limit} s, see {run}/ros.log; then {me} down', 1)
-        time.sleep(1)
+        time.sleep(0.2)
 
 
 def remember(run, o):
@@ -674,20 +823,19 @@ def spawn_player(run, argv, who):
     return proc
 
 
-def wait_course(t2, run, proc, limit):
-    """Poll once a second until the ready_marker is in the player log: 'ready', 'exited' or 'timeout' after limit s."""
+def wait_course(t2, run, proc, limit, poll=0.2):
+    """Until the ready_marker is in the player log (read where the last poll stopped): 'ready', 'exited' or
+    'timeout' after limit s."""
     marker, t0 = t2.get('ready_marker') or '', time.monotonic()
+    log = LogTail(run / 'player.log')
     while True:
-        try:
-            if marker and marker in (run / 'player.log').read_text(errors='replace'):
-                return 'ready'
-        except OSError:
-            pass
+        if marker and marker in log.read():
+            return 'ready'
         if proc.poll() is not None:
             return 'exited'
         if time.monotonic() - t0 >= limit:
             return 'timeout'
-        time.sleep(1)
+        time.sleep(poll)
 
 
 LOGS = {'player': 'player.log', 'stdout': 'player-stdout.log', 'ros': 'ros.log', 't1': t1.LOG}

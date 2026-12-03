@@ -901,3 +901,22 @@ def test_the_ros_container_gets_loopback_discovery_and_the_stacks_robot_env(stac
     argv = world.docker_args(t2, tmp_path / 'run', 101, 10101, 'img')
     envs = [argv[i + 1] for i, a in enumerate(argv) if a == '-e']
     assert envs[:1 + len(want)] == ['ROS_DOMAIN_ID=101', *want]
+
+
+def test_status_names_the_player_logs_errors_in_one_line(tmp_path):
+    """A release player shows no error console, so status groups player.log's errors and exceptions (numbers
+    blanked) and names the commonest; a clean log adds no line."""
+    log = tmp_path / 'player.log'
+    log.write_text('course ready\nNullReferenceException: Object reference not set (at Boat.cs:12)\n'
+                   'NullReferenceException: Object reference not set (at Boat.cs:40)\nError: shader 7 failed\n'
+                   'ROS-TCP: no endpoint at 127.0.0.1:10101 yet (SocketException: refused); retrying quietly\n')
+    e = world.log_errors(log)
+    assert e['lines'] == 3 and e['kinds'] == 2      # not the quiet ROS-TCP retry and e['top'][0][0] == 2
+    s = {'mode': 'headless', 'vessel': 'sim', 'ros_domain_id': '1', 'port': '10001', 'course': {'ready': False},
+         'player': {'running': True, 'pgid': '9', 'path': 'P'}, 'ros': {'running': False}, 'current_text': None,
+         'logs': [str(log)], 'next': [], 'errors': e}
+    line = [x for x in world.status_lines(s) if x.startswith('  errors:')]
+    assert line == ['  errors:    3 in player.log, 2 kinds (most: NullReferenceException: Object reference not set '
+                    '(at Boat.cs:N) x2); crane sim logs']
+    log.write_text('course ready\n')
+    assert not [x for x in world.status_lines({**s, 'errors': world.log_errors(log)}) if 'errors:' in x]
