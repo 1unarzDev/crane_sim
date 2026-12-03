@@ -19,14 +19,6 @@ PLAYER_STORE = HOME / '.local' / 'share' / 'crane' / 'player'   # <commit12>/ pe
 ASTRO_DOCK = Path(os.environ.get('ASTRO_DOCK', HOME / 'astro_dock'))
 
 
-def research_cli():
-    """The research-cluster CLI: RESEARCH_CLUSTER/bin/research, else ~/research-cluster/bin/research, else None."""
-    for base in (os.environ.get('RESEARCH_CLUSTER'), HOME / 'research-cluster'):
-        if base and (Path(base) / 'bin' / 'research').is_file():
-            return Path(base) / 'bin' / 'research'
-    return None
-
-
 def player_candidates():
     """Players in the order sim_up tries them, then the installed ones (crane update, crane deploy): current, prev."""
     out = [Path(p) for p in [os.environ.get('CRANE_PLAYER')] if p]

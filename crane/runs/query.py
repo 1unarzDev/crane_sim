@@ -223,11 +223,7 @@ def _token():
     for env in ('CRANE_VIEWER_TOKEN', 'CRANE_TOKEN'):
         if os.environ.get(env):
             return os.environ[env].strip()
-    path = Path.home() / '.config' / 'research-cluster' / 'crane-viewer.token'
-    try:
-        return path.read_text().strip()
-    except OSError:
-        return None
+    return None
 
 
 def cluster_rows(study, limit=1000, timeout=5.0):

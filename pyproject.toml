@@ -1,5 +1,5 @@
-# crane: the research and testing CLI over this Unity project (`crane <verb>`, crane/README.md), and the
-# research-cluster plugin: `pip install -e .` registers crane's backends by entry point (crane_backends/__init__.py).
+# crane: the research and testing CLI over this Unity project (`crane <verb>`, crane/README.md), and its worker
+# backends (crane_backends/__init__.py). Job runners other than the built-in local and ssh register under crane.runners.
 [build-system]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "crane"
 version = "0.2.0"
-description = "crane: one CLI for sim and research across domains and tiers; the research-cluster backends"
+description = "crane: one CLI for sim and research across domains and tiers; its worker backends"
 requires-python = ">=3.10"
 dependencies = ["numpy", "pyyaml"]
 
@@ -22,13 +22,6 @@ all = ["crane[fast,gpu,view,field,data,setup]"]
 
 [project.scripts]
 crane = "crane.cli:main"
-
-[project.entry-points."research_cluster.backends"]
-fastsim = "crane_backends.fastsim:ClusterBackend"
-unity = "crane_backends.unity:ClusterBackend"
-theater-render = "crane_backends.theater:ClusterBackend"
-crane-command = "crane_backends.command:ClusterBackend"
-crane-batch = "crane_backends.batch:ClusterBackend"
 
 [tool.setuptools.packages.find]
 include = ["crane*", "crane_backends*", "fastsim*", "theater*", "plantcard*", "judge*", "viewer*", "domains*", "bench*", "engine*"]
@@ -52,7 +45,7 @@ markers = [
     "dotnet: needs the .NET SDK its global.json pins",
     "node: needs node",
     "docker: needs a reachable docker daemon",
-    "cluster: needs research-cluster's crane_cluster (RESEARCH_CLUSTER or ~/research-cluster)",
+    "cluster: needs research-cluster's crane_cluster (RESEARCH_CLUSTER)",
     "display: needs the [view] extra (PySide6, pyqtgraph); renders offscreen",
 ]
 

@@ -37,7 +37,7 @@ def main(argv=None) -> int:
                    'courses/*.json and judge report.json')
     s.add_argument('--host', default='127.0.0.1', help='address to bind (default 127.0.0.1, this machine only)')
     s.add_argument('--port', type=int, default=8765, help='port to listen on (default 8765)')
-    s.add_argument('--remote', help='a coordinator (e.g. https://crane.lunarz.dev) for runs not found locally')
+    s.add_argument('--remote', help='a coordinator (e.g. https://coordinator.example) for runs not found locally')
     s.add_argument('--feed-only', action='store_true', help='hide the local index and judge routes (the dashboard mode)')
     i = sub.add_parser('ingest', help='crane.run/1 records and .ctraj files -> a self-contained board root OUT')
     i.add_argument('src', nargs='+', help='record dirs, .ctraj files, or dirs searched for both')
