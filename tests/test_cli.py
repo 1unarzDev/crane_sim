@@ -68,7 +68,8 @@ def test_the_registry_builds_the_parser_and_every_param_round_trips():
 
 
 @pytest.mark.parametrize('command', reg.COMMANDS, ids=lambda c: ' '.join(c.words))
-def test_every_command_has_help_with_an_example(command, capsys):
+def test_every_command_has_help_with_an_example(command, capsys, monkeypatch):
+    monkeypatch.setenv('COLUMNS', '1000')                                    # content here; layout in test_help
     with pytest.raises(SystemExit) as done:
         cli.main([*command.words, '--help'])
     out = capsys.readouterr().out
@@ -252,7 +253,7 @@ def test_sim_check_ignores_a_stale_log_and_names_what_failed(tmp_path, monkeypat
 def test_bare_sim_prints_help_and_doctor_names_unselected_extras_off(capsys, monkeypatch):
     with pytest.raises(SystemExit) as done:
         cli.main(['sim'])
-    out = capsys.readouterr().out
+    out = ' '.join(capsys.readouterr().out.split())                   # the usage wraps to the terminal
     verbs = ','.join(c.verb for c in reg.noun('sim').verbs)       # the usage follows the registry as verbs are added
     assert done.value.code == 0 and f'crane sim {{{verbs}}} [ARGS...]' in out and 'check' in verbs
     monkeypatch.setattr(doctor, '_found', lambda module: False)

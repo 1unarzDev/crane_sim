@@ -43,8 +43,9 @@ def _exe(path, text):
 
 
 def _free_domain():
-    """A ROS_DOMAIN_ID whose endpoint port (10000 + id) is free, with a socket listening on it (the endpoint)."""
-    for d in range(150, 230):
+    """A ROS_DOMAIN_ID whose endpoint port (10000 + id) is free, with a socket listening on it (the endpoint); in
+    60..99, so instances counting down from it stay in ROS 2's 0..101."""
+    for d in range(60, 100):
         s = socket.socket()
         try:
             s.bind(('127.0.0.1', 10000 + d))
@@ -53,7 +54,7 @@ def _free_domain():
             continue
         s.listen()
         return d, s
-    pytest.skip('no free port in 10150..10229')
+    pytest.skip('no free port in 10060..10099')
 
 
 @pytest.fixture
@@ -78,7 +79,8 @@ def world_env(tmp_path, monkeypatch):
     card.write_text('{}')
     env = {k: v for k, v in os.environ.items()
            if k not in ('ROS_DOMAIN_ID', 'ASTRO_STATE', 'MHSEALS_HARDWARE_CONFIG', 'DISPLAY', 'WAYLAND_DISPLAY',
-                        'ASTRO_PROFILES_CONFIG', 'SIM_UP_VESSEL', 'SIM_UP_READY_S', 'PYTHONPATH')}
+                        'ASTRO_PROFILES_CONFIG', 'SIM_UP_VESSEL', 'SIM_UP_ROBOT', 'ASTRO_ROBOT', 'ASTRO_VESSEL',
+                        'SIM_UP_READY_S', 'PYTHONPATH')}
     env.update(HOME=str(tmp_path / 'home'), SIM_UP_RUN=str(tmp_path / 'run'), ASTRO_DOCK=str(tmp_path / 'dock'),
                ASTRO_PROFILES=str(tmp_path / 'profiles'), ASTRO_IMAGE='dev:1', HEAVY=str(heavy),
                CRANE_PLAYER=str(play), STUB=str(stub), PATH=f'{bin_}{os.pathsep}{os.environ["PATH"]}')
@@ -147,7 +149,8 @@ def test_resolve_gives_the_boat_player_argv_from_the_domain_config(tmp_path):
 
 def test_the_ros_domain_id_is_the_sims_own_never_a_robots(tmp_path, monkeypatch):
     t2 = stacks.apply(player.load_domain('boat'), 'astro')['tiers']['T2']
-    for k in ('ROS_DOMAIN_ID', 'ASTRO_STATE', 'ASTRO_VESSEL', 'MHSEALS_HARDWARE_CONFIG', 'ASTRO_PROFILES', 'SIM_UP_VESSEL'):
+    for k in ('ROS_DOMAIN_ID', 'ASTRO_STATE', 'ASTRO_VESSEL', 'ASTRO_ROBOT', 'MHSEALS_HARDWARE_CONFIG', 'ASTRO_PROFILES',
+              'SIM_UP_VESSEL', 'SIM_UP_ROBOT'):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv('HOME', str(tmp_path))
     monkeypatch.setenv('ASTRO_DOCK', str(tmp_path / 'dock'))
@@ -161,21 +164,43 @@ def test_the_ros_domain_id_is_the_sims_own_never_a_robots(tmp_path, monkeypatch)
     assert config.domain_id(t2) == 7                                   # the dock's profiles, last line wins
     (tmp_path / 'profiles.env').write_text('ASTRO_PROFILES=/elsewhere\nASTRO_PROFILES=~/mine\n')
     assert config.domain_id(t2) == 9                                   # profiles.env, ~ expanded
-    # astro on the boat's vessel (astro crane on the operator laptop) exports the robot's domain and state
+    # astro on the boat (astro crane on the operator laptop) exports the robot's domain and state
     monkeypatch.setenv('ROS_DOMAIN_ID', '42')
     monkeypatch.setenv('ASTRO_STATE', '~/.config/mhseals/hardware.yaml')
-    monkeypatch.setenv('ASTRO_VESSEL', 'blastoise')
-    assert config.domain_id(t2) == 9                                   # not trusted: it is not the sim vessel's
-    monkeypatch.setenv('ASTRO_VESSEL', 'sim')
+    monkeypatch.setenv('ASTRO_ROBOT', 'blastoise')
+    assert config.domain_id(t2) == 9                                   # not trusted: it is not the sim robot's
+    monkeypatch.setenv('ASTRO_ROBOT', 'sim')
     monkeypatch.setenv('ROS_DOMAIN_ID', '12')
-    assert config.domain_id(t2) == 12                                  # astro's export for the sim vessel is
+    assert config.domain_id(t2) == 12                                  # astro's export for the sim robot is
+    monkeypatch.delenv('ASTRO_ROBOT')
+    monkeypatch.setenv('ASTRO_VESSEL', 'sim')
+    assert config.domain_id(t2) == 12                                  # and under its old name (vessel_env)
     monkeypatch.setenv('ROS_DOMAIN_ID', '42')
-    with pytest.raises(config.SimError, match="ROS domain 42 is the blastoise vessel's"):
+    with pytest.raises(config.SimError, match="ROS domain 42 is the blastoise robot's"):
         config.domain_id(t2)                                           # a robot's domain, never
+    monkeypatch.setenv('ROS_DOMAIN_ID', '102')
+    with pytest.raises(config.SimError, match=r'ROS domain 102 is outside 0\.\.101'):
+        config.domain_id(t2)                                           # above ROS 2's safe range
     for k in ('ROS_DOMAIN_ID', 'ASTRO_VESSEL', 'ASTRO_STATE'):
         monkeypatch.delenv(k)
+    try:                                                               # instances count down from the base
+        config.set_instance(1)
+        assert config.domain_id(t2) == 8
+        config.set_instance(10)
+        with pytest.raises(config.SimError, match=r'ROS domain -1 is outside 0\.\.101 \(instance 10'):
+            config.domain_id(t2)
+        (tmp_path / 'mine' / 'squirtle').mkdir()
+        (tmp_path / 'mine' / 'squirtle' / 'network.env').write_text('ROS_DOMAIN_ID=8\n')
+        config.set_instance(1)
+        with pytest.raises(config.SimError, match="ROS domain 8 is the squirtle robot's"):
+            config.domain_id(t2)                                       # an explicit instance on a robot's: refused
+        for n, want in ((1, 7), (100, 4)):                             # a hashed cluster name: the n-th free one
+            config.set_instance(n, hashed=True)
+            assert config.domain_id(t2) == want
+    finally:
+        config.set_instance(None)
     monkeypatch.setenv('ASTRO_PROFILES', str(tmp_path / 'none'))
-    with pytest.raises(config.SimError, match='none/sim/network.env: the sim vessel profile names'):
+    with pytest.raises(config.SimError, match='none/sim/network.env: the sim robot profile names'):
         config.domain_id(t2)                                           # a named profile set must have the sim
     (tmp_path / 'none' / 'sim').mkdir(parents=True)
     (tmp_path / 'none' / 'sim' / 'network.env').write_text('ROS_DOMAIN_ID=\n')
@@ -774,13 +799,13 @@ def test_instances_are_parallel_worlds_with_their_own_domain_container_and_state
         assert sim.main(['up', '--tier', 'T1', '--world', 'pool', '--instance', str(n)]) == 0, capsys.readouterr()
         out = capsys.readouterr().out
         argv = (stub / f'docker_run.sim_up_ros_{n}.argv').read_text().splitlines()
-        assert f'ROS_DOMAIN_ID={base + n}' in argv and (run / str(n) / 'domain').read_text().strip() == str(base + n)
-        assert f'ROS_DOMAIN_ID={base + n} astro on sim' in out and '  instance:  ' + str(n) in out
+        assert f'ROS_DOMAIN_ID={base - n}' in argv and (run / str(n) / 'domain').read_text().strip() == str(base - n)
+        assert f'ROS_DOMAIN_ID={base - n} astro on sim' in out and '  instance:  ' + str(n) in out
         assert f'{run}/{n}:{run}/{n}' in argv
     assert (run / '1' / 'domain').read_text() != (run / '2' / 'domain').read_text()
     assert sim.main(['status']) == 0
     listed = capsys.readouterr().out
-    assert f'instance 1: T1, ROS_DOMAIN_ID {base + 1}, container sim_up_ros_1 running' in listed
+    assert f'instance 1: T1, ROS_DOMAIN_ID {base - 1}, container sim_up_ros_1 running' in listed
     assert 'instance 2: T1' in listed
     assert sim.main(['down', '--instance', '1']) == 0
     assert not (stub / 'running.sim_up_ros_1').exists() and (stub / 'running.sim_up_ros_2').exists()
@@ -810,12 +835,12 @@ def test_instances_are_parallel_worlds_with_their_own_domain_container_and_state
             monkeypatch.setenv(k, v)
         sim._take_instance(flag)
         assert config.instance() == want
-    monkeypatch.setenv('CRANE_ISOLATION_ID', 'trial-0007')
+    monkeypatch.setenv('CRANE_ISOLATION_ID', 'trial-0011')
     sim._take_instance([])
-    assert 1 <= config.instance() <= 100
+    assert config.instance() == 4                                       # crc32 % 100 + 1
     monkeypatch.setenv('CRANE_PORT_BASE', '20000')
     cfg, t2 = config.domain('boat')
-    assert config.port_base(t2) + config.domain_id(t2) == 20000 + base + config.instance()
+    assert config.port_base(t2) + config.domain_id(t2) == 20000 + base - config.instance()
     monkeypatch.delenv('CRANE_ISOLATION_ID')
     sim._take_instance([])
 
@@ -857,3 +882,22 @@ def test_up_clears_a_world_whose_player_exited(world_env):
     assert rc == 0, (out, err)
     assert "player has exited; taking its ROS side" in out + err
     _sh([str(shim), 'down'], env)
+
+
+
+@pytest.mark.parametrize('stack, discovery, want', [
+    ('astro', None, ['ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST', 'ASTRO_ROBOT=sim']),
+    ('bridge', None, ['ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST']),          # no robot_env: no robot name
+    ('astro', 'SUBNET', ['ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET', 'ASTRO_ROBOT=sim']),
+    ('astro', 'none', ['ASTRO_ROBOT=sim'])])
+def test_the_ros_container_gets_loopback_discovery_and_the_stacks_robot_env(stack, discovery, want, tmp_path,
+                                                                            monkeypatch):
+    t2 = stacks.apply(player.load_domain('boat'), stack)['tiers']['T2']
+    if discovery:
+        t2 = {**t2, 'ros': {**t2['ros'], 'discovery': discovery}}
+    for k in ('SIM_UP_ROBOT', 'SIM_UP_VESSEL'):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv('ASTRO_DOCK', str(tmp_path))
+    argv = world.docker_args(t2, tmp_path / 'run', 101, 10101, 'img')
+    envs = [argv[i + 1] for i, a in enumerate(argv) if a == '-e']
+    assert envs[:1 + len(want)] == ['ROS_DOMAIN_ID=101', *want]

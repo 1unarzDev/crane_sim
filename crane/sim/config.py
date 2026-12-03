@@ -1,8 +1,8 @@
 """Where crane sim's settings come from: the environment, the host tooling's profiles, the domain config.
 
-The domain's ``tiers.T2.host`` block (laid in by the stack, crane/sim/stacks.py) names the host tooling the world stands in for (its checkout, its vessel
+The domain's ``tiers.T2.host`` block (laid in by the stack, crane/sim/stacks.py) names the host tooling the world stands in for (its checkout, its robot
 profiles, the env that marks a ROS_DOMAIN_ID as its own, its heavy guard and its up command); ``tiers.T2.ros.image``
-names the image env. crane's own env: SIM_UP_VESSEL, SIM_UP_RUN (~/.cache/sim_up), SIM_UP_READY_S, CRANE_PLAYER,
+names the image env. crane's own env: SIM_UP_ROBOT (SIM_UP_VESSEL, its old name), SIM_UP_RUN (~/.cache/sim_up), SIM_UP_READY_S, CRANE_PLAYER,
 HEAVY (default crane's bin/heavy; ``none`` runs bare), CRANE_SIM_AS (the name messages carry; the sim_up shim sets it).
 """
 
@@ -52,7 +52,7 @@ def run_dir():
     return state_base() / str(n) if n else state_base()
 
 
-_INSTANCE = {'n': None}
+_INSTANCE = {'n': None, 'hashed': False}
 
 
 def instance():
@@ -60,8 +60,10 @@ def instance():
     return _INSTANCE['n']
 
 
-def set_instance(value):
-    """Set the instance from --instance or CRANE_SIM_INSTANCE (a whole number; 0 or None is the default world)."""
+def set_instance(value, hashed=False):
+    """Set the instance from --instance or CRANE_SIM_INSTANCE (a whole number; 0 or None is the default world);
+    hashed: it was hashed from a CRANE_ISOLATION_ID name, so its domain is picked among the free ones."""
+    _INSTANCE['hashed'] = bool(hashed)
     if value in (None, ''):
         _INSTANCE['n'] = None
         return
@@ -75,14 +77,16 @@ def set_instance(value):
 
 
 def env_instance():
-    """The instance the environment names: CRANE_SIM_INSTANCE, else the cluster worker's CRANE_ISOLATION_ID (a whole
-    number, else its text hashed to 1..100), else None."""
+    """(instance, hashed) the environment names: CRANE_SIM_INSTANCE, else the cluster worker's CRANE_ISOLATION_ID (a
+    whole number, else its text hashed to 1..100, hashed True), else (None, False)."""
     if os.environ.get('CRANE_SIM_INSTANCE'):
-        return os.environ['CRANE_SIM_INSTANCE']
+        return os.environ['CRANE_SIM_INSTANCE'], False
     iso = (os.environ.get('CRANE_ISOLATION_ID') or '').strip()
     if not iso:
-        return None
-    return iso if iso.isdigit() and int(iso) >= 1 else zlib.crc32(iso.encode()) % 100 + 1
+        return None, False
+    if iso.isdigit() and int(iso) >= 1:
+        return iso, False
+    return zlib.crc32(iso.encode()) % 100 + 1, True
 
 
 def port_base(t2):
@@ -301,8 +305,38 @@ def _t2_domains():
     return found
 
 
-def vessel(t2):
-    return os.environ.get('SIM_UP_VESSEL') or t2.get('vessel') or 'sim'
+def robot(t2):
+    """The robot profile the sim stands for: SIM_UP_ROBOT, else the stack's ``robot`` (``vessel``, its old name),
+    else sim. SIM_UP_VESSEL is the old name of SIM_UP_ROBOT."""
+    return (os.environ.get('SIM_UP_ROBOT') or os.environ.get('SIM_UP_VESSEL') or t2.get('robot') or t2.get('vessel')
+            or 'sim')
+
+
+def robot_envs(t2):
+    """The host's env vars that name its selected robot: host.robot_env, then host.vessel_env (its old name)."""
+    host = _host(t2)
+    return [v for v in dict.fromkeys((host.get('robot_env'), host.get('vessel_env'))) if v]
+
+
+DISCOVERY = 'LOCALHOST'
+
+
+def discovery(t2):
+    """The ROS side's ROS_AUTOMATIC_DISCOVERY_RANGE: ros.discovery, else LOCALHOST (a sim on a robot's network stays
+    on loopback); ros.discovery none or '' leaves it to the image."""
+    value = (t2.get('ros') or {}).get('discovery', DISCOVERY)
+    return None if value in (None, '', 'none') else str(value)
+
+
+def container_env(t2):
+    """The robot env the ROS container gets beside its domain: the discovery range, and the robot's name under
+    host.robot_env when the stack declares one (so the host tooling inside resolves the sim robot)."""
+    out = []
+    if discovery(t2):
+        out.append(f'ROS_AUTOMATIC_DISCOVERY_RANGE={discovery(t2)}')
+    if _host(t2).get('robot_env'):
+        out.append(f"{_host(t2)['robot_env']}={robot(t2)}")
+    return out
 
 
 def profiles_root(t2):
@@ -326,29 +360,40 @@ def _hint(t2, how):
     return f' ({how} {up})' if up else ''
 
 
+MAX_DOMAIN = 101       # ROS 2's domains on Linux are 0..101 (and 215..232); above, the DDS ports collide
+
+
 def domain_id(t2):
-    """The sim's ROS_DOMAIN_ID: the sim's base plus the instance number. Never a robot's: a domain that a robot
-    vessel profile names is refused, whatever the environment says."""
+    """The sim's ROS_DOMAIN_ID: the sim's base minus the instance number (instance 0 is the base, 101 by default;
+    then 100, 99, ...), so every instance stays in 0..101. Never a robot's: a domain that another robot profile
+    names is refused, whatever the environment says."""
     n = instance() or 0
     if n:
         try:
-            d = _base_domain(t2, trust=False) + n      # the profile's base, so an instance's export is not counted twice
+            base = _base_domain(t2, trust=False)        # the profile's base, so an instance's export is not counted twice
         except SimError:
-            d = _base_domain(t2) + n
+            base = _base_domain(t2)
+        d = base - n
+        if _INSTANCE['hashed']:     # a cluster job's hashed name: the n-th free domain below the base, never refused
+            robots = robot_domains(t2)
+            free = [x for x in range(min(base, MAX_DOMAIN + 1) - 1, -1, -1) if x not in robots]
+            d = free[(n - 1) % len(free)] if free else d
     else:
         d = _base_domain(t2)
+    if not 0 <= d <= MAX_DOMAIN:
+        raise SimError(f'ROS domain {d} is outside 0..{MAX_DOMAIN}' + (f' (instance {n} counts down from the base)'
+                       if n else '') + ': use a lower instance, or a base of at most 101')
     robots = robot_domains(t2)
     if d in robots:
-        raise SimError(f'ROS domain {d} is the {robots[d]} vessel\'s: the sim never shares a robot\'s domain; '
+        raise SimError(f'ROS domain {d} is the {robots[d]} robot\'s: the sim never shares a robot\'s domain; '
                        f'run it as {_host(t2).get("up") or "crane sim up"} (or unset ROS_DOMAIN_ID)')
     return d
 
 
 def _trusted_export(t2):
-    """An exported ROS_DOMAIN_ID counts only when the host tooling exported it for the sim vessel itself
-    (host.vessel_env, e.g. ASTRO_VESSEL=sim); a shell on a robot's vessel exports the robot's domain."""
-    var = _host(t2).get('vessel_env')
-    return bool(var) and os.environ.get(var) == vessel(t2)
+    """An exported ROS_DOMAIN_ID counts only when the host tooling exported it for the sim robot itself (one of
+    host.robot_env / vessel_env names it); a shell on a real robot exports that robot's domain."""
+    return any(os.environ.get(var) == robot(t2) for var in robot_envs(t2))
 
 
 def _profiles_named(t2):
@@ -373,8 +418,8 @@ def _network_domain(path):
 
 
 def robot_domains(t2):
-    """{ROS_DOMAIN_ID: vessel} of every other vessel profile in the host's profile set ({} without one)."""
-    root, own = profiles_root(t2), vessel(t2)
+    """{ROS_DOMAIN_ID: robot} of every other robot profile in the host's profile set ({} without one)."""
+    root, own = profiles_root(t2), robot(t2)
     out = {}
     try:
         files = sorted(root.glob('*/network.env')) if root and root.is_dir() else []
@@ -399,19 +444,19 @@ def crane_domain_base():
 
 
 def _base_domain(t2, trust=True):
-    """The exported ROS_DOMAIN_ID when the host tooling exported it for the sim vessel (host.vessel_env), else the
-    sim vessel profile's network.env, else (no profile set on this machine) crane's own base (config/sim.yaml)."""
+    """The exported ROS_DOMAIN_ID when the host tooling exported it for the sim robot (host.robot_env), else the
+    sim robot profile's network.env, else (no profile set on this machine) crane's own base (config/sim.yaml)."""
     d = os.environ.get('ROS_DOMAIN_ID') or ''
     if trust and d and _trusted_export(t2):
         if not d.isdigit():
             raise SimError(f'ROS_DOMAIN_ID={d} is not a number{_hint(t2, "it is exported by")}')
         return int(d)
-    name, root = vessel(t2), profiles_root(t2)
+    name, root = robot(t2), profiles_root(t2)
     if root is None or (not root.is_dir() and not _profiles_named(t2)):
         return crane_domain_base()                     # crane on its own: no host tooling here
     f = root / name / 'network.env'
     if not f.is_file():
-        raise SimError(f"no {f}: the {name} vessel profile names the sim's ROS_DOMAIN_ID{_hint(t2, 'or run it as')}")
+        raise SimError(f"no {f}: the {name} robot profile names the sim's ROS_DOMAIN_ID{_hint(t2, 'or run it as')}")
     found = _network_domain(f)
     if found is None:
         raise SimError(f'{f} has no ROS_DOMAIN_ID: add ROS_DOMAIN_ID=N to it')

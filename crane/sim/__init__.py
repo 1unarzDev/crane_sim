@@ -44,10 +44,10 @@ course's ready_s (300 s, SIM_UP_READY_S). --json: progress on stderr, the status
 up --dry-run prints the resolved player argv and the ROS side's docker run, and starts nothing.
 Exit 0 ok, 1 the world failed or is not ready, 2 usage or config, 75 a restart timed out waiting.
 
-Environment: ROS_DOMAIN_ID (counted only when tiers.T2.host.vessel_env names the sim vessel, e.g. ASTRO_VESSEL=sim;
-else the sim vessel profile's network.env under tiers.T2.host.profiles; else config/sim.yaml ros_domain_base; a robot
-vessel's domain is always refused), the image env (tiers.T2.ros.image.env),
-SIM_UP_VESSEL, SIM_UP_RUN (~/.cache/sim_up), SIM_UP_READY_S, CRANE_PLAYER, HEAVY (none: bare).
+Environment: ROS_DOMAIN_ID (counted only when tiers.T2.host.robot_env names the sim robot, e.g. ASTRO_ROBOT=sim;
+else the sim robot profile's network.env under tiers.T2.host.profiles; else config/sim.yaml ros_domain_base; instance
+N counts down from it; another robot's domain is always refused), the image env (tiers.T2.ros.image.env),
+SIM_UP_ROBOT (SIM_UP_VESSEL), SIM_UP_RUN (~/.cache/sim_up), SIM_UP_READY_S, CRANE_PLAYER, HEAVY (none: bare).
 """
 
 import argparse
@@ -224,9 +224,9 @@ def _take_instance(rest):
         else:
             out.append(word)
             i += 1
-    value = value if value is not None else config.env_instance()
+    value, hashed = (value, False) if value is not None else config.env_instance()
     _AUTO['on'] = str(value).strip() == 'auto'
-    config.set_instance(None if _AUTO['on'] else value)
+    config.set_instance(None if _AUTO['on'] else value, hashed)
     return out
 
 
@@ -413,7 +413,8 @@ def _small_verb(verb, o):
         d = config.domain_id(t2)
         port = config.port_base(t2) + d
     print(f'export ROS_DOMAIN_ID={d}')
-    print('export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST')
+    if config.discovery(t2):
+        print(f'export ROS_AUTOMATIC_DISCOVERY_RANGE={config.discovery(t2)}')
     if t2.get('tier') != 'T1':                           # a T1 world has no ROS-TCP endpoint
         print(f'export CRANE_SIM_ENDPOINT={(t2.get("ros") or {}).get("ip") or "127.0.0.1"}:{port}')
     if config.instance():

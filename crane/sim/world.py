@@ -116,7 +116,8 @@ def state(cfg, t2, run):
     return {
         **extra,
         'instance': n, 'nav_args': read_nav(run) or None, 'instances': None if n else other_instances(t2),
-        'schema': 'crane.sim.status/1', 'domain': cfg.get('name'), 'mode': _read(run / 'mode') or None, 'vessel': config.vessel(t2),
+        'schema': 'crane.sim.status/1', 'domain': cfg.get('name'), 'mode': _read(run / 'mode') or None,
+        'robot': config.robot(t2), 'vessel': config.robot(t2),           # vessel: robot's old name, one release
         'ros_domain_id': _read(run / 'domain') or None, 'port': _read(run / 'port') or None,
         'player': {'running': player_up, 'pgid': _read(run / 'player.pid') if player_up else None,
                    'path': _read(run / 'player.path') or None},
@@ -274,6 +275,8 @@ def docker_args(t2, run, d, port, img, nav=None):
     if ros.get('user'):
         a += ['--user', config.subst(ros['user'], **values)]
     a += ['-e', f'ROS_DOMAIN_ID={d}']
+    for e in config.container_env(t2):           # loopback discovery, the sim robot's name; the stack's env may override
+        a += ['-e', e]
     for e in ros.get('env') or []:
         a += ['-e', config.subst(e, **values)]
     for name in ros.get('state_env') or []:      # the exported state path, as seen in the container
@@ -316,7 +319,7 @@ def display_mode(given=None):
 
 def plan(cfg, t2, run, o, mode, current, as_json=False):
     """up --dry-run: the resolved player argv and the ROS side's docker run, and nothing starts. What cannot be
-    resolved on this host (no player, no vessel profile, no image) shows as <...> with its one-line reason."""
+    resolved on this host (no player, no robot profile, no image) shows as <...> with its one-line reason."""
     import shlex
     ros = t2.get('ros') or {}
     problems = []
