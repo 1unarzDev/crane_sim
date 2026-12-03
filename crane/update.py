@@ -381,6 +381,8 @@ def main(args):
                 finally:
                     tarball.unlink(missing_ok=True)
     doc.update(ok=True, steps=[{'part': a, 'step': b, 'detail': c} for a, b, c in rows], player_store=state)
+    if not out.dry_run:
+        _refresh_record(store)
     if out.doc(doc):
         return output.OK
     out.line('crane update' + (' (dry run: nothing changed)' if out.dry_run else '') +
@@ -389,6 +391,15 @@ def main(args):
     out.table(rows)
     out.next('crane update' if out.dry_run else 'crane doctor')
     return output.OK
+
+
+def _refresh_record(store):
+    """Rewrite the install record (same kind and components) after an update; none: an install that never had one.
+    A code update runs in a new process, so the version it records is the one installed when crane next runs."""
+    from crane import install
+    rec = install.read()
+    if rec and Path(store) == paths.PLAYER_STORE:
+        install.write(install.build_record(rec['kind'], rec.get('components') or []))
 
 
 def _install_local(args, out, store):

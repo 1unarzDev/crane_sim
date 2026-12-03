@@ -318,3 +318,58 @@ def test_a_release_wheel_runs_the_sim_without_a_checkout(tmp_path, home):
     assert str(ROOT) not in show.stdout and next(root).is_dir()
     built = crane('build', 'player')
     assert built.returncode == 2 and 'needs a source checkout' in built.stderr
+
+
+@pytest.mark.skipif(not (shutil.which('uv') and shutil.which('zstd') and shutil.which('curl')),
+                    reason='uv, zstd and curl run the release install')
+def test_install_sh_release_installs_the_wheel_player_record_and_desktop_entry_and_leaves_other_cranes(tmp_path,
+                                                                                                      home):
+    """install.sh --release from a local release (CRANE_RELEASES): the wheel as a uv tool, the player into the
+    store, the install record and the desktop entry; a crane already on PATH without a record stops it until
+    --adopt or --bin; a wheel whose sha256 differs is refused."""
+    dist, base = tmp_path / 'dist', tmp_path / 'releases'
+    subprocess.run(['uv', 'build', '--quiet', '--out-dir', str(dist), str(ROOT)], check=True, timeout=600)
+    wheel = next(dist.glob('crane-*.whl'))
+    tarball = _player(tmp_path, 'a' * 40)
+    doc = update.make_release('9.9.9', 'v9.9.9', 'a' * 40, 'U1', player=tarball, wheel=wheel)
+    d = base / 'latest' / 'download'
+    d.mkdir(parents=True)
+    for f in (tarball, wheel):
+        shutil.copy2(f, d / f.name)
+    (d / 'release.json').write_text(json.dumps(doc))
+    real = Path.home()
+    env = {'HOME': str(home), 'PATH': f'{Path(shutil.which("uv")).parent}{os.pathsep}/usr/bin:/bin',
+           'CRANE_RELEASES': str(base), 'UV_CACHE_DIR': os.environ.get('UV_CACHE_DIR', str(real / '.cache' / 'uv')),
+           'UV_PYTHON_INSTALL_DIR': str(real / '.local' / 'share' / 'uv' / 'python'), 'CRANE_PLAYER': ''}
+
+    def install(*argv, path_extra=None):
+        e = dict(env, PATH=f'{path_extra}{os.pathsep}{env["PATH"]}' if path_extra else env['PATH'])
+        return subprocess.run(['bash', str(ROOT / 'install.sh'), '--release', '--yes', *argv], capture_output=True,
+                              text=True, env=e, cwd=tmp_path, timeout=600)
+
+    # a crane on PATH with no record (here a checkout's venv) is left alone until asked
+    other = tmp_path / 'other'
+    (other / '.venv' / 'bin').mkdir(parents=True)
+    (other / 'pyproject.toml').write_text('')
+    (other / '.venv' / 'bin' / 'crane').write_text('#!/bin/sh\necho crane 0.0\n')
+    (other / '.venv' / 'bin' / 'crane').chmod(0o755)
+    stopped = install(path_extra=other / '.venv' / 'bin')
+    assert stopped.returncode == 2 and '(dev)' in stopped.stdout and '--adopt' in stopped.stderr
+    assert not (home / '.local' / 'share' / 'crane').exists()
+
+    done = install()
+    assert done.returncode == 0, done.stdout + done.stderr
+    record = json.loads((home / '.local' / 'share' / 'crane' / 'install.json').read_text())
+    assert record['kind'] == 'release' and record['components'] == ['core', 'player']
+    assert record['player']['name'] == 'a' * 12 and record['tools']['zstd']['path']
+    assert (home / '.local' / 'share' / 'crane' / 'player' / 'current' / 'CRANE.x86_64').is_file()
+    entry = (home / '.local' / 'share' / 'applications' / 'crane.desktop').read_text()
+    assert f'Exec={home}/.local/bin/crane sim up --display window' in entry
+    doctor = subprocess.run([str(home / '.local' / 'bin' / 'crane'), 'doctor'], capture_output=True, text=True,
+                            env=env, cwd=tmp_path, timeout=120)
+    assert 'release 0.2.0' in doctor.stdout and 'needs a source checkout' not in doctor.stdout
+
+    doc['wheel']['sha256'] = '0' * 64
+    (d / 'release.json').write_text(json.dumps(doc))
+    bad = install()
+    assert bad.returncode == 2 and 'the release says 000000000000' in bad.stderr

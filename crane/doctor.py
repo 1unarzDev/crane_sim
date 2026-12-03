@@ -76,7 +76,11 @@ def checks():
         rows.append(('player', 'warn', f'{players[0]} lacks {required_flag()}: crane build player'))
     else:
         rows.append(('player', 'missing', 'no T2 player: crane build player, or set CRANE_PLAYER'))
-    rows.append(('heavy', 'ok' if os.access(paths.HEAVY, os.X_OK) else 'FAIL', str(paths.HEAVY)))
+    from crane.sim.config import shared_host
+    if shared_host():
+        rows.append(('heavy', 'ok' if os.access(paths.HEAVY, os.X_OK) else 'FAIL', str(paths.HEAVY)))
+    else:
+        rows.append(('heavy', 'off', 'a personal machine: the player starts at once (HEAVY=on queues it)'))
     dock = paths.ASTRO_DOCK
     sim_profile = dock / 'profiles' / 'sim' / 'profile.yaml'
     rows.append(('astro_dock', 'ok' if sim_profile.is_file() else 'off',
@@ -91,6 +95,12 @@ def checks():
     rows.append(('sim', *_machine_sim()))
     rows.append(('gpu', *_gpu()))
     rows.append(('runner', *_runner()))
+    rows.append(('memory', *_memory()))
+    rows.append(('install', *_install()))
+    from crane import install
+    for tool, comp, optional, why, hint in install.missing():
+        if tool not in {r[0] for r in rows}:
+            rows.append((tool, 'off' if optional else 'missing', f'{why} ({comp}): {hint}' if hint else why))
     return rows
 
 
@@ -157,6 +167,52 @@ def _gpu():
         return 'warn', f'nvidia-smi failed: {error}'
     first = out.stdout.strip().splitlines()[:1]
     return ('ok', first[0]) if out.returncode == 0 and first else ('warn', 'nvidia-smi found no GPU')
+
+
+MEMORY_WARN_GB = 12     # the player, the ROS side (and Docker Desktop's VM) and an integrated GPU share it
+
+
+def total_memory():
+    """This machine's RAM in bytes, else None."""
+    try:
+        if os.name == 'nt':
+            import ctypes
+
+            class Status(ctypes.Structure):
+                _fields_ = [('dwLength', ctypes.c_ulong), ('dwMemoryLoad', ctypes.c_ulong)] + \
+                    [(n, ctypes.c_ulonglong) for n in ('total', 'avail', 'tpage', 'apage', 'tvirt', 'avirt', 'x')]
+            st = Status(dwLength=ctypes.sizeof(Status))
+            return st.total if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)) else None
+        for line in Path('/proc/meminfo').read_text().splitlines():
+            if line.startswith('MemTotal:'):
+                return int(line.split()[1]) * 1024
+    except (OSError, ValueError, AttributeError):
+        pass
+    try:
+        return os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES')
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def _memory():
+    total = total_memory()
+    if not total:
+        return 'warn', 'unknown'
+    gb = total / 2 ** 30
+    if gb < MEMORY_WARN_GB - 0.5:
+        return 'warn', (f'{gb:.0f} GB: the T2 sim may swap and run slower than real time (the player, the ROS side '
+                        f'and an integrated GPU share it); crane sim up --tier T1 needs far less')
+    return 'ok', f'{gb:.0f} GB'
+
+
+def _install():
+    from crane import install
+    rec = install.read()
+    if not rec:
+        kind = 'dev checkout' if paths.IS_CHECKOUT else 'release'
+        return 'off', f'no install record ({kind} here; install.sh writes {install.record_path()})'
+    return 'ok', f"{rec['kind']} {rec.get('version')}" + (f" ({str(rec['commit'])[:12]})" if rec.get('commit') else '') \
+        + f", {','.join(rec.get('components') or [])}"
 
 
 def next_commands(rows):
