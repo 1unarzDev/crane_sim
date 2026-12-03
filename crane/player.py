@@ -124,6 +124,33 @@ def robot_cfg(domain_cfg, robot):
     return robots[robot] or {}
 
 
+TELEOP_KINDS = ('velocity', 'effort')
+
+
+def teleop_args(spec):
+    """The player flags for a stack's teleop entry: the window keys go to the robot's own stack on that topic.
+    spec {topic, kind: velocity|effort, state: {topic, field, driving, held: [...]}} (state optional); none: []."""
+    if not spec:
+        return []
+    if not isinstance(spec, dict) or not spec.get('topic'):
+        raise ConfigError(f'teleop wants {{topic, kind, state}}; got {spec!r}')
+    kind = str(spec.get('kind') or 'velocity')
+    if kind not in TELEOP_KINDS:
+        raise ConfigError(f"teleop kind {kind!r}: one of {', '.join(TELEOP_KINDS)}")
+    a = ['--crane-teleop-topic', str(spec['topic']), '--crane-teleop-kind', kind]
+    state = spec.get('state') or {}
+    if state:
+        if not state.get('topic'):
+            raise ConfigError(f'teleop state wants a topic; got {state!r}')
+        a += ['--crane-teleop-state', str(state['topic'])]
+        for key, flag in (('field', '--crane-teleop-field'), ('driving', '--crane-teleop-driving')):
+            if state.get(key):
+                a += [flag, str(state[key])]
+        if state.get('held'):
+            a += ['--crane-teleop-held', ','.join(str(h) for h in state['held'])]
+    return a
+
+
 def resolve(domain_cfg, tier='T2', env=None, robot=None, card=None, seed=None, profile=None, current=None,
             sets=(), ros=None, extra=(), out=None):
     """The Unity player's arguments (without the executable) for one run.
@@ -147,6 +174,7 @@ def resolve(domain_cfg, tier='T2', env=None, robot=None, card=None, seed=None, p
         ip = ros.get('ip') or (t2.get('ros') or {}).get('ip') or '127.0.0.1'
         a += ['--crane-ros-ip', str(ip), '--crane-ros-port', str(ros['port'])]
     a += [str(f) for f in t2.get('flags') or []]
+    a += teleop_args(t2.get('teleop'))
     a += env_args(domain_cfg, env, seed, 'T2')
     truth = t2.get('truth') or {}
     if out is not None and truth.get('flag'):

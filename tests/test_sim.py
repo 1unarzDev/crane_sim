@@ -920,3 +920,18 @@ def test_status_names_the_player_logs_errors_in_one_line(tmp_path):
                     '(at Boat.cs:N) x2); crane sim logs']
     log.write_text('course ready\n')
     assert not [x for x in world.status_lines({**s, 'errors': world.log_errors(log)}) if 'errors:' in x]
+
+
+def test_a_stacks_teleop_entry_reaches_the_player_and_a_bad_one_is_refused():
+    """The window keys go through the robot's stack only as its stack file declares (topic, kind, state)."""
+    from crane.player import ConfigError, teleop_args
+    assert teleop_args(None) == []
+    spec = {'topic': '/keys', 'kind': 'velocity',
+            'state': {'topic': '/state', 'field': 'input', 'driving': 'manual', 'held': ['hold', 'rc']}}
+    assert teleop_args(spec) == ['--crane-teleop-topic', '/keys', '--crane-teleop-kind', 'velocity',
+                                 '--crane-teleop-state', '/state', '--crane-teleop-field', 'input',
+                                 '--crane-teleop-driving', 'manual', '--crane-teleop-held', 'hold,rc']
+    assert teleop_args({'topic': '/keys'}) == ['--crane-teleop-topic', '/keys', '--crane-teleop-kind', 'velocity']
+    for bad in ({'kind': 'velocity'}, {'topic': '/k', 'kind': 'pwm'}, {'topic': '/k', 'state': {'field': 'x'}}):
+        with pytest.raises(ConfigError):
+            teleop_args(bad)

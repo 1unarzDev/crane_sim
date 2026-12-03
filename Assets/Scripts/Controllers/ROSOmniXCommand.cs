@@ -41,10 +41,7 @@ namespace Sim.Controllers {
         private float yawProportionalGain;
         private float linearIntegralGain;
         private float linearIntegralEffortLimit;
-        private float forwardIntegralEffort;
-        private float lateralIntegralEffort;
-        private float previousForwardDesired;
-        private float previousLateralDesired;
+        private BodyVelocityTracker tracker;
         private Command desiredVelocity;
         private bool hasDesiredVelocity;
         private long sequence;
@@ -77,6 +74,12 @@ namespace Sim.Controllers {
             yawProportionalGain = Mathf.Max(0f, yawRateProportionalGain);
             linearIntegralGain = Mathf.Max(0f, linearVelocityIntegralGain);
             linearIntegralEffortLimit = Mathf.Clamp01(linearVelocityIntegralEffortLimit);
+            tracker = new BodyVelocityTracker(new Vector3(linearScale, linearScale, yawScale),
+                new BodyVelocityTracker.Gains {
+                    LinearFeedForward = linearFeedForward, YawFeedForward = yawFeedForward,
+                    LinearKp = linearProportionalGain, YawKp = yawProportionalGain,
+                    LinearKi = linearIntegralGain, IntegralLimit = linearIntegralEffortLimit
+                });
             timeoutTicks = Math.Max(1, commandTimeoutTicks);
             var subscriber = gameObject.AddComponent<ROSSubscriber>();
             subscriber.Initialize<TwistStampedMsg>(topic, Receive);
@@ -149,25 +152,10 @@ namespace Sim.Controllers {
                 body.transform.InverseTransformDirection(body.linearVelocity));
             Vector3 localAngular = RoboBoatRosFrame.ToRosLocalUnity(
                 body.transform.InverseTransformDirection(body.angularVelocity));
-            float measuredForward = localLinear.z;
-            float measuredLateral = -localLinear.x;
-            float measuredYaw = -localAngular.y;
-            UpdateNormalizedLinearIntegral(desiredVelocity.Forward, measuredForward, linearScale,
-                linearIntegralGain, linearIntegralEffortLimit, Time.fixedDeltaTime,
-                ref forwardIntegralEffort, ref previousForwardDesired);
-            UpdateNormalizedLinearIntegral(desiredVelocity.Lateral, measuredLateral, linearScale,
-                linearIntegralGain, linearIntegralEffortLimit, Time.fixedDeltaTime,
-                ref lateralIntegralEffort, ref previousLateralDesired);
-            var effort = new Command(
-                Mathf.Clamp(CalculateNormalizedLinearEffort(
-                    desiredVelocity.Forward, measuredForward, linearScale,
-                    linearFeedForward, linearProportionalGain) + forwardIntegralEffort, -1f, 1f),
-                Mathf.Clamp(CalculateNormalizedLinearEffort(
-                    desiredVelocity.Lateral, measuredLateral, linearScale,
-                    linearFeedForward, linearProportionalGain) + lateralIntegralEffort, -1f, 1f),
-                CalculateNormalizedYawEffort(desiredVelocity.Yaw, measuredYaw, yawScale,
-                    yawFeedForward, yawProportionalGain));
-            ToControllerMotion(effort.Forward, effort.Lateral, effort.Yaw,
+            Vector3 effort = tracker.Effort(
+                new Vector3(desiredVelocity.Forward, desiredVelocity.Lateral, desiredVelocity.Yaw),
+                new Vector3(localLinear.z, -localLinear.x, -localAngular.y), Time.fixedDeltaTime);
+            ToControllerMotion(effort.x, effort.y, effort.z,
                 out Vector3 linear, out Vector3 angular);
             controller.SetMotion(linear, angular);
         }
@@ -180,10 +168,7 @@ namespace Sim.Controllers {
         }
 
         private void ResetLinearIntegral() {
-            forwardIntegralEffort = 0f;
-            lateralIntegralEffort = 0f;
-            previousForwardDesired = 0f;
-            previousLateralDesired = 0f;
+            tracker?.Reset();
         }
 
         internal static float CalculateNormalizedLinearEffort(float desired, float measured,
