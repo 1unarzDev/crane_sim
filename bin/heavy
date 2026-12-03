@@ -31,16 +31,13 @@ shared, so they run together, while the AAC study's local model servers take it 
 and Unity never share the GPU. Locks and job files
 live in HEAVY_DIR (default /tmp/heavy-<uid>).
 
-Coordinator (research-cluster docs/COORDINATION.md §1.2): with an agents token (HEAVY_RC_TOKEN, else
-~/.config/research-cluster/agents.token) a unity or sim job is a host-pinned grant job on the one queue: heavy
-submits it (kind grant, needs {host, slot, mem_gb, gpu}), blocks on the claim long-poll until the server grants
-it, takes the local slot and runs CMD exactly as above (scope, OOM, GPU lock after the grant, never before),
-heartbeats the grant and reports its exit. The server orders every host's work by one policy and surfaces long
-waits in its digest, so nobody watches this queue. Offline fallback: a server that is unreachable for 30 s (or
-answers 5xx for 60 s), or that has no grant routes, gives way to the local logic above (one line says so; an
-unsupported server is not asked again for 10 min). The preview never waits for the server. HEAVY_COORD=0 forces
-the local logic, and so does CRANE_JOB_ID (a crane worker's job: the coordinator scheduled it when it was leased). The host key is RESEARCH_HOST_KEY, ~/.config/research-cluster/host.key, else the short hostname.
-CMD gets HEAVY_SLOT and HEAVY_HOST (and HEAVY_GRANT), so `research wait` refuses to wait on its own slot.
+Grants: when ~/.config/crane/runners.yaml names a runner under `grants:` (crane/jobs/runner.py) and that runner has a
+grant hook, a unity or sim job asks it first: grant(kind, info, run, avail, state_dir, log) blocks until the runner's
+queue grants the job, calls run() (the local slot logic above, GPU lock after the grant, never before) and returns its
+exit, or returns None to use the local logic alone (unreachable, refused, no grant routes: the hook says why in one
+line). The preview never asks. HEAVY_COORD=0 forces the local logic, and so does CRANE_JOB_ID (a worker's job: it was
+scheduled when it was leased). `heavy status` adds the runner's grant_line(state_dir). CMD gets HEAVY_SLOT and
+HEAVY_HOST (and HEAVY_GRANT when granted).
 """
 
 from pathlib import Path
@@ -53,18 +50,13 @@ import signal
 import socket
 import subprocess
 import sys
-import threading
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
 
 KINDS = ('unity', 'sim', 'preview')   # slot classes; the preview always has one slot
 POLL_S = 20
 RESERVE_TTL_S = 120   # a reserved entry (heavy probe --reserve) expires this long after its last probe
 HOLD_S = 60           # a slot held for a reserved key is released if the key's job has not started by then
 BYPASS_MAX_S = 1800   # an oldest waiter stuck on memory may be bypassed once, until it has waited this long
-CLUSTER = Path.home() / '.config' / 'crane-cluster' / 'secrets.env'
 CONFIG = Path(__file__).resolve().parents[1] / 'config' / 'heavy.yaml'
 KEYS = ('reserve', 'swap_max', 'sim_slots', 'unity_slots', 'preview_grace', 'cluster_after', 'priority',
         'starve_after', 'classes')
@@ -312,236 +304,74 @@ def holds_of(d, kind, skip=None, now=None):
     return min(1, sum(1 for _, e in resv_entries(d, kind, now) if e.get('hold') and e.get('key') != skip))
 
 
-# ------------------------------------------------------------------ coordinator client (COORDINATION.md §1.2, §5.5)
+# ------------------------------------------------------------------ grants (a runner's hook, crane/jobs/runner.py)
 
-RC_URL = 'https://research.lunarz.dev'
-RC_TOKENS = Path.home() / '.config' / 'research-cluster'
-OFFLINE_AFTER_S = 30      # no answer this long: run on the local logic
-ERROR_AFTER_S = 60        # 5xx this long: the same
-UNSUPPORTED_S = 600       # a server without grant routes is not asked again for this long
-CLAIM_POLL_S = 25         # the server holds a claim this long at most
-HEARTBEAT_S = 30
-STATUS_EVERY_S = 60       # at most one queued line per minute
+def grant_runner():
+    """(the runners.yaml `grants:` runner, None) or (None, why): any failure means the local logic alone."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    try:
+        from crane.jobs import runner
+        r = runner.grant_runner()
+    except Exception as e:   # noqa: BLE001 - a broken config or plugin never stops a heavy job
+        return None, f'{type(e).__name__}: {e}'[:200]
+    if r is None:
+        return None, 'none configured (grants: in ~/.config/crane/runners.yaml)'
+    if not callable(getattr(r, 'grant', None)):
+        return None, f'runner {r.name} has no grant hook'
+    return r, None
+
+
+_HOST = []
 
 
 def host_key():
-    k = (os.environ.get('RESEARCH_HOST_KEY') or '').strip()
-    if not k:
-        try:
-            k = (RC_TOKENS / 'host.key').read_text().strip()
-        except OSError:
-            k = ''
-    return k or socket.gethostname().split('.')[0]
+    """This machine's key: the grants runner's host_key() when it has one, else the short hostname (CMD's
+    HEAVY_HOST)."""
+    if not _HOST:
+        r, _ = grant_runner()
+        fn = getattr(r, 'host_key', None)
+        _HOST.append((fn() if callable(fn) else '') or socket.gethostname().split('.')[0])
+    return _HOST[0]
 
 
-class Unreachable(Exception):
-    def __init__(self, msg, server_error=False):
-        super().__init__(msg)
-        self.server_error = server_error
-
-
-class Refused(Exception):
-    def __init__(self, status, msg):
-        super().__init__(f'HTTP {status}: {msg}')
-        self.status = status
-
-
-def http(url, token, method, path, body=None, timeout=40):
-    data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url.rstrip('/') + path, data=data, method=method, headers={
-        'authorization': f'Bearer {token}', 'user-agent': 'crane-heavy/2',
-        **({'content-type': 'application/json'} if data is not None else {})})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            raw = r.read()
-            return json.loads(raw) if raw else {}
-    except urllib.error.HTTPError as e:
-        raw = e.read()[:300].decode(errors='replace')
-        if e.code >= 500:
-            raise Unreachable(f'HTTP {e.code}', server_error=True) from None
-        raise Refused(e.code, raw) from None
-    except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
-        raise Unreachable(str(getattr(e, 'reason', None) or e)) from None
-
-
-class Coordinator:
-    """One grant per heavy job: submit, claim (long-poll) until granted, heartbeat while CMD runs, report done.
-    run() returns CMD's exit code, or None to fall back to the local logic (no grant was taken)."""
-
-    def __init__(self, url, token, conf, d, call=http, clock=time.time, sleep=time.sleep, log=None):
-        self.url, self.token, self.conf, self.d = url, token, conf, d
-        self.call, self.clock, self.sleep = call, clock, sleep
-        self.log = log or (lambda m: print(m, file=sys.stderr))
-        self.project = 'agents'
-
-    def req(self, method, path, body=None, timeout=40):
-        return self.call(self.url, self.token, method, path, body, timeout)
-
-    def mark_unsupported(self, why):
-        write_json(self.d / 'coord.off', {'since': self.clock(), 'why': why[:200]})
-
-    def grant_job(self, kind, info, now):
-        who = ''.join(c if c.isalnum() or c in '._@:+-' else '_' for c in (info.get('who') or 'agent'))[:48]
-        est = int(info.get('max_s') or {'unity': 900, 'sim': 600}.get(kind, 600))
-        needs = {'host': host_key(), 'slot': kind, 'mem_gb': math.ceil(gib(self.conf['classes'][kind]['estimate']))}
-        if kind == 'unity':
-            needs['gpu'] = 'shared'
-        return {'schema': 'rc-job/1', 'kind': 'grant', 'job_id': f'heavy.{host_key()}.{os.getpid()}.{int(now)}',
-                'purpose': f'A local {kind} run by an agent, scheduled through the workspace heavy guard.',
-                'submitter': f'heavy:{who}', 'priority_class': 'sim', 'priority': 100, 'est_seconds': est,
-                'needs': needs, 'preemptible': False, 'max_attempts': 1}
-
-    def acquire(self, kind, info, wait_s, avail):
-        """(job id, lease id) once granted; None to fall back; raises SystemExit(75) on the HEAVY_WAIT_S timeout."""
-        start = self.clock()
-        job = self.grant_job(kind, info, start)
-        p = self.project
-        try:
-            r = self.req('POST', f'/v1/projects/{p}/jobs', {'jobs': [job]})
-        except Refused as e:
-            self.log(f'heavy: the coordinator refused the grant job ({e}); running on the local slots')
-            if e.status in (400, 404, 405, 501):
-                self.mark_unsupported(str(e))
-            return None
-        except Unreachable as e:
-            self.log(f'heavy: the coordinator is unreachable ({e}); running on the local slots')
-            return None
-        jid = ((r.get('jobs') or [{}])[0].get('job_id')) or job['job_id']
-        q = urllib.parse.quote(jid, safe='')
-        last_ok, err_since, last_line, last_why = self.clock(), None, 0.0, None
-        while True:
-            now = self.clock()
-            try:
-                g = self.req('POST', f'/v1/projects/{p}/jobs/{q}/claim',
-                             {'host': {'key': host_key(), 'mem': {'available_gb': round(avail(), 1)}}},
-                             timeout=CLAIM_POLL_S + 15)
-                last_ok, err_since = self.clock(), None
-            except Refused as e:
-                self.cancel(jid)
-                if e.status in (404, 405, 501):
-                    self.mark_unsupported(str(e))
-                    self.log('heavy: this coordinator has no grant routes yet; running on the local slots')
-                else:
-                    self.log(f'heavy: grant claim refused ({e}); running on the local slots')
-                return None
-            except Unreachable as e:
-                err_since = err_since or now
-                limit = ERROR_AFTER_S if e.server_error else OFFLINE_AFTER_S
-                if self.clock() - (err_since if e.server_error else last_ok) >= limit:
-                    self.cancel(jid)
-                    self.log(f'heavy: the coordinator is unreachable ({e}); running on the local slots (offline)')
-                    return None
-                self.sleep(5)
-                continue
-            st = g.get('status')
-            if st == 'granted':
-                self.log(f'heavy: {kind} grant {jid} from the coordinator')
-                return jid, g.get('lease_id') or ''
-            if st in ('cancelled', 'dead', 'failed', 'done'):
-                self.log(f'heavy: the grant {jid} ended ({st}) before it was granted')
-                raise SystemExit(75)
-            why = (f"#{g['position']} " if g.get('position') is not None else '') + (g.get('why') or 'queued')
-            if last_why is None or self.clock() - last_line >= STATUS_EVERY_S:
-                self.log(f'heavy: waiting for a {kind} grant ({why}; research why -p {p} {jid})')
-                last_line, last_why = self.clock(), why
-            if self.clock() - start >= wait_s:
-                self.cancel(jid)
-                self.log(f'heavy: no {kind} grant within {wait_s}s')
-                raise SystemExit(75)
-            # a server that answers at once (no long-poll) is asked again after its retry_after, else 5 s
-            if g.get('retry_after') or self.clock() - now < 2:
-                self.sleep(min(float(g.get('retry_after') or 5), CLAIM_POLL_S))
-
-    def cancel(self, jid):
-        try:
-            self.req('POST', f'/v1/projects/{self.project}/jobs/cancel', {'job_ids': [jid]}, timeout=10)
-        except (Refused, Unreachable):
-            pass
-
-    def run(self, kind, cmd, avail):
-        wait_s = int(os.environ.get('HEAVY_WAIT_S', '10800'))
-        term = signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
-        try:
-            got = self.acquire(kind, job_info(kind, cmd), wait_s, avail)
-        except SystemExit as e:
-            return e.code if isinstance(e.code, int) else 75
-        finally:
-            signal.signal(signal.SIGTERM, term)
-        if got is None:
-            return None
-        jid, lease = got
-        q = urllib.parse.quote(jid, safe='')
-        stop = threading.Event()
-
-        def beat():
-            while not stop.wait(HEARTBEAT_S):
-                try:
-                    self.req('POST', f'/v1/projects/{self.project}/jobs/{q}/heartbeat', {'lease_id': lease}, timeout=15)
-                except (Refused, Unreachable):
-                    pass
-        t = threading.Thread(target=beat, daemon=True)
-        t.start()
-        os.environ['HEAVY_GRANT'] = jid
-        started, rc = self.clock(), 1
-        try:
-            rc = local_guard(kind, cmd, avail)   # grant first, local slot and GPU flock second (§1.2.4)
-            return rc
-        finally:
-            stop.set()
-            try:
-                self.req('POST', f'/v1/projects/{self.project}/jobs/{q}/done',
-                         {'lease_id': lease, 'exit': rc, 'seconds': round(self.clock() - started, 1)}, timeout=15)
-            except (Refused, Unreachable):
-                pass
-
-
-def coordinator_line(d, clock=time.time):
-    """One status line: whether unity/sim jobs go through the coordinator's queue."""
+def coordinator_line(d):
+    """One status line: whether unity/sim jobs ask a runner's queue first."""
     if os.environ.get('HEAVY_COORD') == '0':
-        return 'coordinator: off (HEAVY_COORD=0): local slots only'
+        return 'grants: off (HEAVY_COORD=0): local slots only'
     if os.environ.get('CRANE_JOB_ID'):
-        return 'coordinator: this is a crane job (leased already): local slots only'
-    if not os.environ.get('HEAVY_RC_TOKEN') and not (RC_TOKENS / 'agents.token').is_file():
-        return f'coordinator: no agents token ({RC_TOKENS / "agents.token"}): local slots only'
-    try:
-        off = json.loads((d / 'coord.off').read_text())
-        left = UNSUPPORTED_S - (clock() - off.get('since', 0))
-        if left > 0:
-            return f'coordinator: local slots for {dur(left)} more ({off.get("why", "")[:80]})'
-    except (OSError, ValueError):
-        pass
-    return f'coordinator: {os.environ.get("RC_URL") or RC_URL} grants unity/sim on {host_key()} (research digest)'
+        return 'grants: this is a worker job (leased already): local slots only'
+    r, why = grant_runner()
+    if r is None:
+        return f'grants: {why}: local slots only'
+    line = getattr(r, 'grant_line', None)
+    return f'grants: {r.name}: ' + (line(d) if callable(line) else 'grants unity/sim jobs')
 
 
-def coordinator(d=None, conf=None, clock=time.time):
-    """A Coordinator when this host should use the one queue, else None (local logic). A crane worker's job
-    (CRANE_JOB_ID) was already scheduled by the coordinator when the worker leased it: a grant would queue it twice,
-    so it takes its local slot directly."""
+def coordinator():
+    """The runner whose grant hook a unity/sim job asks first, else None (local logic). A worker's job
+    (CRANE_JOB_ID) was already scheduled when the worker leased it: a grant would queue it twice."""
     if os.environ.get('HEAVY_COORD') == '0' or os.environ.get('CRANE_JOB_ID'):
         return None
-    token = os.environ.get('HEAVY_RC_TOKEN', '').strip()
-    if not token:
-        try:
-            token = (RC_TOKENS / 'agents.token').read_text().strip()
-        except OSError:
-            return None
-    if not token:
-        return None
-    d = d or lock_dir()
-    try:
-        off = json.loads((d / 'coord.off').read_text())
-        if clock() - off.get('since', 0) < UNSUPPORTED_S:
-            return None
-    except (OSError, ValueError):
-        pass
-    return Coordinator(os.environ.get('RC_URL') or RC_URL, token, conf or config(), d, clock=clock)
+    r, why = grant_runner()
+    if r is None and not why.startswith(('none configured', 'runner ')):     # a broken config or plugin: say so once
+        print(f'heavy: grants unavailable ({why}); running on the local slots', file=sys.stderr)
+    return r
 
 
-def guard(kind, cmd, avail=mem_available_gb, reserve=None, coord=None):
+def ask_grant(r, kind, cmd, avail):
+    """CMD's exit through the runner's grant, or None to fall back to the local logic."""
+    conf = config()
+    info = {**job_info(kind, cmd), 'mem_gb': math.ceil(gib(conf['classes'][kind]['estimate']))}
+    d = lock_dir()
+    return r.grant(kind, info, lambda: local_guard(kind, cmd, avail), avail, d,
+                   lambda m: print(m, file=sys.stderr))
+
+
+def guard(kind, cmd, avail=mem_available_gb, reserve=None):
     if kind in ('unity', 'sim') and not reserve:
-        coord = coordinator() if coord is None else coord
-        if coord:
-            rc = coord.run(kind, cmd, avail)
+        r = coordinator()
+        if r is not None:
+            rc = ask_grant(r, kind, cmd, avail)
             if rc is not None:
                 return rc
     return local_guard(kind, cmd, avail, reserve)
@@ -811,14 +641,20 @@ def render(snap, now, hint=''):
     return '\n'.join(lines)
 
 
-def cluster_hint(path=CLUSTER, busy=False, kind='sim'):
+def cluster_hint(busy=False, kind='sim'):
+    """The other place to run, when runners.yaml selects a runner that is not this machine."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     try:
-        configured = any(line.split('=', 1)[0].strip() == 'CRANE_COORDINATOR' and line.split('=', 1)[1].strip()
-                         for line in path.read_text().splitlines() if '=' in line)
-    except OSError:
+        from crane.jobs import runner
+        cfg = runner.config()
+        name = runner.selected(cfg)
+        kind_of = str(((cfg.get('runners') or {}).get(name) or {}).get('type', name))
+    except Exception:   # noqa: BLE001 - a hint only
+        return ''
+    if kind_of == 'local':
         return ''
     why = 'memory is short here' if busy else f'all {kind} slots busy'
-    return (f'{why}: a sim cluster is configured on this host, submit there (crane cluster / research submit)') if configured else ''
+    return f'{why}: runner {name} is configured, send study runs there (crane jobs submit SPEC)'
 
 
 def memory_line(conf, avail):
