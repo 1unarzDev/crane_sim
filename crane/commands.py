@@ -1154,16 +1154,23 @@ COMMANDS = [
             about='the Unity command it runs, then the build label file and, with --tarball, the packed program.',
             notes="Needs this project's Unity editor installed, and waits its turn for Unity. --skip-unity only "
                   're-labels and packs a build you already have.',
-            details='Builds the headless Linux player through heavy unity and stamps '
-                    'Builds/CRANE-Worker/crane-build-manifest.json with the source commit; --tarball writes '
-                    'Builds/crane-player-<commit12>-linux-x86_64.tar.zst and its .sha256.',
+            details='Builds the player through heavy unity and stamps Builds/CRANE-Worker/crane-build-manifest.json '
+                    '(Builds/CRANE-Worker-Windows/ for --target windows) with the source commit; --tarball writes '
+                    'Builds/crane-player-<commit12>-linux-x86_64.tar.zst (windows: -windows-x86_64.zip) and its '
+                    '.sha256. --config release drops the Development flag: no on-screen error console, no '
+                    'player-connection listener; releases ship it.',
             params=(P('--tarball', 'bool', description='Also pack it into one file to copy to other computers.'),
+                    P('--target', 'str', default='linux', choices=('linux', 'windows'),
+                      description='Which computers it runs on.'),
+                    P('--config', 'str', default='development', choices=('development', 'release'),
+                      description='development keeps the profiler hooks and error console for local benches; '
+                      'release is what members install.'),
                     P('--skip-unity', 'bool', description='Label and pack an existing build only.'),
                     P('--editor', 'path', description='The Unity editor to use (default UNITY_EDITOR, else the '
                       "project's version)."),
                     P('--builds', 'path', description='The builds folder (default Builds in this checkout).'),
                     P('--dry-run', 'bool', description='Show the Unity command; build nothing.')),
-            examples=('crane build player --tarball',)),
+            examples=('crane build player --tarball', 'crane build player --target windows --config release --tarball')),
     Command(('build', 'images'), 'Build the docker images used on cluster and rented machines (core, gpu, sim), '
             'labelled with the code version.', 'crane.build:images_main', flags=(DRY,),
             about='the docker command per image, then one row per image (name, size) and next:.',

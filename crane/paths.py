@@ -29,8 +29,18 @@ def player_candidates():
     """Players in the order sim_up tries them, then the installed ones (crane update, crane deploy): current, prev."""
     out = [Path(p) for p in [os.environ.get('CRANE_PLAYER')] if p]
     out += [PLAYER_BUILD / 'CRANE.x86_64', HOME / '.cache' / 'crane-phase1' / 'player' / 'CRANE.x86_64']
-    out += [PLAYER_STORE / link / 'CRANE.x86_64' for link in ('current', 'prev')]
-    return out
+    out += [store_player(link) for link in ('current', 'prev')]
+    return [p for p in out if p]
+
+
+def store_player(link='current'):
+    """The player executable a store link names (a symlink, or a Windows pointer file), else None."""
+    p = PLAYER_STORE / link
+    exe = 'CRANE.exe' if os.name == 'nt' else 'CRANE.x86_64'
+    if p.is_file() and not p.is_symlink():
+        name = p.read_text().strip()
+        return PLAYER_STORE / name / exe if name else None
+    return p / exe
 
 
 def fit_out(bundle):

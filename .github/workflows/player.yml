@@ -1,6 +1,6 @@
 name: Player
 
-# The Unity side on the self-hosted Unity runner: EditMode tests, then the headless Linux player and its tarball.
+# The Unity side on the self-hosted Unity runner: EditMode tests, then the players and their archives.
 # Nightly, on v* tags and by hand only: never on pull requests (a PR must not run code on that machine).
 on:
   schedule:
@@ -46,9 +46,16 @@ jobs:
           bin/heavy unity "$editor" -batchmode -nographics -projectPath "$PWD" \
             -runTests -testPlatform EditMode \
             -testResults "$PWD/Builds/logs/editmode-results.xml" -logFile "$PWD/Builds/logs/editmode.log"
-      - name: Build the player and its tarball
+      - name: Build the players and their archives
         # crane build player runs Unity through bin/heavy unity itself; wrapping it again would take a second slot.
-        run: .venv/bin/python -m crane build player --tarball
+        # A v* tag ships release players for Linux and Windows; a nightly builds the development Linux one.
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            .venv/bin/python -m crane build player --config release --tarball
+            .venv/bin/python -m crane build player --target windows --config release --tarball
+          else
+            .venv/bin/python -m crane build player --tarball
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -57,5 +64,6 @@ jobs:
           retention-days: 14
           path: |
             Builds/crane-player-*.tar.*
+            Builds/crane-player-*.zip*
             Builds/logs/editmode-results.xml
             Builds/logs/*.log

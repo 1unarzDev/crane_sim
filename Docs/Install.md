@@ -1,5 +1,21 @@
 # Installing crane
 
+To run the sim and nothing else, install the release. It needs no clone and no Unity:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/1unarzDev/crane_sim/main/install.sh | bash -s -- --release
+```
+
+That installs the release wheel (sha256 checked) as a uv tool, the player for this OS, a **CRANE sim** desktop
+entry that opens the sim window, and the install record `~/.local/share/crane/install.json` (kind, version,
+player, components and the tools they found). `crane update` and `crane doctor` read the record; doctor names
+any tool your components need and this machine lacks, with its fix (`config/tools.yaml`). Docker is only needed
+for the ROS side. A `crane` already on PATH with no record is left alone: `--adopt` records it in place, and
+`--bin DIR` installs the release beside it. Cluster-managed installs (`/opt/crane_ml`) are never touched. The
+commands that need the Unity project (`crane build`, `bench`, `deploy`) say so.
+
+To develop crane, use a checkout:
+
 ```sh
 ./install.sh                                    # a terminal: core, then the wizard (crane setup) asks the rest
 ./install.sh --yes --components core,fast,player

@@ -6,8 +6,10 @@
     crane update --tarball T.tar.zst --sha256 HEX --store DIR    # install a local player tarball
 
 A release is the assets of a GitHub Release (release.yml): release.json, the wheel, the sdist and the player
-tarball. release.json: {schema: crane.release/1, version, tag, commit, unity_version,
-player: {name, sha256, bytes, unpacked_bytes}, wheel: {name, sha256}, sdist: {name, sha256}}.
+archive per OS. release.json: {schema: crane.release/1, version, tag, commit, unity_version,
+players: {linux-x86_64: {name, sha256, bytes, unpacked_bytes}, windows-x86_64: {...}}, player (the Linux one, for
+cranes older than players), wheel: {name, sha256}, sdist: {name, sha256}}. Linux players are .tar.zst, Windows
+ones .zip; both hold CRANE-Worker/.
 
 The player store (paths.PLAYER_STORE, ~/.local/share/crane/player) holds one dir per player, <commit12>/, with the
 CRANE-Worker tree in it, plus `current` and `prev` symlinks; older players are pruned. Every tarball is checked by
@@ -22,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import zipfile
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -30,7 +33,24 @@ from crane import output, paths
 
 RELEASES = 'https://github.com/1unarzDev/crane_sim/releases'
 HEADROOM = 1 << 30                       # free space kept after a player is unpacked (1 GB)
-TARBALL = re.compile(r'crane-player-([0-9a-f]{7,40})-linux-x86_64\.tar\.(zst|gz)$')
+TARBALL = re.compile(r'crane-player-([0-9a-f]{7,40})-(linux|windows)-x86_64\.(tar\.(zst|gz)|zip)$')
+EXE = 'CRANE.exe' if os.name == 'nt' else 'CRANE.x86_64'      # the player in a store dir on this OS
+
+
+def platform_key():
+    """This machine's release asset key (linux-x86_64, windows-x86_64), else None (no player built for it)."""
+    import platform
+    if platform.machine().lower() not in ('x86_64', 'amd64'):
+        return None
+    return {'nt': 'windows-x86_64'}.get(os.name, 'linux-x86_64' if sys.platform.startswith('linux') else None)
+
+
+def release_player(release, key=None):
+    """The release's player for this OS (players[key]; an older release's player is the Linux one), else None."""
+    key = key or platform_key()
+    release = release or {}
+    found = (release.get('players') or {}).get(key)
+    return found or (release.get('player') if key == 'linux-x86_64' else None)
 KEEP = ('current', 'prev')
 
 
@@ -148,7 +168,9 @@ def store_state(store=None):
 
     def target(link):
         p = store / link
-        return os.readlink(p) if p.is_symlink() else None
+        if p.is_symlink():
+            return os.readlink(p)
+        return p.read_text().strip() or None if p.is_file() else None    # a Windows pointer file
     players = sorted(p.name for p in store.iterdir() if p.is_dir() and not p.is_symlink()
                      and not p.name.startswith('.')) if store.is_dir() else []
     return {'store': str(store), 'current': target('current'), 'prev': target('prev'), 'players': players}
@@ -187,9 +209,34 @@ def _members(tar, prefix='CRANE-Worker/'):
         yield m
 
 
+def _unpack_zip(archive, dest, prefix='CRANE-Worker/'):
+    """A Windows player .zip into dest, with the same refusals as a tarball: nothing outside CRANE-Worker/, no
+    absolute or .. names (zip holds no links)."""
+    try:
+        with zipfile.ZipFile(archive) as z:
+            for info in z.infolist():
+                name = info.filename.replace('\\', '/')
+                if name.rstrip('/') == prefix.rstrip('/'):
+                    continue
+                rel = name[len(prefix):] if name.startswith(prefix) else None
+                if rel is None or rel.startswith('/') or '..' in Path(rel).parts or ':' in rel:
+                    raise IntegrityError(f'zip member {info.filename!r} is outside {prefix}')
+                out = dest / rel
+                if name.endswith('/'):
+                    out.mkdir(parents=True, exist_ok=True)
+                    continue
+                out.parent.mkdir(parents=True, exist_ok=True)
+                with z.open(info) as src, open(out, 'wb') as sink:
+                    shutil.copyfileobj(src, sink, 1 << 20)
+    except (zipfile.BadZipFile, OSError) as error:
+        raise IntegrityError(f'{Path(archive).name} does not unpack ({error})') from None
+
+
 def _unpack(tarball, dest):
-    """Stream tarball (.tar.zst through zstd, else gz/plain) into dest."""
+    """Stream tarball (.tar.zst through zstd, else gz/plain) or a .zip into dest."""
     dest.mkdir(parents=True)
+    if str(tarball).endswith('.zip'):
+        return _unpack_zip(tarball, dest)
     proc = None
     if str(tarball).endswith('.zst'):
         zstd = shutil.which('zstd')
@@ -214,9 +261,13 @@ def _unpack(tarball, dest):
 
 
 def _point(store, link, name):
+    """store/link -> name: a symlink, or on Windows (where one needs admin rights) a file holding the name."""
     tmp = store / f'.{link}.tmp'
     tmp.unlink(missing_ok=True)
-    os.symlink(name, tmp)
+    if os.name == 'nt':
+        tmp.write_text(name + '\n')
+    else:
+        os.symlink(name, tmp)
     os.replace(tmp, store / link)
 
 
@@ -232,13 +283,14 @@ def install_player(tarball, sha256, store=None, name=None):
     store.mkdir(parents=True, exist_ok=True)
     state = store_state(store)
     installed = False
-    if not (store / name / 'CRANE.x86_64').is_file():
+    exe = 'CRANE.exe' if str(tarball).endswith('.zip') else 'CRANE.x86_64'
+    if not (store / name / exe).is_file():
         tmp = store / f'.unpack-{name}'
         shutil.rmtree(tmp, ignore_errors=True)
         try:
             _unpack(tarball, tmp)
-            if not (tmp / 'CRANE.x86_64').is_file():
-                raise IntegrityError(f'{Path(tarball).name} has no CRANE-Worker/CRANE.x86_64')
+            if not (tmp / exe).is_file():
+                raise IntegrityError(f'{Path(tarball).name} has no CRANE-Worker/{exe}')
             shutil.rmtree(store / name, ignore_errors=True)
             tmp.rename(store / name)
         finally:
@@ -350,15 +402,16 @@ def main(args):
             doc['warnings'] = [note]
 
     # 2. the player
-    player = (release or {}).get('player')
+    player = release_player(release)
     state = store_state(store)
     if args.no_player:
         rows.append(('player', 'skipped', '--no-player'))
     elif not player:
-        rows.append(('player', 'none', 'no release player yet: crane build player --tarball, or set CRANE_PLAYER'))
+        rows.append(('player', 'none', f'no release player for {platform_key() or "this machine"} yet: crane build '
+                     'player --tarball, or set CRANE_PLAYER'))
     else:
         name = player_name(player['name'], player['sha256'])
-        if state['current'] == name and (store / name / 'CRANE.x86_64').is_file():
+        if state['current'] == name and (store / name / EXE).is_file():
             rows.append(('player', 'ok', f'{store / name} is current'))
         else:
             need = player_need(player)
@@ -433,6 +486,13 @@ def _install_local(args, out, store):
 def unpacked_bytes(tarball):
     """The bytes a player tarball holds unpacked (the sum of its members' sizes)."""
     total, proc, manifest = 0, None, {}
+    if str(tarball).endswith('.zip'):
+        with zipfile.ZipFile(tarball) as z:
+            for info in z.infolist():
+                total += info.file_size
+                if info.filename.endswith('crane-build-manifest.json'):
+                    manifest = json.loads(z.read(info))
+        return total, manifest
     if str(tarball).endswith('.zst'):
         proc = subprocess.Popen([shutil.which('zstd') or 'zstd', '-dcq', str(tarball)], stdout=subprocess.PIPE)
         tar = tarfile.open(fileobj=proc.stdout, mode='r|')
@@ -450,16 +510,22 @@ def unpacked_bytes(tarball):
 
 
 def make_release(version, tag, commit, unity_version, player=None, wheel=None, sdist=None):
-    """The crane.release/1 document for these files (paths; player optional)."""
+    """The crane.release/1 document for these files (paths; player: one archive or a list, one per OS)."""
     def entry(path):
         path = Path(path)
         return {'name': path.name, 'sha256': sha256_file(path), 'bytes': path.stat().st_size}
     doc = {'schema': 'crane.release/1', 'version': str(version).lstrip('v'), 'tag': tag, 'commit': commit,
            'unity_version': unity_version}
-    if player:
-        size, manifest = unpacked_bytes(player)
-        doc['player'] = {**entry(player), 'unpacked_bytes': size, 'source_commit': manifest.get('sourceCommit'),
-                         'unity_version': manifest.get('unityVersion')}
+    for archive in ([player] if isinstance(player, (str, Path)) else player or []):
+        m = TARBALL.search(Path(archive).name)
+        if not m:
+            raise ValueError(f'{Path(archive).name} is not crane-player-<commit>-<os>-x86_64.(tar.zst|zip)')
+        size, manifest = unpacked_bytes(archive)
+        one = {**entry(archive), 'unpacked_bytes': size, 'source_commit': manifest.get('sourceCommit'),
+               'unity_version': manifest.get('unityVersion')}
+        doc.setdefault('players', {})[f'{m.group(2)}-x86_64'] = one
+        if m.group(2) == 'linux':
+            doc['player'] = one
     for key, path in (('wheel', wheel), ('sdist', sdist)):
         if path:
             doc[key] = entry(path)
@@ -473,18 +539,20 @@ def _release_main(argv):
     ap = argparse.ArgumentParser(prog='python3 -m crane.update release-json')
     for name in ('--version', '--tag', '--commit', '--unity', '--out'):
         ap.add_argument(name, required=True)
-    for name in ('--player', '--wheel', '--sdist'):
+    ap.add_argument('--player', action='append', default=[], help='a player archive (once per OS)')
+    for name in ('--wheel', '--sdist'):
         ap.add_argument(name)
     a = ap.parse_args(argv)
     doc = make_release(a.version, a.tag, a.commit, a.unity, a.player, a.wheel, a.sdist)
-    player = doc.get('player') or {}
-    if player and player.get('source_commit') != a.commit:
-        print(f'release-json: the player was built from {player.get("source_commit")}, not {a.commit}', file=sys.stderr)
-        return 1
-    if player and player.get('unity_version') and player['unity_version'] != a.unity:
-        print(f'release-json: the player was built with Unity {player["unity_version"]}, the project pins {a.unity}',
-              file=sys.stderr)
-        return 1
+    for key, player in (doc.get('players') or {}).items():
+        if player.get('source_commit') != a.commit:
+            print(f'release-json: the {key} player was built from {player.get("source_commit")}, not {a.commit}',
+                  file=sys.stderr)
+            return 1
+        if player.get('unity_version') and player['unity_version'] != a.unity:
+            print(f'release-json: the {key} player was built with Unity {player["unity_version"]}, the project pins '
+                  f'{a.unity}', file=sys.stderr)
+            return 1
     Path(a.out).write_text(json.dumps(doc, indent=1) + '\n')
     print(json.dumps(doc, indent=1))
     return 0

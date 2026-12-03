@@ -1,8 +1,8 @@
 name: Release
 
-# A v* tag becomes a GitHub Release: the wheel, the sdist, the player tarball and release.json, which install.sh and
-# `crane update` read ({version, tag, commit, unity_version, player: {name, sha256, bytes, unpacked_bytes}, wheel,
-# sdist}). The player comes from the Player workflow's artifact for the tag (the self-hosted Unity runner builds
+# A v* tag becomes a GitHub Release: the wheel, the sdist, a player per OS (Linux .tar.zst, Windows .zip) and
+# release.json, which install.sh and `crane update` read ({version, tag, commit, unity_version, players: {OS: {name,
+# sha256, bytes, unpacked_bytes}}, player (Linux), wheel, sdist}). The player comes from the Player workflow's artifact for the tag (the self-hosted Unity runner builds
 # it), so this runs when that run finishes; dispatch it with a tag to (re)make a release. The tag must equal
 # pyproject's version, and the player must have been built from the tag's commit with the project's Unity.
 # Then images.yml builds lunarzdev/crane:sim-<sha> from the released player.
@@ -71,7 +71,7 @@ jobs:
           python -m pip install --quiet build==1.2.2
           python -m build --outdir dist .
           ls -l dist
-      - name: The player tarball (the Player run's artifact for this commit)
+      - name: The player archives (the Player run's artifact for this commit)
         env:
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
@@ -82,18 +82,25 @@ jobs:
           fi
           test -n "$run" || { echo "::error::no successful Player run for $COMMIT: run player.yml on the tag first"; exit 1; }
           gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "crane-player-$COMMIT" --dir artifact
-          tarball=$(find artifact -name 'crane-player-*-linux-x86_64.tar.*' ! -name '*.sha256' | head -1)
-          test -n "$tarball" || { echo "::error::the Player artifact has no tarball"; exit 1; }
-          (cd "$(dirname "$tarball")" && sha256sum -c "$(basename "$tarball").sha256")
-          mv "$tarball" dist/
-          echo "PLAYER=dist/$(basename "$tarball")" >> "$GITHUB_ENV"
+          args=""
+          for pattern in 'crane-player-*-linux-x86_64.tar.*' 'crane-player-*-windows-x86_64.zip'; do
+            archive=$(find artifact -name "$pattern" ! -name '*.sha256' | head -1)
+            if [ -z "$archive" ]; then
+              case $pattern in *linux*) echo "::error::the Player artifact has no Linux player"; exit 1 ;; esac
+              echo "::warning::the Player artifact has no Windows player; this release is Linux only"; continue
+            fi
+            (cd "$(dirname "$archive")" && sha256sum -c "$(basename "$archive").sha256")
+            mv "$archive" dist/
+            args="$args --player dist/$(basename "$archive")"
+          done
+          echo "PLAYERS=$args" >> "$GITHUB_ENV"
       - name: release.json (checks the player's source commit and Unity version)
         env:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
           sudo apt-get install -y -qq zstd >/dev/null
           python -m crane.update release-json --version "$VERSION" --tag "$TAG" --commit "$COMMIT" --unity "$UNITY" \
-            --player "$PLAYER" --wheel dist/crane-"$VERSION"-py3-none-any.whl --sdist dist/crane-"$VERSION".tar.gz \
+            $PLAYERS --wheel dist/crane-"$VERSION"-py3-none-any.whl --sdist dist/crane-"$VERSION".tar.gz \
             --out dist/release.json
           (cd dist && sha256sum crane-* > SHA256SUMS)
       - name: Publish the release
@@ -104,7 +111,7 @@ jobs:
             gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/*
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "crane $VERSION" --verify-tag \
-              --notes "crane $VERSION ($COMMIT). Install: install.sh --components core,player, or crane update." dist/*
+              --notes "crane $VERSION ($COMMIT). Install: install.sh --release, or crane update." dist/*
           fi
 
   sim-image:

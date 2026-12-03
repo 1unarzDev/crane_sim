@@ -373,3 +373,38 @@ def test_install_sh_release_installs_the_wheel_player_record_and_desktop_entry_a
     (d / 'release.json').write_text(json.dumps(doc))
     bad = install()
     assert bad.returncode == 2 and 'the release says 000000000000' in bad.stderr
+
+
+@pytest.mark.skipif(not shutil.which('zstd'), reason='zstd packs the Linux player tarball')
+def test_a_release_carries_one_player_per_os_and_each_os_installs_its_own(tmp_path):
+    """crane build player --target windows packs a .zip holding CRANE-Worker/; release.json lists both players
+    (players[os], player = the Linux one for older cranes); a store installs the zip like a tarball, and a zip that
+    names a path outside CRANE-Worker/ is refused."""
+    import zipfile
+    commit = 'b' * 40
+    linux = _player(tmp_path, commit)
+    src = tmp_path / 'win' / 'CRANE-Worker-Windows'
+    (src / 'CRANE_Data').mkdir(parents=True)
+    (src / 'CRANE.exe').write_bytes(b'MZ fake')
+    (src / 'UnityPlayer_s.debug').write_bytes(b'left out')
+    (src / 'crane-build-manifest.json').write_text(json.dumps({'sourceCommit': commit, 'unityVersion': 'U1'}))
+    win = build.make_tarball(src, tmp_path, commit, 'windows')
+    assert win.name == f'crane-player-{commit[:12]}-windows-x86_64.zip'
+    assert sorted(zipfile.ZipFile(win).namelist()) == ['CRANE-Worker/CRANE.exe', 'CRANE-Worker/CRANE_Data/',
+                                                       'CRANE-Worker/crane-build-manifest.json']
+    doc = update.make_release('1.0.0', 'v1.0.0', commit, 'U1', player=[linux, win])
+    assert set(doc['players']) == {'linux-x86_64', 'windows-x86_64'} and doc['player'] == doc['players']['linux-x86_64']
+    assert update.release_player(doc, 'windows-x86_64')['name'] == win.name
+    assert update.release_player({'player': doc['player']}, 'linux-x86_64') == doc['player']   # an older release
+    assert update.release_player({'player': doc['player']}, 'windows-x86_64') is None
+    sha = update.read_sha256(win.with_name(win.name + '.sha256'))
+    state = update.install_player(win, sha, tmp_path / 'store')
+    assert state['current'] == commit[:12] and (tmp_path / 'store' / commit[:12] / 'CRANE.exe').is_file()
+
+    bad = tmp_path / f'crane-player-{"c" * 12}-windows-x86_64.zip'
+    with zipfile.ZipFile(bad, 'w') as z:
+        z.writestr('CRANE-Worker/CRANE.exe', b'MZ')
+        z.writestr('CRANE-Worker/../../evil.txt', b'x')
+    with pytest.raises(update.IntegrityError, match='outside'):
+        update.install_player(bad, update.sha256_file(bad), tmp_path / 'store2')
+    assert not (tmp_path / 'evil.txt').exists()
