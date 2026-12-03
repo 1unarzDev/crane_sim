@@ -136,7 +136,9 @@ def coordinator():
     for line in (CONFIG / 'worker.yaml').read_text().splitlines() if (CONFIG / 'worker.yaml').is_file() else []:
         if line.startswith('coordinator:'):
             return line.split(':', 1)[1].strip()
-    return os.environ.get('CRANE_COORDINATOR', 'https://crane.lunarz.dev')
+    if not os.environ.get('CRANE_COORDINATOR'):
+        raise SystemExit(f'no coordinator: set CRANE_COORDINATOR or coordinator: in {CONFIG / "worker.yaml"}')
+    return os.environ['CRANE_COORDINATOR']
 
 
 def http(method, path, token, data=None, body=None, headers=None):

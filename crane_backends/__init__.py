@@ -1,4 +1,4 @@
-"""crane's backends for the research cluster (github.com/1unarzDev/research-cluster, private; was crane_ml cluster/).
+"""crane's worker backends: one job's runs on a job platform's worker (prepare, run(seed), metrics, artifacts).
 
     fastsim          crane_backends.fastsim:ClusterBackend    the fast-sim core per seed (CPU)
     unity            crane_backends.unity:ClusterBackend      a crane player's benchmark per seed (GPU)
@@ -6,21 +6,20 @@
     crane-command    crane_backends.command:ClusterBackend    a configured argv per seed, metrics.json (CPU)
     crane-batch      crane_backends.batch:ClusterBackend      one study cell x seed chunk on every core (crane study run-cell)
 
-The platform finds them through the ``research_cluster.backends`` entry points in crane_ml's pyproject.toml
-when crane_ml is pip-installed (``type: fastsim``), or by ``module:Class`` with this checkout on the backend's
-``path`` (what the platform's install/provision.yaml writes). They import ``fastsim`` and ``theater`` from the
-crane root, and the platform's ``crane_cluster`` package, which the worker provides.
+A platform's worker names them by ``module:Class`` with this checkout on its path; the platform registers any short
+names itself (crane does not). They import ``fastsim`` and ``theater`` from the crane root, and some import the
+platform's own ``crane_cluster`` package, which its worker provides.
 """
 
 
 def find_platform():
     """Puts the platform's crane_cluster on sys.path for the tests and tools run from crane: RESEARCH_CLUSTER (a
-    research-cluster checkout), ~/research-cluster, or an installed worker's lib. Returns the folder or None."""
+    checkout), or a worker's installed lib (XDG data crane-cluster/lib). Returns the folder or None."""
     import os
     import sys
     from pathlib import Path
     data = Path(os.environ.get('XDG_DATA_HOME', Path.home() / '.local' / 'share'))
-    for d in (os.environ.get('RESEARCH_CLUSTER'), Path.home() / 'research-cluster', data / 'crane-cluster' / 'lib',
+    for d in (os.environ.get('RESEARCH_CLUSTER'), data / 'crane-cluster' / 'lib',
               Path(os.environ.get('LOCALAPPDATA', '')) / 'crane-cluster' / 'lib'):
         if d and (Path(d) / 'crane_cluster' / '__init__.py').is_file():
             if str(d) not in sys.path:

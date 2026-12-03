@@ -24,7 +24,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from crane_backends import find_platform  # noqa: E402
-PLATFORM = Path(find_platform() or '.')   # a research-cluster checkout (RESEARCH_CLUSTER, ~/research-cluster): crane_cluster, coordinator/
+PLATFORM = Path(find_platform() or '.')   # a research-cluster checkout (RESEARCH_CLUSTER): crane_cluster, coordinator/
 from crane_cluster import config as config_mod, worker  # noqa: E402
 from crane_cluster.api import Client  # noqa: E402
 from theater import cli, traj  # noqa: E402

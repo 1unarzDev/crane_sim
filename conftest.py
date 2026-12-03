@@ -65,7 +65,7 @@ def missing(marker, arg=None):
         sys.path.insert(0, str(ROOT))
         from crane_backends import find_platform
         if not find_platform():
-            return 'cluster: no research-cluster checkout (set RESEARCH_CLUSTER or clone it to ~/research-cluster)'
+            return 'cluster: no research-cluster checkout (set RESEARCH_CLUSTER to one)'
     elif marker == 'display':
         if any(importlib.util.find_spec(m) is None for m in ('PySide6', 'pyqtgraph')):
             return "display: the [view] extra is not installed (./install.sh --components view)"

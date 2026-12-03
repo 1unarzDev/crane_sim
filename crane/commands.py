@@ -95,7 +95,7 @@ NOUNS = [
     Noun('runs', 'Find and inspect runs you already have: list, search, show one, compare two'),
     Noun('repro', 'Rerun an old run and check it comes out the same'),
     Noun('data', 'Turn runs into a dataset file for analysis or training, and split it fairly'),
-    Noun('monitor', 'See how far running work has got, here and on the cluster'),
+    Noun('monitor', 'See how far running work has got, here and on its runner'),
     Noun('env', 'Make, check and draw the courses the robot drives', aliases=('course',)),
     Noun('card', "Look at and export a robot's plant card (its measured physics numbers)"),
     Noun('fit', "Turn a day's test bundle into updated simulator settings"),
@@ -107,8 +107,7 @@ NOUNS = [
     Noun('board', 'Browse and replay runs in your web browser'),
     Noun('media', 'Make videos and screenshots of runs'),
     Noun('bench', 'Measure how fast the simulators run on this computer'),
-    Noun('cluster', 'Send a study to the shared compute cluster and bring the results back',
-         owner='crane.wrap:cluster'),
+    Noun('jobs', "Send a study's runs to a runner (here, over ssh, or a shared pool) and bring the results back"),
     Noun('build', 'Build the simulator program, the docker images or the Python package'),
     Noun('deploy', 'Copy crane (and the simulator) onto another computer you work from'),
     Noun('update', 'Get the latest crane and simulator on this computer'),
@@ -470,14 +469,14 @@ COMMANDS = [
             details='Writes OUT/progress.json at least every 60 s (CRANE_RUN_DIR overrides where). Units are cached '
                     'in OUT/cache/records.jsonl on (study, stage, arm, cell hash, seed, card hash, code commit) within '
                     '1 s of finishing. A held-out block refuses (exit 2) without --confirm, or when the spec\'s '
-                    'targets file is not committed, has local changes or is not older than now. --where cluster: use '
-                    'crane study compile, then research submit (or crane cluster submit). Exit 0 ok, 1 units failed, '
+                    'targets file is not committed, has local changes or is not older than now. --where jobs: use '
+                    'crane jobs submit (any runner). Exit 0 ok, 1 units failed, '
                     '2 spec, usage or refusal.',
             params=(P('spec', 'path', description='The study file (YAML).'),
                     P('--stage', description='Only this stage, e.g. V (the stage it reads from must be done).'),
                     P('--block', description='Only this group of seeds, e.g. dev (a held-out one needs --confirm).'),
-                    P('--where', default='local', choices=('local', 'cluster'),
-                      description='local runs here; for the cluster use crane cluster submit.'),
+                    P('--where', default='local', choices=('local', 'jobs'),
+                      description='local runs here; jobs names crane jobs submit, which sends them to a runner.'),
                     P('--confirm', 'bool', description='Allow the held-out seeds to run (needs the committed targets '
                       'file).'),
                     P('--max-workers', 'int', default=1, description='How many processes to run at once, e.g. 4.'),
@@ -534,7 +533,7 @@ COMMANDS = [
                       'SPEC.STAGE.yaml beside it).'),
                     _json()),
             examples=('crane study promote examples/studies/adaptive.yaml --stage V',)),
-    Command(('study', 'run-cell'), 'Run one piece of a study into a folder; this is what each cluster job runs, '
+    Command(('study', 'run-cell'), 'Run one piece of a study into a folder; this is what each job runs, '
             'you rarely call it yourself.', 'crane.study.cli:run_cell_main',
             flags=(JSON,), json='crane.study.run_cell/1',
             about='one line: ran, reused, failed, rows and the folder. Exit 1 when runs failed, 2 a refusal.',
@@ -553,14 +552,13 @@ COMMANDS = [
                       'machines with no git (crane study compile fills it in).'),
                     _json()),
             examples=('crane study run-cell study.yaml --cell JOB_ID --out /workspace/out/STUDY/JOB_ID',)),
-    Command(('study', 'compile'), 'Turn a study into the list of cluster jobs, without sending them; crane cluster '
-            'submit does this for you.', 'crane.study.cli:compile_main', flags=(JSON,), json='crane.study.compile/1',
-            about='the job list on screen, or `N jobs in FILE` and next: research submit.',
-            notes='The study needs a purpose: line and a time estimate per run. Jobs run the exact committed code, '
-                  'so commit first.',
-            details="rc-job/1 bodies for the research cluster: one crane_batch or gpu_command job per cell seed chunk "
-                    "(5-30 min), each running crane study run-cell through crane-batch. Needs purpose (20-600 chars, "
-                    "no local path) and pack.unit_s. Jobs pin crane_ml (and the spec's repo) at the exact commit, "
+    Command(('study', 'compile'), 'Turn a study into the list of jobs, without sending them; crane jobs submit does '
+            'this for you.', 'crane.study.cli:compile_main', flags=(JSON,), json='crane.study.compile/1',
+            about='the job list on screen, or `N jobs in FILE` and next: crane jobs submit FILE.',
+            notes='The study needs a time estimate per run. Jobs run the exact committed code, so commit first.',
+            details="crane-job/1 jobs: one cpu or gpu job per cell seed chunk (about 15 min), each running crane "
+                    "study run-cell through crane_backends.batch. Needs pack.unit_s. Jobs pin crane_ml (and the "
+                    "spec's repo) at the exact commit, "
                     'carry dedup ids from the unit keys and the commit, needs from pin:, campaign and expect; units '
                     "in the study's unit cache are left out; field data is refused. Held-out jobs are left out "
                     'without --confirm; with it the targets file must be committed, clean and older than now, and '
@@ -746,15 +744,15 @@ COMMANDS = [
             examples=('crane data splits /tmp/ds --by seed',
                       'crane data splits /tmp/ds --by timeline --held-out source=real --ratios train=0.8,calib=0.2',
                       'crane data splits /tmp/ds --by condition --domain boat --out /tmp/splits.json')),
-    Command(('monitor',), 'See how far running studies have got, on this computer and the cluster, in one table.',
+    Command(('monitor',), 'See how far running studies have got, on this computer and their runner, in one table.',
             'crane.monitor:main', flags=(JSON,), json='crane.monitor/1',
             about='one row per stage, setting and seed group: done/total, speed, time left, failures, jobs and '
                   'hosts; then any failures with their reason, and next:.',
             notes='Add --follow to keep it updating until the work ends. Early averages appear for practice seeds '
                   'only; held-out seeds show progress only.',
             details='Local: every progress.json under a study (or a dir) with cell.json, failure.json and '
-                    'metrics.json beside it. Cluster: when OUT/STUDY/cluster/jobs.json exists, the project job list '
-                    '(research token) and the public feed (/v1/feed); unreachable means a note, not a failure. A '
+                    "metrics.json beside it. Runner: when OUT/STUDY/jobs/plan.json exists, the plan's runner's view "
+                    'of its jobs; unreachable means a note, not a failure. A '
                     'progress.json older than 180 s counts as stalled. Failure reasons: crashed, timed out without '
                     'progress, cancelled. --follow refreshes every --interval s (5..300) and stops when every job has '
                     'ended or after --timeout s (exit 75). --json: {schema, at, where, study, sources, notes, '
@@ -767,11 +765,11 @@ COMMANDS = [
                     P('--interval', 'float', default=30.0, description='Seconds between updates (5 to 300).'),
                     P('--timeout', 'float', default=3600.0, description='With --follow: stop after this many '
                       'seconds.'),
-                    P('--local', 'bool', description='Only this computer; do not ask the cluster.'),
+                    P('--local', 'bool', description='Only this computer; do not ask the runner.'),
                     _json('Print one JSON document (one per update with --follow).')),
             examples=('crane monitor boat01', 'crane monitor boat01 --follow --interval 60',
                       'crane monitor ~/.cache/crane/studies/boat01 --local --json'),
-            raw='cat OUT/STUDY/**/progress.json; research status -p crane --campaign STUDY'),
+            raw='cat OUT/STUDY/**/progress.json'),
 
     # ---- env (and its alias course) ---------------------------------------------------------------------------
     Command(('env', 'gen'), "Make the courses for every simulator from one course config file (the family's "
@@ -1050,25 +1048,27 @@ COMMANDS = [
             raw='python3 -m bench.fast'),
     Command(('bench', 'cluster'), 'Measure speed and cost on the cluster.', today='python3 -m bench.fast with its '
             '--fresh-jobs, on a cluster host', examples=('crane bench cluster --domain boat',)),
-    Command(('cluster', 'submit'), 'Send a study to the shared compute cluster as a batch of jobs.',
-            'crane.cluster.submit:submit_main', flags=(JSON, DRY), json='crane.cluster.submit/1',
+    Command(('jobs', 'submit'), "Send a study's runs as a batch of jobs to a runner: this computer, another one "
+            'over ssh, or a shared pool.',
+            'crane.jobs.cli:submit_main', flags=(JSON, DRY), json='crane.jobs.submit/1',
             about='the plan (jobs per stage and setting, time per job, total compute hours) and any warnings, then '
                   'how many jobs were created or already there, and next:.',
             notes='Try --dry-run first to see the plan and cost. Commit your changes first: jobs run the exact '
                   'committed code, and sending the same plan twice does not duplicate jobs.',
-            details="Compiles a crane.study/1 spec to rc-job/1 jobs (one per cell x seed chunk, 5-30 min each, pinned "
-                    'to the exact commit) and submits them with the research CLI; a jobs.json goes as is. Jobs: kind '
-                    'crane_batch (one slot, every core) or gpu_command for a GPU cell; seeds [0] with the chunk in '
-                    'spec.seeds; spec.run and spec.argv run python3 -m crane_backends.batch, which runs crane study '
-                    'run-cell SPEC --cell JOB --out .. (--confirm --targets-sha256 on held-out jobs); job ids come '
-                    'from the unit cache keys and the commit, so resubmitting is idempotent. Refused (exit 2): '
-                    'uncommitted changes (--allow-dirty runs the commit), a spec outside crane/runtime.sparse, a cell '
-                    'naming field data (~/field_corpus_*, a bag dir, .mcap/.db3/.bag), a held-out block whose targets '
-                    'file is not committed before now, a cell with no time estimate. Without --confirm held-out cells '
-                    'are left out (only held-out selected: exit 2). The plan is saved to OUT/STUDY/cluster/jobs.json '
-                    'before research submit. An adaptive stage goes after its source: submit --stage A, wait, fetch, '
-                    'crane study promote --stage B, submit the promoted spec. --cloud adds needs.tags cloud-ok and '
-                    'cpu (torch for GPU cells) and needs an approved REQUESTS.md row.',
+            details='Compiles a crane.study/1 spec to crane-job/1 jobs (one per cell x seed chunk of about 15 min, '
+                    'pinned to the exact commit) and hands them to the runner; a crane-job/1 jobs.json goes as is. '
+                    'Each job runs python3 -m crane_backends.batch, which runs crane study run-cell SPEC --cell JOB '
+                    '--out .. (--confirm --targets-sha256 on held-out jobs); ids come from the unit cache keys and '
+                    'the commit, so resubmitting is idempotent. The runner is --runner, else CRANE_RUNNER, else '
+                    'runner: in ~/.config/crane/runners.yaml (CRANE_RUNNERS moves it), else local; built in are local '
+                    'and ssh, others come from the crane.runners entry points or module:Class. --opt KEY=VALUE '
+                    'passes an option to it. Refused (exit 2): uncommitted changes (--allow-dirty runs the commit), a '
+                    'spec outside crane/runtime.sparse, a cell naming field data (~/field_corpus_*, a bag dir, '
+                    '.mcap/.db3/.bag), a held-out block whose targets file is not committed before now, a cell with '
+                    'no time estimate. Without --confirm held-out cells are left out (only held-out selected: exit '
+                    '2). The plan is saved to OUT/STUDY/jobs/plan.json with the runner it went to. An adaptive stage '
+                    'goes after its source: submit --stage A, wait, fetch, crane study promote --stage B, submit the '
+                    'promoted spec.',
             params=(P('source', metavar='SPEC|JOBS.json', description='A study file, or a ready job list.'),
                     P('--stage', description='Only this stage, e.g. A.'),
                     P('--block', description='Only this group of seeds, e.g. dev.'),
@@ -1077,15 +1077,16 @@ COMMANDS = [
                     P('--est-from', 'path', dest='est_from', description='Take the time per run from a crane bench '
                       'fast result (bench.json).'),
                     P('--measure', 'bool', description='Time one run here first to size the jobs (never for T2).'),
-                    P('--project', default='crane', description='The cluster project to submit under.'),
+                    P('--runner', description='Which runner, by its name in runners.yaml, e.g. box (default '
+                      'CRANE_RUNNER, else the file\'s runner:, else local).'),
+                    P('--opt', repeat=True, metavar='KEY=VALUE', description="An option for the runner, e.g. "
+                      'parallel=2 (repeatable).'),
                     P('--campaign', description='A label grouping the jobs (default the study name).'),
-                    P('--purpose', description='One or two sentences on why, shown publicly on the cluster feed '
-                      '(default the study file\'s purpose:).'),
-                    P('--tag', repeat=True, description='Only run on machines with this tag, e.g. gpu (repeatable; '
-                      'all required).'),
-                    P('--cloud', 'bool', description='Allow rented cloud machines (only with an approved request).'),
-                    P('--kind', choices=('crane_batch', 'gpu_command'), description='Force CPU (crane_batch) or GPU '
-                      "(gpu_command) jobs (default the study file's choice)."),
+                    P('--purpose', description="One or two sentences on why (default the study file's purpose:)."),
+                    P('--tag', repeat=True, description='Only run on machines with this tag (repeatable; all '
+                      'required).'),
+                    P('--kind', choices=('cpu', 'gpu'), description="Force CPU or GPU jobs (default the study "
+                      "file's choice)."),
                     P('--confirm', 'bool', description='Include the held-out seeds (needs the committed targets '
                       'file).'),
                     P('--allow-dirty', 'bool', dest='allow_dirty', description='Go ahead with uncommitted changes '
@@ -1095,52 +1096,59 @@ COMMANDS = [
                     sel('out', description=_STUDIES),
                     P('--dry-run', 'bool', description='Show the plan; send nothing.'),
                     _json()),
-            examples=('crane cluster submit study.yaml --dry-run', 'crane cluster submit study.yaml --est-unit-s 12',
-                      'crane cluster submit study.yaml --stage A --block dev --cloud',
-                      'crane cluster submit /tmp/jobs.json'),
-            raw='research submit -p crane OUT/STUDY/cluster/jobs.json'),
-    Command(('cluster', 'wait'), "Wait until a study's cluster jobs finish (up to a time limit), then show how they "
-            'went.', 'crane.cluster.submit:wait_main', flags=(JSON,), json='crane.cluster.status/1',
-            about='one line saying what it waits for and for how long, then the status table (as cluster status).',
+            examples=('crane jobs submit study.yaml --dry-run', 'crane jobs submit study.yaml --est-unit-s 12',
+                      'crane jobs submit study.yaml --stage A --block dev --runner box',
+                      'crane jobs submit /tmp/jobs.json')),
+    Command(('jobs', 'wait'), "Wait until a study's jobs finish (up to a time limit), then show how they went.",
+            'crane.jobs.cli:wait_main', flags=(JSON,), json='crane.jobs.status/1',
+            about='one line saying what it waits for and for how long, then the status table (as jobs status).',
             notes='Exit 0 means every job finished. If the time limit passes first the jobs keep running; run it '
-                  'again or check with crane cluster status.',
-            details='One research wait. Exit 0 every job done, 1 some failed or were cancelled, 75 the timeout passed '
-                    'first (the jobs are untouched), 2 no plan or no research CLI.',
-            params=(P('study', nargs='?', metavar='STUDY|DIR|JOBS.json', description='A study name, e.g. boat01, its '
-                      'results folder, or a job list.'),
+                  'again or check with crane jobs status.',
+            details="One wait on the plan's runner. Exit 0 every job done, 1 some failed or were cancelled, 75 the "
+                    'timeout passed first (the jobs are untouched), 2 no plan or no such runner.',
+            params=(P('study', metavar='STUDY|DIR|PLAN.json', description='A study name, e.g. boat01, its results '
+                      'folder, or its plan file.'),
                     P('--timeout', 'float', default=3600.0, description='Stop waiting after this many seconds.'),
                     sel('out', description=_STUDIES),
                     _json('Print the final status as one JSON document.')),
-            examples=('crane cluster wait boat01 --timeout 3600',),
-            raw='research wait -p crane JOB... --timeout 3600'),
-    Command(('cluster', 'status'), "Show a study's cluster jobs: how many are queued, running, done or failed, and "
-            'why any failed.', 'crane.cluster.submit:status_main', flags=(JSON,), json='crane.cluster.status/1',
+            examples=('crane jobs wait boat01 --timeout 3600',)),
+    Command(('jobs', 'status'), "Show a study's jobs: how many are queued, running, done or failed, and why any "
+            'failed.', 'crane.jobs.cli:status_main', flags=(JSON,), json='crane.jobs.status/1',
             about='a header with the counts, one row per stage, setting and seed group, then failures with their '
                   'last error line, and next:.',
-            details='Read-only, digest style. --json: {schema, study, project, campaign, states, groups, failures, '
-                    'finished}. Without STUDY: research status (every job).',
-            params=(P('study', nargs='?', metavar='STUDY|DIR|JOBS.json', description='A study name, its results '
-                      'folder, or a job list (default every job).'),
+            details="Read-only; asks the plan's runner. --json: {schema, study, runner, campaign, states, groups, "
+                    'failures, finished}.',
+            params=(P('study', metavar='STUDY|DIR|PLAN.json', description='A study name, its results folder, or '
+                      'its plan file.'),
                     sel('out', description=_STUDIES),
                     _json()),
-            examples=('crane cluster status boat01',), raw='research status -p crane --campaign STUDY'),
-    Command(('cluster', 'fetch'), "Bring a study's finished cluster results back to this computer, laid out as if "
-            'it ran here.', 'crane.cluster.fetch:main', flags=(JSON,), json='crane.cluster.fetch/1',
+            examples=('crane jobs status boat01',)),
+    Command(('jobs', 'fetch'), "Bring a study's finished job results back to this computer, laid out as if they "
+            'ran here.', 'crane.jobs.fetch:main', flags=(JSON,), json='crane.jobs.fetch/1',
             about='one row per job brought back (fetched, missing or failed, rows, from where), the counts, and '
                   'next:.',
             notes='Safe to run again; it only fetches what is missing. Every file is checked, and exit 1 means one '
                   'arrived damaged.',
             details="Lands in OUT/STUDY/<stage>/<arm>/<cell>/parts/JOB/; the cell's manifest.json lists every part's "
-                    'files, each checked by sha256. Box pulls (~/.cache/vast-out/BOX/STUDY/JOB/, CRANE_VAST_OUT) '
-                    "first, else the coordinator's artifacts (a viewer token: RC_VIEWER_TOKEN or "
-                    '~/.config/research-cluster/platform-viewer.token).',
-            params=(P('study', metavar='STUDY|DIR|JOBS.json', description='A study name, e.g. boat01, its results '
-                      'folder, or a job list.'),
+                    "files, each checked by sha256. Where the files come from is the plan's runner's business.",
+            params=(P('study', metavar='STUDY|DIR|PLAN.json', description='A study name, e.g. boat01, its results '
+                      'folder, or its plan file.'),
+                    P('--opt', repeat=True, metavar='KEY=VALUE', description='An option for the runner (repeatable).'),
                     sel('out', description=_STUDIES),
-                    P('--boxes-only', 'bool', dest='boxes_only', description='Only take results already copied off '
-                      'rented machines; do not ask the cluster.'),
                     _json()),
-            examples=('crane cluster fetch boat01',), raw='research wait -p crane JOB... --out DIR; rsync from the box'),
+            examples=('crane jobs fetch boat01',)),
+    Command(('jobs', 'cancel'), "Stop a study's jobs that are queued or running.", 'crane.jobs.cli:cancel_main',
+            flags=(JSON,), json='crane.jobs.cancel/1',
+            about='how many jobs were cancelled and how many had already ended, and next:.',
+            notes='Finished jobs keep their results; fetch them as usual.',
+            details="Asks the plan's runner to stop every job of the plan, or only the JOB ids given (crane jobs "
+                    'status --json lists them). --json: {schema, study, runner, cancelled, unchanged}.',
+            params=(P('study', metavar='STUDY|DIR|PLAN.json', description='A study name, its results folder, or '
+                      'its plan file.'),
+                    P('jobs', nargs='*', metavar='JOB', description='Only these job ids (default every job).'),
+                    sel('out', description=_STUDIES),
+                    _json()),
+            examples=('crane jobs cancel boat01',)),
     Command(('build', 'player'), 'Build the 3-D simulator program (no window) from this checkout, labelled with the '
             'code version.', 'crane.build:main', flags=(DRY,), export=True,
             about='the Unity command it runs, then the build label file and, with --tarball, the packed program.',
@@ -1310,6 +1318,7 @@ def _index():
 
 NOUN = _index()
 ALIASES = {a: n.name for n in NOUNS for a in n.aliases}
+HIDDEN = {'cluster': 'jobs'}       # old noun -> new: still accepted for one release, never listed
 BY_WORDS = {c.words: c for c in COMMANDS}
 
 

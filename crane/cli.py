@@ -27,7 +27,8 @@ GLOSSARY = (
     ('bundle', 'the .tgz file astro saves after a day of testing; crane fit reads it.'),
     ('study', 'a planned experiment: several settings over many seeds, compared fairly.'),
     ('held-out', 'seeds kept back for the final test; crane refuses to run them unless you confirm.'),
-    ('cluster', 'the shared pool of compute machines (ours and rented) that runs big studies.'),
+    ('runner', 'where crane jobs sends a study\'s runs: this computer, another over ssh, or a shared pool '
+               '(~/.config/crane/runners.yaml).'),
     ('astro', 'the field-testing tool used on the water; crane reads the files it records.'),
 )
 
@@ -296,6 +297,9 @@ def _leading_flags(argv):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     leading = _leading_flags(argv)
+    if argv and argv[0] in reg.HIDDEN:
+        print(f'crane {argv[0]} is now crane {reg.HIDDEN[argv[0]]}', file=sys.stderr)
+        argv[0] = reg.HIDDEN[argv[0]]
     if not argv or argv[0] in ('-h', '--help', '--version'):
         build_parser().parse_args(argv or ['--help'])
         return output.OK

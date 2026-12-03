@@ -1,7 +1,7 @@
 """The ``crane-batch`` backend: one study cell x seed chunk per job, on every core of one slot.
 
     backend = ClusterBackend('crane_batch', {})     # worker.yaml: crane_batch: {type: crane-batch, slots: 1}
-    backend.prepare(ctx)                              # ctx.job['spec'] is what crane.cluster.compile wrote
+    backend.prepare(ctx)                              # ctx.job['spec']: a crane-job/1 task as a platform sends it
     run_dir = backend.run(0)                          # crane study run-cell SPEC --cell RUN_ID --out .. [--confirm]
     backend.metrics(run_dir)                          # at most 1000 finite numbers
 
@@ -454,7 +454,7 @@ class ClusterBackend:
         for k in ('study', 'arm', 'cell', 'seeds', 'spec_file'):
             if k not in spec:
                 raise ValueError(f"backend {self.name}: spec.{k} is missing; the job is not crane.cluster.job/1 "
-                                 '(crane cluster submit writes them)')
+                                 '(crane jobs submit writes them)')
         self.job = spec
 
     def run(self, seed):
@@ -506,8 +506,8 @@ class ClusterBackend:
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='python3 -m crane_backends.batch',
-                                 description='Run one crane.cluster.job/1 (a cell x seed chunk) in $CRANE_RUN_DIR.')
-    ap.add_argument('--job', required=True, help='The job spec as JSON (crane.cluster.compile writes it).')
+                                 description='Run one crane-job/1 task (a cell x seed chunk) in $CRANE_RUN_DIR.')
+    ap.add_argument('--job', required=True, help='The job as JSON (a crane-job/1 task; crane.jobs.compile writes it).')
     ap.add_argument('--run-dir', help='Default $CRANE_RUN_DIR, else ./run.')
     ap.add_argument('--out-root', help='Rows go to OUT_ROOT/<study>/<job_id>/ (default CRANE_OUT_ROOT, or '
                     '/workspace/out on a rented box).')

@@ -58,15 +58,6 @@ def course(rest):
     return 2
 
 
-def cluster(rest):
-    cli = paths.research_cli()
-    if cli is None:
-        print('crane cluster: no research-cluster CLI; clone research-cluster to ~/research-cluster or set '
-              'RESEARCH_CLUSTER to its checkout', file=sys.stderr)
-        return 2
-    return execute([cli, *rest])
-
-
 def bench(args):
     """crane bench player."""
     try:

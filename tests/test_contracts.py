@@ -1,5 +1,5 @@
 """Contracts that other tools and repos rely on, as executable checks: the fastsim import paths, judge.stats, the
-cluster backends and their entry points, the plant card, sim_up, the help.yaml command names and the rented boxes'
+worker backends a platform names by module:Class, the plant card, sim_up, the help.yaml command names and the rented boxes'
 sparse list.
 """
 import importlib
@@ -57,20 +57,8 @@ def test_judge_stats_api_and_reference_values():
     assert stats.kendall_tau([1, 2, 3, 4], [4, 3, 2, 1]) == -1.0
 
 
-def _pyproject_backends():
-    """{name: target} of [project.entry-points."research_cluster.backends"] (no tomllib on Python 3.10)."""
-    text = (ROOT / 'pyproject.toml').read_text()
-    body = text.split('[project.entry-points."research_cluster.backends"]', 1)[1].split('\n[', 1)[0]
-    return dict(re.findall(r'^([\w-]+)\s*=\s*"([^"]+)"', body, re.M))
-
-
-def test_cluster_backends_and_entry_points():
-    assert _pyproject_backends() == BACKENDS                          # exactly these; never a bare 'command'
-    from importlib import metadata
-    installed = {e.name: e.value for e in metadata.entry_points(group='research_cluster.backends')
-                 if e.value.startswith('crane_backends.')}
-    assert not installed or installed == BACKENDS, 'stale install: rerun ./install.sh --yes --no-clone'
-    # constructible in a child process (the worker's isolate: process), by the entry point's own module:attr
+def test_worker_backends_construct_by_module_and_class():
+    # constructible in a child process (a worker's isolate: process), by module:Class as a worker's config names them
     probe = textwrap.dedent(f"""
         import importlib, sys
         sys.path.insert(0, {str(ROOT)!r})

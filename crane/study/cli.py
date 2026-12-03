@@ -167,8 +167,8 @@ def run_main(args):
     if not study:
         return code
     if args.where != 'local':
-        return out.usage('study run', f'--where {args.where} submits through the research cluster',
-                         f'crane study compile {args.spec} --write jobs.json && research submit -p crane jobs.json')
+        return out.usage('study run', f'--where {args.where} sends the jobs to a runner',
+                         f'crane jobs submit {args.spec}')
     where = _out(args, study)
     if out.dry_run:
         args.out = str(where)
@@ -444,7 +444,7 @@ def run_cell_main(args):
 
 
 def compile_main(args):
-    from crane.cluster import compile as cc
+    from crane.jobs import compile as cc
     out = args.output
     try:
         study, jobs = cc.compile_spec(args.spec, args.stage, args.block, confirm=args.confirm,
@@ -466,9 +466,9 @@ def compile_main(args):
         sys.stdout.write(json.dumps(body, indent=1) + '\n')
         return output.OK
     kinds = sorted({j['kind'] for j in jobs})
-    out.say(f'{len(jobs)} rc-job/1 jobs ({", ".join(kinds) or "-"}, {_dur(doc["est_seconds"])} in all) in '
+    out.say(f'{len(jobs)} {cc.SCHEMA} jobs ({", ".join(kinds) or "-"}, {_dur(doc["est_seconds"])} in all) in '
             f'{args.write}')
     for w in jobs.warnings:
         out.line(f'  {w}')
-    out.next(f'research submit -p crane {args.write}')
+    out.next(f'crane jobs submit {args.write}')
     return output.OK
