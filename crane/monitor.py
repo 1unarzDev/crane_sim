@@ -1,13 +1,13 @@
-"""crane monitor: local progress.json files and the cluster's view of a study's jobs, merged into one table.
+"""crane monitor: local progress.json files and the runner's view of a study's jobs, merged into one table.
 
     crane monitor boat01                 # OUT/boat01 under ~/.cache/crane/studies (CRANE_STUDIES), or a dir
     crane monitor ~/runs/x --follow      # refresh every 30 s (5..300), at most --timeout s
     crane monitor boat01 --json          # one crane.monitor/1 document (one per refresh with --follow)
 
 Local: every progress.json under OUT, with the cell.json (study, stage, arm, block, role, host, job), failure.json
-(reason, traceback) and metrics.json beside it. Cluster: when OUT/<study>/cluster/jobs.json exists, the project's job
-list (research token) and the public feed (/v1/feed: progress, worker, eta, error). A job seen both ways counts once
-(the local copy wins once it is terminal). Groups are (study, stage, arm, block). Interim metric means are shown for
+(reason, traceback) and metrics.json beside it. Runner: when OUT/<study>/jobs/plan.json exists, the plan's runner's
+view of its jobs (Runner.progress, else Runner.status: state, progress, worker, eta, error). A job seen both ways counts
+once (the local copy wins once it is terminal). Groups are (study, stage, arm, block). Interim metric means are shown for
 dev blocks only (crane.study.guard.shows_means); every other block (held-out above all) shows progress only, and
 a held-out block that has started is flagged touched_held_out. A failure's traceback line shows for dev and check
 blocks only (guard.shows_outcomes).
@@ -17,19 +17,16 @@ job's stall_s when cell.json gives one) means the runner is gone: the job shows 
 """
 
 import json
-import os
 import time
-import urllib.request
 from pathlib import Path
 
 from crane import output, progress
-from crane.cluster import PLAN, studies_root
+from crane.jobs import PLAN, plan_of, studies_root
 from crane.study import guard
 
 STALE_S = 180.0                # progress.json is rewritten at most 60 s apart; three missed writes is a stall
 FOLLOW_MIN_S, FOLLOW_MAX_S = 5.0, 300.0
 METRICS_SHOWN = 4
-FEED_TIMEOUT_S = 10.0
 TERMINAL = ('done', 'failed', 'cancelled', 'dead', 'closed')
 
 
@@ -44,7 +41,7 @@ def resolve(target=None, root=None):
     """(the dir to scan, the study name or None): an existing dir as is, else OUT/<target>, else OUT."""
     if target and Path(target).expanduser().is_dir():
         d = Path(target).expanduser().resolve()
-        return d, d.name if (d / PLAN).is_file() or (d / 'cluster').is_dir() else None
+        return d, d.name if (d / PLAN).is_file() else None
     base = studies_root(root)
     return (base / target, target) if target else (base, None)
 
@@ -136,55 +133,32 @@ def _metrics(d, state):
     return {k: v for k, v in m.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
 
 
-# ---- cluster --------------------------------------------------------------------------------------------------------
+# ---- runner ---------------------------------------------------------------------------------------------------------
 
-def _rc():
-    from crane_backends import find_platform
-    if not find_platform():
-        return None
-    try:
-        from crane_cluster import rc
-        return rc
-    except ImportError:
-        return None
-
-
-def cluster_entries(plan, feed=None, views=None):
-    """Entries for the plan's jobs from the project job list (`views`: {job_id: view}) and the public feed (`feed`:
-    the /v1/feed document); either may be None (unreachable). Jobs neither knows are 'unknown'."""
-    jobs = plan.get('jobs') or []
-    by_feed = {}
-    for j in (feed or {}).get('jobs') or []:
-        jid = str(j.get('id') or '')
-        by_feed[jid.split('/', 1)[-1]] = j
+def runner_entries(plan, views):
+    """Entries for the plan's jobs from the runner's {id: view}; jobs it does not know are 'unknown'."""
     out = []
-    for job in jobs:
-        jid, spec = job['job_id'], job.get('spec') or {}
-        v, f = (views or {}).get(jid) or {}, by_feed.get(jid) or {}
-        state = v.get('status') or {'running': 'leased'}.get(f.get('state'), f.get('state')) or 'unknown'
-        n = len(spec.get('seeds') or [])
-        prog = f.get('progress') or {}
-        frac = prog.get('fraction')
-        done = n if state == 'done' else int(round(n * frac)) if frac is not None and state != 'queued' else 0
-        hb = (v.get('progress') or {}) if isinstance(v.get('progress'), dict) else {}
-        if hb.get('total'):
-            done = int(n * min(1.0, float(hb.get('done') or 0) / float(hb['total']))) if state != 'done' else n
-        status = {'leased': 'running', 'dead': 'failed', 'closed': 'cancelled'}.get(state, state)
-        err = v.get('last_error') or f.get('error')
-        eta = (f.get('eta') or {}).get('remaining_s')
+    for job in plan.get('jobs') or []:
+        jid, task = job['id'], job.get('task') or {}
+        v = views.get(jid) or {}
+        status = v.get('status') or 'unknown'
+        n = len(task.get('seeds') or [])
+        frac = v.get('fraction')
+        done = n if status == 'done' else int(round(n * min(1.0, float(frac)))) if frac is not None and \
+            status != 'queued' else 0
         out.append({
-            'source': 'cluster', 'key': jid, 'dir': None, 'study': spec.get('study'), 'stage': spec.get('stage'),
-            'arm': spec.get('arm'), 'block': spec.get('block'), 'role': spec.get('role'), 'cell': spec.get('cell'),
-            'host': f.get('worker') or v.get('worker'), 'status': status, 'done': done, 'total': n,
-            'failed': n if status == 'failed' else 0, 'rate_per_s': 0.0, 'eta_s': eta if status in ('running', 'queued')
-            else None, 'age_s': None,
-            'failure': _cluster_failure(status, err), 'metrics': {},
-            'touched_held_out': (bool(spec.get('touched_held_out')) or _held(spec.get('role')))
+            'source': 'runner', 'key': jid, 'dir': None, 'study': task.get('study'), 'stage': task.get('stage'),
+            'arm': task.get('arm'), 'block': task.get('block'), 'role': task.get('role'), 'cell': task.get('cell'),
+            'host': v.get('worker'), 'status': status, 'done': done, 'total': n,
+            'failed': n if status == 'failed' else 0, 'rate_per_s': 0.0,
+            'eta_s': v.get('eta_s') if status in ('running', 'queued') else None, 'age_s': None,
+            'failure': _runner_failure(status, v.get('error')), 'metrics': {},
+            'touched_held_out': (bool(task.get('touched_held_out')) or _held(task.get('role')))
             and status not in ('queued', 'unknown')})
     return out
 
 
-def _cluster_failure(status, err):
+def _runner_failure(status, err):
     if status not in ('failed', 'cancelled'):
         return None
     text = str(err or '').strip()
@@ -195,30 +169,14 @@ def _cluster_failure(status, err):
     return {'reason': reason, 'traceback': text.splitlines()[-1][:300] if text else '', 'host': None}
 
 
-def fetch_feed(url=None, timeout=FEED_TIMEOUT_S):
-    """The public /v1/feed document, or (None, why)."""
-    url = (url or os.environ.get('RC_URL') or 'https://research.lunarz.dev').rstrip('/')
+def runner_views(plan):
+    """({id: view}, None) from the plan's runner, or (None, why)."""
     try:
-        req = urllib.request.Request(url + '/v1/feed', headers={'User-Agent': 'crane-monitor/1'})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read()), None
-    except Exception as error:   # noqa: BLE001 - any failure means: no cluster view this refresh
+        from crane.jobs.cli import runner_of
+        runner = runner_of(plan)
+        return (getattr(runner, 'progress', None) or runner.status)(plan), None
+    except Exception as error:   # noqa: BLE001 - any failure means: no runner view this refresh
         return None, f'{type(error).__name__}: {error}'[:160]
-
-
-def project_views(plan):
-    """{job_id: view} from the project's job list (needs the research token), or (None, why)."""
-    rc = _rc()
-    if rc is None:
-        return None, 'no research-cluster checkout (RESEARCH_CLUSTER or ~/research-cluster)'
-    project, campaign = plan.get('project') or 'crane', plan.get('campaign')
-    try:
-        api = rc.Api(os.environ.get('RC_URL', rc.DEFAULT_URL), rc.read_token(project))
-        q = f'?campaign={campaign}&limit=1000' if campaign else '?limit=1000'
-        rows = api.call('GET', f'/v1/projects/{project}/jobs{q}').get('jobs', [])
-    except Exception as error:   # noqa: BLE001
-        return None, f'{type(error).__name__}: {error}'[:160]
-    return {str(v.get('job_id', '')).split('/', 1)[-1]: v for v in rows}, None
 
 
 # ---- merge ----------------------------------------------------------------------------------------------------------
@@ -275,27 +233,23 @@ def merge(entries):
     return sorted(out, key=lambda g: tuple(str(g[k] or '') for k in ('study', 'stage', 'arm', 'block')))
 
 
-def snapshot(target=None, root=None, cluster=True, feed_url=None):
+def snapshot(target=None, root=None, remote=True):
     """The crane.monitor/1 document for one refresh."""
     where, name = resolve(target, root)
     entries = local_entries(where)
     plans = [where / PLAN] if name else sorted(where.glob('*/' + PLAN))
-    notes, sources = [], {'local': len(entries), 'cluster': 0}
+    notes, sources = [], {'local': len(entries), 'runner': 0}
     for path in plans:
-        plan = _json(path)
-        if not plan:
+        doc = _json(path)
+        if not doc or not remote:
             continue
-        views = feed = None
-        if cluster:
-            views, why = project_views(plan)
-            if why:
-                notes.append(f'cluster jobs: {why}')
-            feed, why = fetch_feed(feed_url)
-            if why:
-                notes.append(f'cluster feed: {why}')
-        if cluster and (views is not None or feed is not None):
-            got = cluster_entries(plan, feed, views)
-            sources['cluster'] += len(got)
+        plan = plan_of(doc, path)
+        views, why = runner_views(plan)
+        if why:
+            notes.append(f'{plan.get("runner") or "runner"}: {why}')
+        if views is not None:
+            got = runner_entries(plan, views)
+            sources['runner'] += len(got)
             entries += got
     groups = merge(entries)
     done = bool(groups) and all(g['jobs']['running'] == 0 and g['jobs']['queued'] == 0 and g['jobs']['other'] == 0
@@ -316,7 +270,7 @@ def _fmt_metrics(g):
 
 def render(doc, out):
     s = doc['sources']
-    out.line(f"monitor  {doc['study'] or doc['where']}  (local {s['local']}, cluster {s['cluster']} jobs)  {doc['at']}")
+    out.line(f"monitor  {doc['study'] or doc['where']}  (local {s['local']}, runner {s['runner']} jobs)  {doc['at']}")
     if not doc['groups']:
         out.line('  nothing yet: no progress.json under ' + doc['where'])
     rows = [('stage', 'arm', 'block', 'done/total', 'rate', 'eta', 'failed', 'jobs r/q/d/f', 'hosts', 'interim')]
@@ -349,7 +303,7 @@ def main(args):
                          'crane monitor (every study) or crane monitor DIR')
     end = time.monotonic() + timeout
     while True:
-        doc = snapshot(target, args.out, cluster=not args.local)
+        doc = snapshot(target, args.out, remote=not args.local)
         if out.json:
             out.record(doc) if args.follow else out.doc(doc)
         else:
@@ -371,9 +325,9 @@ def main(args):
     name = doc['study']
     failed = any(g['failures'] for g in doc['groups'])
     if failed:
-        out.next(f'crane cluster status {name}' if name else 'crane monitor STUDY --json')
+        out.next(f'crane jobs status {name}' if name else 'crane monitor STUDY --json')
     elif doc['finished'] and name:
-        out.next(f'crane cluster fetch {name}', f'crane study report {name}')
+        out.next(f'crane jobs fetch {name}', f'crane study report {name}')
     elif not args.follow:
         out.next(f'crane monitor {target or ""} --follow'.replace('  ', ' '))
     return output.OK

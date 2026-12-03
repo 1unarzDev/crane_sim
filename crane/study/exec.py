@@ -613,24 +613,10 @@ def run_study(study, out, stage=None, block=None, confirm=False, max_workers=1, 
         failures = []
         beat = _Heartbeat(p).__enter__()
         try:
-            if max_workers <= 1 or len(todo) <= 1:
-                for cell, chunk in todo:
-                    _account(work(cell, chunk, out, commit), p, stats, failures)
-                    _note_failures(out, failures)
-                    failures.clear()
-            else:
-                ctx = get_context('spawn')
-                with ProcessPoolExecutor(min(max_workers, cpus()), mp_context=ctx) as pool:
-                    futures = [pool.submit(work, cell, chunk, str(out), commit) for cell, chunk in todo]
-                    try:
-                        for fut in as_completed(futures):
-                            _account(fut.result(), p, stats, failures)
-                            _note_failures(out, failures)
-                            failures.clear()
-                    except BaseException:
-                        for fut in futures:
-                            fut.cancel()
-                        raise
+            for results in pooled(work, [(cell, chunk, str(out), commit) for cell, chunk in todo], max_workers):
+                _account(results, p, stats, failures)
+                _note_failures(out, failures)
+                failures.clear()
         except BaseException:
             p.close('interrupted')
             compile_rows(study, out)
@@ -683,6 +669,28 @@ def _prune(out):
                 d.rmdir()
         if not any(root.iterdir()):
             root.rmdir()
+
+
+def pooled(fn, todo, workers=1):
+    """fn(*args) for every args tuple in todo, yielding each result as it finishes: in this process when workers <= 1
+    or there is one item, else in a spawn ProcessPool of min(workers, cpus()) (fn must be importable). Leaving early
+    cancels what has not started."""
+    if workers <= 1 or len(todo) <= 1:
+        for args in todo:
+            yield fn(*args)
+        return
+    with ProcessPoolExecutor(min(workers, cpus()), mp_context=get_context('spawn')) as pool:
+        futures = [pool.submit(fn, *args) for args in todo]
+        try:
+            for fut in as_completed(futures):
+                yield fut.result()
+        except BaseException:
+            for fut in futures:
+                fut.cancel()
+            raise
+        finally:
+            for fut in futures:
+                fut.cancel()
 
 
 def _account(results, p, stats, failures):
@@ -896,7 +904,7 @@ def _metrics_json(out, units, rows, failed, skip=()):
 def run_job(study, job_id, out, confirm=False, stream=None, targets_sha256=None, only=None):
     """One job (a cell, or one of its seed chunks) into OUT: what `crane study run-cell` does on a box.
     ``targets_sha256`` (the job argv's --targets-sha256) stands in for git on a box with no study checkout.
-    ``only``: run just these of its seeds (crane cluster submit --measure times one). Returns (summary, refusal)."""
+    ``only``: run just these of its seeds (crane jobs submit --measure times one). Returns (summary, refusal)."""
     from crane.progress import Progress
     out = Path(out).expanduser()
     cell, seeds = plan.find_job(study, job_id)

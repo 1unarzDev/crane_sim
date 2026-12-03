@@ -7,11 +7,11 @@ crane study run examples/studies/toy_paired.yaml --max-workers 4
 crane study status ~/.cache/crane/studies/toy_paired    # progress, failures, interim dev means
 crane study report ~/.cache/crane/studies/toy_paired    # paired analysis: report.md + report.json
 crane study run examples/studies/toy_paired.yaml --block test --confirm    # the held-out block
-crane study compile examples/studies/toy_paired.yaml --write jobs.json     # rc-job/1 bodies for the cluster
+crane study compile examples/studies/toy_paired.yaml --write jobs.json     # crane-job/1 jobs for any runner
 ```
 
 One YAML spec describes arms x axes x conditions x tiers x seed blocks. `crane study run` runs it here, and
-`crane study compile` turns the same work into rc-job/1 cluster jobs, each of which runs `crane study run-cell`.
+`crane study compile` turns the same work into crane-job/1 jobs, each of which runs `crane study run-cell`.
 
 ```python
 from crane import study
@@ -72,8 +72,8 @@ stages:                          # default: one stage, main, of everything
   V: {after: R, select: {top_k: 2, metric: score.total, order: max, by: arm}, tier: T1, set: {dt: 0.01}}
   L: {design: {lhs: {n: 64, ranges: {gain: [0.5, 2.0]}}}}    # a stage's own design
 pack: {unit_s: 0.05, target_s: 900}   # seconds per unit ({scalar: S, batched: S, task: S} by engine); the
-                                      # cluster plan packs a cell's seeds to ~target_s
-campaign: toy-paired             # campaign, purpose, expect, pin and kind go to the cluster compiler as given
+                                      # job plan packs a cell's seeds to ~target_s
+campaign: toy-paired             # campaign, purpose, expect, pin and kind go to the job compiler as given
 purpose: Paired toy study of the visiting reach across cruise speed and field of view.
 expect: far finishes sooner than base
 pin: {hosts: [innovation], tags: [cloud-ok]}
@@ -252,21 +252,21 @@ commit changes the key, and those units run again; `crane study status` counts u
 
 OUT may also be a dir of fetched job outputs, one `manifest.json` each.
 
-## Cluster jobs
+## Jobs
 
 ```sh
 crane study compile SPEC --write jobs.json            # dev/check/calib jobs; held-out ones need --confirm
-research submit -p crane jobs.json
+crane jobs submit jobs.json                           # to the configured runner (Jobs.md)
 ```
 
-`crane study compile` writes `{jobs: [rc-job/1 ...]}` through the cluster compiler (`crane.cluster.compile`, the
-one `crane cluster submit` uses; [Cluster.md](Cluster.md) has every field): one job per cell and seed chunk of about
-`pack.target_s` (default 15 min), `kind` crane_batch or gpu_command, repos pinned at the commit, dedup ids, `needs`
-from `pin:`, and campaign, purpose and expect. Each job runs `crane study run-cell SPEC --cell JOB_ID --out DIR`
-through crane-batch; a held-out one adds `--confirm --targets-sha256 SHA`. The spec must be committed under a
-directory in `crane/runtime.sparse` (or in its own repo), and field data is refused. `crane study plan SPEC --json`
-lists the same chunks with their `targets` pin, or `blocked` when the targets file is not ready. An adaptive stage
-appears once its source stage is done; promote it to ship it. `crane study run --where cluster` names compile.
+`crane study compile` writes `{jobs: [crane-job/1 ...]}` through the job compiler (`crane.jobs.compile`, the one
+`crane jobs submit` uses; [Jobs.md](Jobs.md) has every field): one job per cell and seed chunk of about
+`pack.target_s` (default 15 min), `kind` cpu or gpu, repos pinned at the commit, dedup ids, `needs` from `pin:`, and
+campaign, purpose and expect. Each job runs `crane study run-cell SPEC --cell JOB_ID --out DIR` through crane-batch;
+a held-out one adds `--confirm --targets-sha256 SHA`. The spec must be committed under a directory in
+`crane/runtime.sparse` (or in its own repo), and field data is refused. `crane study plan SPEC --json` lists the same
+chunks with their `targets` pin, or `blocked` when the targets file is not ready. An adaptive stage appears once its
+source stage is done; promote it to ship it. `crane study run --where jobs` names crane jobs submit.
 
 While units run, progress.json is rewritten at least every 20 s and a progress line goes to stdout every minute.
 The manifest's `oversize` lists files over the cluster's 95 MB artifact cap.

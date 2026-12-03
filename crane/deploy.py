@@ -142,6 +142,11 @@ class Ssh:
         cmd = ['rsync', '-a', '--partial', '-e', 'ssh ' + ' '.join(SSH_OPTS), str(src), f'{self.host}:{rel}']
         return subprocess.run(cmd, capture_output=True, text=True)
 
+    def pull(self, rel, dest):
+        """rsync HOME/rel on the host to dest here."""
+        cmd = ['rsync', '-a', '--partial', '-e', 'ssh ' + ' '.join(SSH_OPTS), f'{self.host}:{rel}', str(dest)]
+        return subprocess.run(cmd, capture_output=True, text=True)
+
     def fetch_url(self, source):
         return source or os.environ.get('CRANE_DEPLOY_FROM') or \
             f'ssh://{getpass.getuser()}@{socket.gethostname()}{paths.ROOT}'
@@ -167,6 +172,14 @@ class Local:
             shutil.copytree(src, dest, dirs_exist_ok=True)
         else:
             shutil.copy2(src, dest / src.name if str(rel).endswith('/') else dest)
+        return subprocess.CompletedProcess([], 0, '', '')
+
+    def pull(self, rel, dest):
+        src = self.home / rel
+        if shutil.which('rsync'):
+            return subprocess.run(['rsync', '-a', '--partial', str(src) + ('/' if str(rel).endswith('/') else ''),
+                                   str(dest)], capture_output=True, text=True)
+        shutil.copytree(src, dest, symlinks=True, dirs_exist_ok=True)
         return subprocess.CompletedProcess([], 0, '', '')
 
     def fetch_url(self, source):

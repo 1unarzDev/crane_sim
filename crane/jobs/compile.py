@@ -1,27 +1,26 @@
-"""A study to rc-job/1 jobs: one job per (cell, seed chunk), sized to 5-30 min from the study's per-unit estimate.
+"""A study to crane-job/1 jobs: one job per (cell, seed chunk), sized to about 15 min from its per-unit estimate.
 
     jobs = compile(study)                                  # every cell of every stage
-    jobs = compile(study, stage='A', block='dev', est_unit_s=12.0, tags=['cloud-ok', 'cpu'])
+    jobs = compile(study, stage='A', block='dev', est_unit_s=12.0, tags=['gpu-big'])
     jobs.warnings                                          # e.g. a cell whose whole work is under 5 min
 
-A unit is one (cell, seed). Each job:
-  - kind `crane_batch` (the crane-batch backend: one slot, every core) or `gpu_command` for a GPU cell;
-  - seeds [0] (a batch job reports one run) and the cell's seed chunk in spec.seeds; est_seconds for the whole job;
-  - repos: crane_ml (and the study spec's repo when it is another one) pinned at the exact commit, by local path
-    (research submit bundles local paths);
-  - spec.run (a shell line for py_command/gpu_command) and spec.argv (for crane-command), both
-    `python3 -m crane_backends.batch --job JSON`, which runs `crane study run-cell SPEC --cell RUN_ID --out ..`
-    (plus --confirm on a held-out block);
-  - job_id from the dedup key (the chunk's unit cache keys plus the commit): the same plan resubmits as `exists`.
+A unit is one (cell, seed). Each job (crane/jobs/runner.py has every field):
+  - kind cpu (one slot, every core) or gpu for a GPU cell; needs from the spec's pin:, needs: and --tag;
+  - est_seconds for the whole job; task.seeds is the cell's seed chunk;
+  - repos: crane_ml (and the study spec's repo when it is another one) pinned at the exact commit, by local path;
+  - argv `python3 -m crane_backends.batch --job JSON` (task is that JSON), which runs
+    `crane study run-cell SPEC --cell RUN_ID --out ..` (plus --confirm on a held-out block);
+  - id from the dedup key (the chunk's unit cache keys plus the commit): the same plan resubmits with the same ids.
 Chunks: a study with ``jobs(stage, block)`` (crane.study) decides them, and RUN_ID is its job id (CELL_ID or
 CELL_ID.jK); any other study gets chunks here and RUN_ID is the cell id plus ``--seeds a,b,c``.
 Seeds already in `done` (a UnitCache or a predicate on unit keys) are left out. Field data never goes in: a cell or
 spec that names a path under ~/field_corpus_*, a bag dir (rosbag, *_bags/) or an .mcap/.db3/.bag file is refused.
 Held-out cells are left out (``jobs.skipped``) unless ``confirm``; with it crane.study.guard checks here, where git is,
 that the targets file is committed before now, and each held-out job carries the file's sha256, which crane-batch
-passes to run-cell as ``--targets-sha256`` (the box has no git). A study without that guard fails closed.
+passes to run-cell as ``--targets-sha256`` (the machine that runs it may have no git). A study without that guard
+fails closed. A runner adds its own rules (a purpose's length, id limits) when it submits.
 
-This module is the one study -> rc-job/1 compiler: `crane study compile` and `crane cluster submit SPEC` both call
+This module is the one study -> crane-job/1 compiler: `crane study compile` and `crane jobs submit SPEC` both call
 compile_spec().
 """
 
@@ -29,24 +28,21 @@ import json
 import math
 import os
 import re
-import shlex
 import subprocess
 import time
 from pathlib import Path
 
 from crane import paths
 from crane.cache import UnitCache
-from crane.cluster import HELD_OUT, cell_dir, cell_id, role_of, slug, studies_root, study_name
+from crane.jobs import HELD_OUT, cell_dir, cell_id, role_of, slug, studies_root, study_name
 from crane.ids import digest
 
-KIND_CPU, KIND_GPU = 'crane_batch', 'gpu_command'
-KINDS = (KIND_CPU, KIND_GPU)
-JOB_ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$')
-LOCAL_PATH = re.compile(r'(^|\s)(/|~/)\S')
-JOB_MIN_S, JOB_TARGET_S, JOB_MAX_S = 300.0, 900.0, 1800.0      # compute's contract: 5-30 min, aim for the middle
+SCHEMA = 'crane-job/1'
+KINDS = {'cpu': 'cpu', 'gpu': 'gpu', 'crane_batch': 'cpu', 'gpu_command': 'gpu'}   # older specs name cluster kinds
+JOB_MIN_S, JOB_TARGET_S, JOB_MAX_S = 300.0, 900.0, 1800.0      # 5-30 min jobs, aim for the middle
 SEED_CAP_S = 240 * 60.0                                         # one unit may never take longer
 OVERHEAD_S = 30.0                                               # process start, spec load, upload
-PURPOSE_MIN, PURPOSE_MAX = 20, 600       # rc-job/1: 20-600 chars, published, no local path
+ARGV = ['python3', '-m', 'crane_backends.batch', '--job']
 CRANE_REPO = 'crane_ml'
 FIELD_CORPUS = re.compile(r'(^|[\s/"\'=:~])field_corpus_[^\s"\'/]*')
 FIELD_FILE = re.compile(r'\.(mcap|db3|bag)(?=$|[\s"\',;/])')
@@ -54,11 +50,11 @@ FIELD_BAGDIR = re.compile(r'(^|/)(ros)?bags?/|(^|/)[^/\s]*[_-](ros)?bags?(/|$)|(
 
 
 class CompileError(ValueError):
-    """The study cannot go to the cluster as it is; the message names the fix."""
+    """The study cannot become jobs as it is; the message names the fix."""
 
 
 class Jobs(list):
-    """The rc-job/1 bodies, plus what the plan should say about them: warnings, and the held-out cells left out
+    """The crane-job/1 jobs, plus what the plan should say about them: warnings, and the held-out cells left out
     (skipped: [cell id], with skip_reason the guard's line) because confirm was not given."""
     warnings: list
     skipped: list
@@ -149,7 +145,7 @@ def spec_source(spec_path, crane_root, allow_dirty=False):
             raise CompileError(f'{rel} has uncommitted changes; commit it (jobs read the committed spec)')
         first = rel.split('/', 1)[0]
         if '/' in rel and first not in sparse_dirs(crane_root):
-            raise CompileError(f'{rel} is under {first}/, which rented boxes do not check out (crane/runtime.sparse); '
+            raise CompileError(f'{rel} is under {first}/, which remote machines do not check out (crane/runtime.sparse); '
                                f'move the spec under config/ or add {first} to crane/runtime.sparse')
         return {'repo': CRANE_REPO, 'path': rel}, None
     name = slug(top.name, 40).replace('_', '-')
@@ -157,7 +153,7 @@ def spec_source(spec_path, crane_root, allow_dirty=False):
 
 
 def sparse_dirs(crane_root):
-    """The top-level dirs a rented box checks out (crane/runtime.sparse)."""
+    """The top-level dirs a remote machine checks out (crane/runtime.sparse)."""
     text = (Path(crane_root) / 'crane' / 'runtime.sparse').read_text()
     return [ln.split('#')[0].strip() for ln in text.splitlines() if ln.split('#')[0].strip()]
 
@@ -228,15 +224,13 @@ def chunks(seeds, est_unit_s):
 def _needs(study, cell, tags):
     pin = dict((getattr(study, 'cluster', None) or {}).get('pin') or {})
     hosts = pin.pop('hosts', None) or []
-    if len(hosts) > 1:
-        raise CompileError(f'pin.hosts names {len(hosts)} hosts; rc-job/1 needs only all-required tags: give those '
-                           'hosts a shared worker tag and pin tags: [TAG] instead')
     study_needs, cell_needs = getattr(study, 'needs', None) or {}, getattr(cell, 'needs', None) or {}
     own = {**pin, **study_needs, **cell_needs}
-    # a host is pinned by its worker tag (worker.yaml caps.tags: [HOST])
-    own['tags'] = [*(pin.get('tags') or []), *hosts, *(study_needs.get('tags') or []), *(cell_needs.get('tags') or [])]
+    own['tags'] = [*(pin.get('tags') or []), *(study_needs.get('tags') or []), *(cell_needs.get('tags') or [])]
     gpu = bool(own.get('gpu') or str(getattr(cell, 'device', '')).lower() in ('gpu', 'cuda'))
     needs = {'os': own.get('os') or ['linux'], 'tags': sorted({*tags, *(own.get('tags') or [])})}
+    if hosts:
+        needs['hosts'] = list(hosts)
     if gpu:
         needs['gpu'] = True
         needs['vram_gb'] = float(own.get('vram_gb') or own.get('vram') or 8)
@@ -283,33 +277,10 @@ def held_out_guard(study, cells, confirm):
     return state
 
 
-def _expect(given, submitter):
-    """rc-job/1 expect {owner, metrics, stop}: a dict from the spec as is; free text becomes the stop line."""
-    default = {'owner': submitter, 'metrics': ['rows', 'failed'],
-               'stop': 'Stop when every cell has rows for all its seeds; a failed job is rerun from its cell, not in bulk.'}
-    if isinstance(given, dict):
-        bad = sorted(set(given) - {'owner', 'metrics', 'artifacts', 'stop'})
-        if bad:
-            raise CompileError(f'expect.{bad[0]}: rc-job/1 expect has owner, metrics, artifacts and stop only')
-        return {**default, **given}
-    if given and len(str(given).strip()) >= 10:
-        return {**default, 'stop': ' '.join(str(given).split())[:PURPOSE_MAX]}
-    return default
-
-
-def _purpose(text):
-    purpose = ' '.join(str(text or '').split())
-    if not PURPOSE_MIN <= len(purpose) <= PURPOSE_MAX or LOCAL_PATH.search(purpose):
-        raise CompileError(f'jobs need a purpose of {PURPOSE_MIN}-{PURPOSE_MAX} chars with no local path (public on the '
-                           'cluster feed): set purpose: in the spec (one sentence on what the study tests) or pass '
-                           '--purpose')
-    return purpose
-
-
-def compile(study, stage=None, block=None, *, spec_path=None, est_unit_s=None, done=None, tags=(), project='crane',
-            campaign=None, purpose=None, expect=None, submitter='crane-study', priority=100, confirm=False,
-            allow_dirty=False, crane_root=None, out_root=None, kind=None, pins=None):
-    """rc-job/1 bodies for the study's cells (one stage and/or block when given). Raises CompileError naming the fix.
+def compile(study, stage=None, block=None, *, spec_path=None, est_unit_s=None, done=None, tags=(), campaign=None,
+            purpose=None, expect=None, confirm=False, allow_dirty=False, crane_root=None, out_root=None, kind=None,
+            pins=None):
+    """crane-job/1 jobs for the study's cells (one stage and/or block when given). Raises CompileError naming the fix.
     `pins` ({'crane_ml': {...}, ...}) skips the git lookups (tests, or a caller that pinned already)."""
     name = study_name(study)
     crane_root = Path(crane_root or paths.ROOT)
@@ -319,21 +290,21 @@ def compile(study, stage=None, block=None, *, spec_path=None, est_unit_s=None, d
     if not cells:
         raise CompileError(f'no cells in {name}' + (f' for stage {stage}' if stage else '')
                            + (f' block {block}' if block else '') + '; crane study plan SPEC lists them')
-    purpose = _purpose(purpose or own.get('purpose') or getattr(study, 'purpose', ''))
+    purpose = ' '.join(str(purpose or own.get('purpose') or getattr(study, 'purpose', '') or '').split())
     for k in (kind, own.get('kind')):
         if k and k not in KINDS:
-            raise CompileError(f'kind {k!r}: one of {", ".join(KINDS)} (crane_batch: one slot, every core; '
-                               'gpu_command)')
+            raise CompileError(f'kind {k!r}: cpu (one slot, every core) or gpu')
+    kind, own_kind = KINDS.get(kind), KINDS.get(own.get('kind'))
     spec_path = spec_path or getattr(study, 'path', None)
     spec_text = Path(spec_path).expanduser().read_text() if spec_path and Path(spec_path).expanduser().is_file() else ''
     bad = field_paths(spec_text.splitlines())
     for c in cells:
         bad += field_paths(c.axes, c.condition, c.key, getattr(c, 'inputs', None))
-    inputs = list(getattr(study, 'inputs', None) or [])     # scenario packs (crane env pack): pushed to /workspace/in/
+    inputs = list(getattr(study, 'inputs', None) or [])     # scenario packs (crane env pack); the runner carries them
     bad += field_paths(inputs)
     if bad:
-        raise CompileError(f'{name} names field data ({bad[0]}); field data never goes to the cluster: run that cell '
-                           'locally (crane study run), or point it at a derived table outside the corpus')
+        raise CompileError(f'{name} names field data ({bad[0]}); field data never goes into jobs: run that cell '
+                           'with crane study run, or point it at a derived table outside the corpus')
     for pack in inputs:
         if not Path(pack).expanduser().is_file():
             raise CompileError(f'{name} lists input {pack}, which does not exist; fix: crane env pack --domain D '
@@ -355,7 +326,7 @@ def compile(study, stage=None, block=None, *, spec_path=None, est_unit_s=None, d
             if extra:
                 pins[extra['name']] = extra
         else:
-            raise CompileError('the study has no spec file path; pass spec_path (crane cluster submit SPEC)')
+            raise CompileError('the study has no spec file path; pass spec_path (crane jobs submit SPEC)')
     else:
         pins = dict(pins)
         src = pins.pop('_spec', {'repo': CRANE_REPO, 'path': str(spec_path or 'study.yaml')})
@@ -363,7 +334,6 @@ def compile(study, stage=None, block=None, *, spec_path=None, est_unit_s=None, d
     repos = list(pins.values())
     campaign = slug(campaign or own.get('campaign') or getattr(study, 'campaign', None) or name, 100)
     given_expect = expect or own.get('expect') or getattr(study, 'expect', None)
-    expect = _expect(given_expect, submitter)
     is_done = done.has if isinstance(done, UnitCache) else (done or (lambda key: False))
     study_root = studies_root(out_root) / name
     packed = _study_chunks(study, stage, block)
@@ -414,10 +384,8 @@ def compile(study, stage=None, block=None, *, spec_path=None, est_unit_s=None, d
     for c, est, parts in plans:
         role = role_of(study, c)
         needs, gpu = _needs(study, c, tags)
-        if inputs:          # inputs reach only the boxes rented after the job is queued
-            needs['tags'] = sorted({*needs['tags'], 'rented'})
-        job_kind = kind or (KIND_GPU if gpu else own.get('kind') or KIND_CPU)
-        if job_kind == KIND_GPU and not gpu:
+        job_kind = kind or ('gpu' if gpu else own_kind or 'cpu')
+        if job_kind == 'gpu' and not gpu:
             needs.update(gpu=True, vram_gb=float(needs.get('vram_gb') or 8))
         cid = cell_id(c)
         try:
@@ -443,19 +411,12 @@ def compile(study, stage=None, block=None, *, spec_path=None, est_unit_s=None, d
                                   if k in targets}
             if given_expect and not isinstance(given_expect, dict):
                 job['expect'] = str(given_expect)
-            if not JOB_ID.match(job_id):
-                raise CompileError(f'job id {job_id!r} is not an rc-job/1 id; use a shorter study, stage or arm name')
             line = json.dumps(job, separators=(',', ':'), sort_keys=True)
-            spec = {**job, 'schema': 'crane.cluster.job/1', 'repo': CRANE_REPO,
-                    **({'inputs_rsync': list(inputs)} if inputs else {}),
-                    'run': f'PYTHONPATH=src/{CRANE_REPO} python3 -m crane_backends.batch --job {shlex.quote(line)}',
-                    'argv': ['python3', '-m', 'crane_backends.batch', '--job', line]}
             jobs.append({
-                'schema': 'rc-job/1', 'job_id': job_id,
-                'kind': job_kind,
-                'purpose': purpose, 'est_seconds': round(est * len(seeds) + OVERHEAD_S, 1), 'submitter': submitter,
-                'campaign': campaign, 'priority': int(priority) + i, 'needs': needs, 'seeds': [0], 'repos': repos,
-                'spec': spec, 'outputs': {'class': 'summary'}, 'expect': expect, 'max_attempts': 3})
+                'schema': SCHEMA, 'id': job_id, 'study': name, 'campaign': campaign, 'purpose': purpose,
+                'expect': given_expect, 'order': i, 'kind': job_kind, 'argv': [*ARGV, line], 'repos': repos,
+                'needs': needs, 'est_seconds': round(est * len(seeds) + OVERHEAD_S, 1),
+                **({'inputs': list(inputs)} if inputs else {}), 'task': job})
     jobs.warnings, jobs.skipped, jobs.skip_reason = warnings, skipped, skip_reason
     if skip_reason:
         warnings.append(skip_reason)
@@ -473,7 +434,7 @@ def load_study(path):
 
 def compile_spec(spec_path, stage=None, block=None, *, est_unit_s=None, est_from=None, measure_one=False,
                  skip_done=True, out=None, **kw):
-    """The study spec at ``spec_path`` to rc-job/1 jobs: what `crane study compile` and `crane cluster submit SPEC`
+    """The study spec at ``spec_path`` to crane-job/1 jobs: what `crane study compile` and `crane jobs submit SPEC`
     both run. The estimate is est_unit_s, else a bench.json's rate (est_from), else one seed measured here
     (measure_one), else the spec's pack.unit_s. Units already in the study's unit cache (OUT/cache, default
     ~/.cache/crane/studies/NAME) are left out unless skip_done is False. ``kw`` goes to compile(). Returns
@@ -501,13 +462,13 @@ def summarize(jobs):
     """Rows for the plan table: stage, arm, block, role, jobs, units, est per job (min/max), total compute."""
     groups = {}
     for j in jobs:
-        s = j['spec']
+        s = j['task']
         g = groups.setdefault((s['stage'], s['arm'], s['block'], s['role'], j['kind']), [])
         g.append(j)
     out = []
     for (stage, arm, block, role, kind), js in sorted(groups.items(), key=lambda kv: tuple(map(str, kv[0]))):
         est = [j['est_seconds'] for j in js]
         out.append({'stage': stage, 'arm': arm, 'block': block, 'role': role, 'kind': kind, 'jobs': len(js),
-                    'units': sum(len(j['spec']['seeds']) for j in js), 'est_min_s': min(est), 'est_max_s': max(est),
+                    'units': sum(len(j['task']['seeds']) for j in js), 'est_min_s': min(est), 'est_max_s': max(est),
                     'compute_s': sum(est)})
     return out

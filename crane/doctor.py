@@ -90,9 +90,19 @@ def checks():
                  'or crane sim use SIM --display window'))
     rows.append(('sim', *_machine_sim()))
     rows.append(('gpu', *_gpu()))
-    research = paths.research_cli()
-    rows.append(('cluster', 'ok' if research else 'missing', str(research) if research else 'no research CLI'))
+    rows.append(('runner', *_runner()))
     return rows
+
+
+def _runner():
+    """(state, detail) of the runner crane jobs uses (crane/jobs/runner.py)."""
+    from crane.jobs import runner
+    try:
+        r = runner.load()
+    except runner.RunnerError as error:
+        return 'missing', f'{error}; fix: {error.fix}' if error.fix else str(error)
+    where = runner.config_path()
+    return 'ok', f'{r.name} ({where})' if where.is_file() else f'{r.name}: jobs run here (no {where})'
 
 
 def _on_path():

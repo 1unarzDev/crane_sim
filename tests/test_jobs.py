@@ -1,4 +1,4 @@
-"""The cluster side: study -> rc-job/1, the crane-batch backend, crane monitor and crane cluster fetch.
+"""crane jobs: study -> crane-job/1, the crane-batch runner, the local and ssh runners, monitor and fetch.
 
 A tiny fake Study stands in for crane.study (w3-study owns it): Study.cells() -> Cell{study, stage, arm, axes,
 condition, tier, seeds, block, key, role, id}, plus name, purpose, an optional held-out guard and optional jobs().
@@ -18,10 +18,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from crane import output, progress
+from crane import cli, output, progress
 from crane.cache import UnitCache
-from crane.cluster import compile as cc, fetch as cf
-from crane.cluster.submit import write_plan
+from crane.jobs import compile as cc, fetch as cf
 from crane.data.rows import RowWriter, read_rows, write_manifest
 from crane import monitor
 from crane_backends.batch import ClusterBackend
@@ -51,7 +50,7 @@ class Cell:
 
 class Study:
     def __init__(self, cells, blocks=None, jobs=None):
-        self.name, self.purpose = 'toy01', 'Pairs two toy arms on shared seeds to test the cluster compiler end to end.'
+        self.name, self.purpose = 'toy01', 'Pairs two toy arms on shared seeds to test the job compiler end to end.'
         self._cells, self.blocks = cells, blocks or {'dev': {'role': 'dev'}, 'test': {'role': 'held-out'}}
         if jobs:
             self.jobs = jobs
@@ -71,35 +70,33 @@ def test_compile_sizes_jobs_pairs_arms_dedups_and_refuses_field_data_and_held_ou
     # 60 s units: 15 per job (15 min), 100 seeds -> 7 even chunks; every job inside 5-30 min, est honest
     assert len(jobs) == 14 and not jobs.warnings
     for j in jobs:
-        n = len(j['spec']['seeds'])
+        n = len(j['task']['seeds'])
         assert j['est_seconds'] == pytest.approx(60.0 * n + cc.OVERHEAD_S)
         assert cc.JOB_MIN_S <= j['est_seconds'] <= cc.JOB_MAX_S
-        assert j['schema'] == 'rc-job/1' and j['kind'] == 'crane_batch' and j['seeds'] == [0]
-        assert j['repos'] == [PINS['crane_ml']] and 'split' not in j['spec']
-        assert '--job' in j['spec']['argv'] and 'crane_backends.batch' in j['spec']['run']
-        assert j['spec']['pass_seeds'] and j['spec']['run_cell'] == j['spec']['cell'] and not j['spec']['confirm']
-        assert len(j['purpose']) >= cc.PURPOSE_MIN and j['campaign'] == 'toy01'
-    by_arm = {arm: [j['spec']['seeds'] for j in jobs if j['spec']['arm'] == arm] for arm in ('base', 'tuned')}
+        assert j['schema'] == cc.SCHEMA and j['kind'] == 'cpu' and j['study'] == 'toy01'
+        assert j['repos'] == [PINS['crane_ml']] and 'split' not in j['task']
+        assert j['argv'][:-1] == cc.ARGV and json.loads(j['argv'][-1]) == j['task']
+        assert j['task']['pass_seeds'] and j['task']['run_cell'] == j['task']['cell'] and not j['task']['confirm']
+        assert j['purpose'] == Study([]).purpose and j['campaign'] == 'toy01'
+    by_arm = {arm: [j['task']['seeds'] for j in jobs if j['task']['arm'] == arm] for arm in ('base', 'tuned')}
     assert by_arm['base'] == by_arm['tuned'] and sum(by_arm['base'], []) == seeds   # paired chunks, nothing lost
-    assert [j['priority'] for j in jobs if j['spec']['arm'] == 'base'] == list(range(100, 107))  # chunk i: +i
-    assert len({j['job_id'] for j in jobs}) == 14 and all(len(j['job_id']) <= 128 for j in jobs)
-    inner = json.loads(jobs[0]['spec']['argv'][-1])
-    assert inner['cell'] == jobs[0]['spec']['cell'] and inner['seeds'] == jobs[0]['spec']['seeds']
+    assert [j['order'] for j in jobs if j['task']['arm'] == 'base'] == list(range(7))
+    assert len({j['id'] for j in jobs}) == 14 and all(len(j['id']) <= 128 for j in jobs)
 
     # dedup: the same plan has the same ids; another commit, other ids; done units are left out
-    assert [j['job_id'] for j in _compile(study, est_unit_s=60.0)] == [j['job_id'] for j in jobs]
+    assert [j['id'] for j in _compile(study, est_unit_s=60.0)] == [j['id'] for j in jobs]
     other = cc.compile(study, est_unit_s=60.0, pins={**PINS, 'crane_ml': {**PINS['crane_ml'], 'ref': 'b' * 40}})
-    assert not {j['job_id'] for j in other} & {j['job_id'] for j in jobs}
+    assert not {j['id'] for j in other} & {j['id'] for j in jobs}
     cache = UnitCache(tmp_path / 'units')
     base = study._cells[0]
     for s in range(30):
         cache.put(cc.unit_key(base, s, PINS['crane_ml']['ref']), {'success': 1})
     left = _compile(study, est_unit_s=60.0, done=cache)
-    assert sorted(sum((j['spec']['seeds'] for j in left if j['spec']['arm'] == 'base'), [])) == seeds[30:]
-    assert jobs[0]['spec']['dedup'] != left[0]['spec']['dedup']
+    assert sorted(sum((j['task']['seeds'] for j in left if j['task']['arm'] == 'base'), [])) == seeds[30:]
+    assert jobs[0]['task']['dedup'] != left[0]['task']['dedup']
 
     # sizing at the edges: a 40-min unit gets one seed per job (warned); a tiny cell is one job (warned)
-    assert all(len(j['spec']['seeds']) == 1 for j in _compile(Study([Cell('toy01', 'A', 'big', [1, 2])]),
+    assert all(len(j['task']['seeds']) == 1 for j in _compile(Study([Cell('toy01', 'A', 'big', [1, 2])]),
                                                                est_unit_s=2400.0))
     small = _compile(Study([Cell('toy01', 'A', 'small', list(range(30)))]), est_unit_s=1.0)
     assert len(small) == 1 and 'under the 5 min' in small.warnings[0]
@@ -113,10 +110,10 @@ def test_compile_sizes_jobs_pairs_arms_dedups_and_refuses_field_data_and_held_ou
         {'job_id': f'A.{arm}.x.j{k}', 'cell': cc.cell_id(Cell('toy01', 'A', arm, [1, 2, 3, 4])), 'seeds': seeds,
          'est_seconds': 400.0 * len(seeds)} for arm in ('base', 'tuned') for k, seeds in enumerate([[1, 2], [3, 4]])])
     pj = _compile(packed)
-    assert [(j['spec']['run_cell'], j['spec']['seeds'], j['est_seconds']) for j in pj][:2] == [
-        ('A.base.x.j0', [1, 2], 830.0), ('A.base.x.j1', [3, 4], 830.0)] and not any(j['spec']['pass_seeds'] for j in pj)
+    assert [(j['task']['run_cell'], j['task']['seeds'], j['est_seconds']) for j in pj][:2] == [
+        ('A.base.x.j0', [1, 2], 830.0), ('A.base.x.j1', [3, 4], 830.0)] and not any(j['task']['pass_seeds'] for j in pj)
 
-    # field data never goes to the cluster; look-alikes do
+    # field data never goes into jobs; look-alikes do
     for axes, cond in [({'log': '~/field_corpus_boat/2026-11/a.mcap'}, None),
                        ({}, {'source': '/home/x/data/lake_bags/run3'}),
                        ({'replay': '/tmp/session.db3'}, None), ({'replay': 'runs/x.mcap'}, None)]:
@@ -131,7 +128,7 @@ def test_compile_sizes_jobs_pairs_arms_dedups_and_refuses_field_data_and_held_ou
              Cell('toy01', 'A', 'base', [1, 2, 3], block='final', role='held-out', est_unit_s=200.0)]
     for c in cells:
         left = _compile(Study([c, Cell('toy01', 'A', 'base', [1, 2, 3], est_unit_s=200.0)]))
-        assert left.skipped == [cc.cell_id(c)] and {j['spec']['role'] for j in left} == {'dev'}
+        assert left.skipped == [cc.cell_id(c)] and {j['task']['role'] for j in left} == {'dev'}
         assert '--confirm' in left.skip_reason and left.skip_reason in left.warnings
         with pytest.raises(cc.CompileError, match='nothing here can check its targets'):
             _compile(Study([c]), confirm=True)
@@ -276,7 +273,7 @@ def _cell(root, rel, meta, done, total, metrics=None, failure=None):
     return d
 
 
-def test_monitor_merges_local_and_cluster_and_shows_progress_only_on_held_out(tmp_path):
+def test_monitor_merges_local_and_runner_views_and_shows_progress_only_on_held_out(tmp_path):
     study = tmp_path / 'toy01'
     base = {'study': 'toy01', 'stage': 'A', 'arm': 'base'}
     _cell(study, 'A/base/c1', {**base, 'block': 'dev', 'role': 'dev', 'cell': 'c1', 'job_id': 'j1', 'host': 'h1'},
@@ -286,13 +283,12 @@ def test_monitor_merges_local_and_cluster_and_shows_progress_only_on_held_out(tm
           {'reason': 'timed out without progress', 'traceback': 'Traceback\nTimeoutError: stuck', 'host': 'h2'})
     _cell(study, 'A/base/h1', {**base, 'block': 'test', 'role': 'held-out', 'cell': 'h1', 'job_id': 'j3'},
           2, 8, {'rows': 20, 'success.mean': 0.777})
-    # the cluster also knows j1 (counted once: the local copy is fresher) and a queued j4
-    plan = {'project': 'crane', 'campaign': 'toy01', 'jobs': [
-        {'job_id': 'j1', 'spec': {**base, 'block': 'dev', 'role': 'dev', 'cell': 'c1', 'seeds': [1, 2]}},
-        {'job_id': 'j4', 'spec': {**base, 'block': 'dev', 'role': 'dev', 'cell': 'c3', 'seeds': [3, 4]}}]}
-    feed = {'jobs': [{'id': 'crane/j1', 'state': 'running', 'progress': {'fraction': 0.5}, 'worker': 'h1'},
-                     {'id': 'crane/j4', 'state': 'queued', 'eta': {'remaining_s': 600}}]}
-    entries = monitor.local_entries(study) + monitor.cluster_entries(plan, feed, None)
+    # the runner also knows j1 (counted once: the local copy is fresher) and a queued j4
+    plan = {'campaign': 'toy01', 'jobs': [
+        {'id': 'j1', 'task': {**base, 'block': 'dev', 'role': 'dev', 'cell': 'c1', 'seeds': [1, 2]}},
+        {'id': 'j4', 'task': {**base, 'block': 'dev', 'role': 'dev', 'cell': 'c3', 'seeds': [3, 4]}}]}
+    views = {'j1': {'status': 'running', 'fraction': 0.5, 'worker': 'h1'}, 'j4': {'status': 'queued', 'eta_s': 600}}
+    entries = monitor.local_entries(study) + monitor.runner_entries(plan, views)
     groups = {g['block']: g for g in monitor.merge(entries)}
     dev, held = groups['dev'], groups['test']
     assert (dev['done'], dev['total']) == (8, 22) and dev['jobs']['queued'] == 1 and dev['hosts'] == ['h1', 'h2']
@@ -300,7 +296,7 @@ def test_monitor_merges_local_and_cluster_and_shows_progress_only_on_held_out(tm
     assert dev['failures'][0]['reason'] == 'timed out without progress' and 'stuck' in dev['failures'][0]['traceback']
     assert (held['done'], held['total'], held['metrics']) == (2, 8, None)
 
-    doc = monitor.snapshot(str(study), cluster=False)
+    doc = monitor.snapshot(str(study), remote=False)
     assert doc['schema'] == 'crane.monitor/1' and len(doc['groups']) == 2 and not doc['finished']
     lines = []
     out = output.Output(stdout=SimpleNamespace(write=lambda s: lines.append(s), flush=lambda: None))
@@ -317,51 +313,47 @@ def _part(d, job, rows, study='toy01'):
     return write_manifest(d, schema, w.close(), {'study': study, 'job_id': job})
 
 
-class FakeClient:
-    def __init__(self, root):
-        self.root, self.store = root, {}
+class FakeRunner:
+    """Runner.artifacts from a dict: {job id: (status, source, files {name: bytes or Path})}."""
+    name = 'fake'
 
-    def add(self, job, files, attempt=1):
-        for name, data in files.items():
-            key = f'{job}/a{attempt}/{name}'
-            self.store.setdefault(job, []).append({'name': name, 'key': key, 'run_id': f'crane/{job}.a{attempt}.s0'})
-            self.store[key] = data
+    def __init__(self, store):
+        self.store = store
 
-    def artifacts(self, job):
-        return self.store.get(job, [])
-
-    def get(self, key):
-        return self.store[key]
+    def artifacts(self, plan, job):
+        status, source, files = self.store.get(job['id'], ('missing', '', {}))
+        man = json.loads(files['manifest.json']) if 'manifest.json' in files else None
+        return {'status': status, 'source': source, 'manifest': man, 'open': lambda name: files[name],
+                'side': {n: (lambda v=v: v) for n, v in files.items() if n in cf.SIDE}}
 
 
-def test_fetch_puts_box_and_cluster_outputs_in_the_local_layout(tmp_path):
-    out, vast = tmp_path / 'studies', tmp_path / 'vast-out'
-    spec = {'study': 'toy01', 'stage': 'A', 'arm': 'base', 'block': 'dev', 'cell': 'A.base.x',
+def test_fetch_puts_runner_outputs_in_the_local_layout_checked_and_once(tmp_path):
+    out, staged = tmp_path / 'studies', tmp_path / 'staged'
+    task = {'study': 'toy01', 'stage': 'A', 'arm': 'base', 'block': 'dev', 'cell': 'A.base.x',
             'cell_dir': 'A/base/A.base.x'}
-    plan = {'study': 'toy01', 'project': 'crane', 'jobs': [
-        {'job_id': f'j{i}', 'campaign': 'toy01', 'spec': {**spec, 'seeds': seeds}}
-        for i, seeds in enumerate([[1, 2], [3, 4], [5], [6]])]}
-    write_plan(out, 'toy01', plan['jobs'], 'crane')
-    _part(vast / 'box7' / 'toy01' / 'j0', 'j0', [1, 2])                       # j0: a rented box's pull
-    staged = tmp_path / 'staged'
-    _part(staged, 'j1', [3, 4])                                              # j1: coordinator artifacts
-    client = FakeClient(tmp_path)
-    rows_file = json.loads((staged / 'manifest.json').read_text())['files'][0]['path']
-    client.add('j1', {'artifacts/rows/manifest.json': (staged / 'manifest.json').read_bytes(),
-                      f'artifacts/rows/{rows_file}': (staged / rows_file).read_bytes(),
-                      'metrics.json': b'{"rows": 2}'})
-    client.add('j2', {'artifacts/rows/manifest.json': (staged / 'manifest.json').read_bytes(),   # j2: corrupt rows
-                      f'artifacts/rows/{rows_file}': b'seed,success\n9,9\n'})
-    rows = {r['job']: r for r in cf.fetch(plan, out, client, vast)}
+    plan = {'study': 'toy01', 'jobs': [{'id': f'j{i}', 'campaign': 'toy01', 'task': {**task, 'seeds': seeds}}
+                                       for i, seeds in enumerate([[1, 2], [3, 4], [5], [6]])]}
+    _part(staged / 'j0', 'j0', [1, 2])
+    _part(staged / 'j1', 'j1', [3, 4])
+    rows_file = json.loads((staged / 'j1' / 'manifest.json').read_text())['files'][0]['path']
+    runner = FakeRunner({
+        'j0': ('ready', 'box7', {'manifest.json': (staged / 'j0' / 'manifest.json').read_bytes(),   # a file there
+                                 rows_file: staged / 'j0' / rows_file}),
+        'j1': ('ready', 'pool', {'manifest.json': (staged / 'j1' / 'manifest.json').read_bytes(),   # bytes
+                                 rows_file: (staged / 'j1' / rows_file).read_bytes(), 'metrics.json': b'{"rows": 2}'}),
+        'j2': ('ready', 'pool', {'manifest.json': (staged / 'j1' / 'manifest.json').read_bytes(),   # corrupt rows
+                                 rows_file: b'seed,success\n9,9\n'})})
+    rows = {r['job']: r for r in cf.fetch(plan, runner, out)}
     assert [rows[j]['status'] for j in ('j0', 'j1', 'j2', 'j3')] == ['fetched', 'fetched', 'failed', 'missing']
-    assert rows['j0']['source'] == 'box box7' and rows['j1']['source'] == 'cluster' and 'sha256' in rows['j2']['source']
+    assert rows['j0']['source'] == 'box7' and rows['j1']['source'] == 'pool' and 'sha256' in rows['j2']['source']
     cell = out / 'toy01' / 'A' / 'base' / 'A.base.x'
     man = json.loads((cell / 'manifest.json').read_text())
     assert man['schema'] == 'crane.data.manifest/1' and man['jobs'] == ['j0', 'j1'] and man['rows'] == 4
     assert sorted(int(r['seed']) for r in read_rows(cell)) == [1, 2, 3, 4]
     assert (cell / 'parts' / 'j1' / 'metrics.json').is_file() and not (cell / 'parts' / 'j2' / rows_file).exists()
-    again = {r['job']: r['status'] for r in cf.fetch(plan, out, client, vast)}          # idempotent
-    assert again['j0'] == again['j1'] == 'present' and again['j3'] == 'missing' and json.loads((cell / 'manifest.json').read_text()) == man
+    again = {r['job']: r['status'] for r in cf.fetch(plan, runner, out)}                  # idempotent
+    assert again['j0'] == again['j1'] == 'present' and again['j3'] == 'missing'
+    assert json.loads((cell / 'manifest.json').read_text()) == man
 
 
 def _runner_proc(tmp_path, pids):
@@ -415,54 +407,81 @@ def test_batch_runner_yields_on_sigusr1_and_never_leaves_the_child_running(tmp_p
     assert _gone(child) and _gone(grandchild)
 
 
-def test_a_real_crane_study_compiles_and_runs_through_the_batch_runner(tmp_path, monkeypatch):
-    """The seam with crane.study: its cells, job ids, roles and run-cell, end to end."""
+def _git(where, *argv):
+    return subprocess.run(['git', '-C', str(where), *argv], check=True, capture_output=True, text=True,
+                          env={**os.environ, 'GIT_AUTHOR_NAME': 't', 'GIT_AUTHOR_EMAIL': 't@t',
+                               'GIT_COMMITTER_NAME': 't', 'GIT_COMMITTER_EMAIL': 't@t'}).stdout.strip()
+
+
+@pytest.mark.parametrize('kind', ['local', 'ssh'])
+def test_a_runner_runs_a_real_study_end_to_end(kind, tmp_path, monkeypatch, capsys):
+    """The Runner contract through the CLI: submit, wait, status, fetch and cancel on a real crane.study spec in its
+    own repo. ssh goes through deploy's transport to a stand-in home (host local:DIR), shipping crane_ml's HEAD."""
     import crane.study as study_mod
     monkeypatch.delenv('CRANE_OUT_ROOT', raising=False)
-    monkeypatch.setenv('CRANE_STUDIES', str(tmp_path / 'studies'))
-    (tmp_path / 'tasks.py').write_text(textwrap.dedent('''
+    repo, out = tmp_path / 'study-repo', tmp_path / 'studies'
+    repo.mkdir()
+    (tmp_path / 'far').mkdir()                          # the ssh stand-in's home
+    (repo / 'tasks.py').write_text(textwrap.dedent('''
         import random
         def noisy(args, seed, cell):
             return {'y': float(args.get('x', 0.0)) + random.Random(seed).gauss(0, 1)}
     '''))
-    spec = tmp_path / 'study.yaml'
-    spec.write_text(textwrap.dedent('''\
+    (repo / 'study.yaml').write_text(textwrap.dedent('''\
         name: tasks
-        purpose: Pairs two toy task arms on shared seeds to check the cluster seam end to end.
+        purpose: Pairs two toy task arms on shared seeds to check a runner end to end.
         arms:
           a: {task: tasks.py:noisy, args: {x: 0.0}}
           b: {task: tasks.py:noisy, args: {x: 0.5}}
-        seeds: {dev: {role: dev, seeds: '0:6'}, test: {role: held-out, seeds: '50:53'}}
+        seeds: {dev: {role: dev, seeds: '0:4'}, test: {role: held-out, seeds: '50:53'}}
         targets: targets.yaml
         '''))
+    _git(repo, 'init', '-q')
+    _git(repo, 'add', '.')
+    _git(repo, 'commit', '-qm', 'study')
+    spec = repo / 'study.yaml'
     study = study_mod.load(spec)
-    pins = {**PINS, '_spec': {'repo': 'crane_ml', 'path': str(spec)}}
-    jobs = cc.compile(study, pins=pins, est_unit_s=60.0)
-    assert len(jobs.skipped) == 2 and {j['spec']['role'] for j in jobs} == {'dev'}      # held-out: left out
-    assert jobs == cc.compile(study, block='dev', pins=pins, est_unit_s=60.0)
-    assert {j['spec']['arm'] for j in jobs} == {'a', 'b'} and all(j['spec']['role'] == 'dev' for j in jobs)
     names = {c.id for c in study.cells()}
-    assert all(j['spec']['run_cell'].split('.j')[0] in names for j in jobs)
-    job = jobs[0]
-    r = __import__('crane_backends.batch', fromlist=['Runner']).Runner(
-        job['spec'], tmp_path / 'run', job_id=job['job_id'], repos={'crane_ml': str(ROOT)}, poll_s=0.2).run()
-    assert r['status'] == 'ok', r
-    rows = list(read_rows(Path(r['out'])))
-    assert sorted(int(x['seed']) for x in rows) == sorted(job['spec']['seeds'])
-    m = json.loads((tmp_path / 'run' / 'metrics.json').read_text())
-    assert m['rows'] == len(rows) and 'y.mean' in m and m['touched_held_out'] == 0
+    _, jobs = cc.compile_spec(spec, est_unit_s=60.0, allow_dirty=True, out=out / 'tasks')
+    assert len(jobs.skipped) == 2 and {j['task']['role'] for j in jobs} == {'dev'}           # held-out: left out
+    assert all(j['task']['run_cell'].split('.j')[0] in names for j in jobs)
+
+    options = {'local': {'type': 'local', 'poll_s': 0.2},
+               'ssh': {'type': 'ssh', 'host': f'local:{tmp_path / "far"}', 'python': sys.executable, 'poll_s': 0.2}}
+    (tmp_path / 'runners.yaml').write_text(json.dumps({'runner': 'r', 'runners': {'r': options[kind]}}))
+    monkeypatch.setenv('CRANE_RUNNERS', str(tmp_path / 'runners.yaml'))
+    common = ['--out', str(out)]
+    assert cli.main(['--json', 'jobs', 'submit', str(spec), '--est-unit-s', '60', '--allow-dirty', *common]) == 0
+    sent = json.loads(capsys.readouterr().out)
+    assert (sent['runner'], sent['created']) == ('r', len(jobs))
+    assert cli.main(['--json', 'jobs', 'wait', 'tasks', '--timeout', '120', *common]) == 0, capsys.readouterr().err
+    status = json.loads(capsys.readouterr().out)
+    assert status['finished'] and status['states'] == {'done': len(jobs)}
+    assert cli.main(['--json', 'jobs', 'fetch', 'tasks', *common]) == 0
+    fetched = json.loads(capsys.readouterr().out)
+    assert fetched['counts'] == {'fetched': len(jobs)}
+    for job in jobs:
+        cell = out / 'tasks' / job['task']['cell_dir']
+        assert sorted(int(r['seed']) for r in read_rows(cell)) == job['task']['seeds']
+        m = json.loads((cell / 'parts' / job['id'] / 'metrics.json').read_text())
+        assert 'y.mean' in m and m['touched_held_out'] == 0
+    assert cli.main(['--json', 'jobs', 'cancel', 'tasks', *common]) == 0                   # every job has ended
+    assert json.loads(capsys.readouterr().out)['unchanged'] == [j['id'] for j in jobs]
+    if kind == 'ssh':                                   # the commit, not this checkout, ran there
+        head = _git(ROOT, 'rev-parse', 'HEAD')
+        assert (tmp_path / 'far' / '.cache/crane/jobs/src' / f'crane_ml-{head[:12]}' / '.crane-ref').is_file()
 
 
-def test_a_study_with_scenario_packs_pushes_them_and_needs_a_rented_box(tmp_path, monkeypatch):
+def test_a_study_with_scenario_packs_carries_them_and_unpacks_them_by_name(tmp_path, monkeypatch):
     from crane import pack
     scenario = tmp_path / 'scenario-s0.json'
     scenario.write_text('{}')
     packed, manifest = pack.make({scenario.name: scenario}, {'domain': 'toy'}, tmp_path / 'toy-courses.tar.zst')
     study = Study([Cell('toy01', 'A', 'base', list(range(10)))])
-    assert 'rented' not in _compile(study, est_unit_s=60.0)[0]['needs']['tags']
+    assert 'inputs' not in _compile(study, est_unit_s=60.0)[0]
     study.inputs = [str(packed)]
     job, = _compile(study, est_unit_s=60.0)
-    assert job['spec']['inputs_rsync'] == [str(packed)] and 'rented' in job['needs']['tags']
+    assert job['inputs'] == [str(packed)] and job['task']['inputs'] == [str(packed)]
     study.inputs = [str(tmp_path / 'gone.tar.zst')]
     with pytest.raises(cc.CompileError, match='crane env pack'):
         _compile(study, est_unit_s=60.0)

@@ -456,7 +456,7 @@ Rerunning the same command only runs what is missing. Held-out seeds (kept back 
 | `spec` | path | The study file (YAML). |
 | `--stage` | str | Only this stage, e.g. V (the stage it reads from must be done). |
 | `--block` | str | Only this group of seeds, e.g. dev (a held-out one needs --confirm). |
-| `--where` | str | local runs here; for the cluster use crane cluster submit. One of `local`, `cluster`. (default `local`) |
+| `--where` | str | local runs here; jobs names crane jobs submit, which sends them to a runner. One of `local`, `jobs`. (default `local`) |
 | `--confirm` | bool | Allow the held-out seeds to run (needs the committed targets file). |
 | `--max-workers` | int | How many processes to run at once, e.g. 4. (default `1`) |
 | `--out` | path | Where to save results (default ~/.cache/crane/studies/NAME). |
@@ -466,7 +466,7 @@ Rerunning the same command only runs what is missing. Held-out seeds (kept back 
 
 --json: `crane.study.run/1`
 
-Details: Writes OUT/progress.json at least every 60 s (CRANE_RUN_DIR overrides where). Units are cached in OUT/cache/records.jsonl on (study, stage, arm, cell hash, seed, card hash, code commit) within 1 s of finishing. A held-out block refuses (exit 2) without --confirm, or when the spec's targets file is not committed, has local changes or is not older than now. --where cluster: use crane study compile, then research submit (or crane cluster submit). Exit 0 ok, 1 units failed, 2 spec, usage or refusal.
+Details: Writes OUT/progress.json at least every 60 s (CRANE_RUN_DIR overrides where). Units are cached in OUT/cache/records.jsonl on (study, stage, arm, cell hash, seed, card hash, code commit) within 1 s of finishing. A held-out block refuses (exit 2) without --confirm, or when the spec's targets file is not committed, has local changes or is not older than now. --where jobs: use crane jobs submit (any runner). Exit 0 ok, 1 units failed, 2 spec, usage or refusal.
 
 ### crane study status
 
@@ -544,7 +544,7 @@ Details: Freezes an adaptive stage's selection (top-k of the stage it reads, its
 crane study run-cell study.yaml --cell JOB_ID --out /workspace/out/STUDY/JOB_ID
 ```
 
-Run one piece of a study into a folder; this is what each cluster job runs, you rarely call it yourself.
+Run one piece of a study into a folder; this is what each job runs, you rarely call it yourself.
 
 What you'll see: one line: ran, reused, failed, rows and the folder. Exit 1 when runs failed, 2 a refusal.
 
@@ -569,11 +569,11 @@ crane study compile examples/studies/toy_paired.yaml --write /tmp/jobs.json
 crane study compile examples/studies/toy_paired.yaml --block test --confirm --json
 ```
 
-Turn a study into the list of cluster jobs, without sending them; crane cluster submit does this for you.
+Turn a study into the list of jobs, without sending them; crane jobs submit does this for you.
 
-What you'll see: the job list on screen, or `N jobs in FILE` and next: research submit.
+What you'll see: the job list on screen, or `N jobs in FILE` and next: crane jobs submit FILE.
 
-The study needs a purpose: line and a time estimate per run. Jobs run the exact committed code, so commit first.
+The study needs a time estimate per run. Jobs run the exact committed code, so commit first.
 
 | Param | Type | Description |
 |---|---|---|
@@ -587,7 +587,7 @@ The study needs a purpose: line and a time estimate per run. Jobs run the exact 
 
 --json: `crane.study.compile/1`
 
-Details: rc-job/1 bodies for the research cluster: one crane_batch or gpu_command job per cell seed chunk (5-30 min), each running crane study run-cell through crane-batch. Needs purpose (20-600 chars, no local path) and pack.unit_s. Jobs pin crane_ml (and the spec's repo) at the exact commit, carry dedup ids from the unit keys and the commit, needs from pin:, campaign and expect; units in the study's unit cache are left out; field data is refused. Held-out jobs are left out without --confirm; with it the targets file must be committed, clean and older than now, and each held-out job pins its sha256, which crane-batch passes to run-cell as --targets-sha256. Exit 2 on a refusal.
+Details: crane-job/1 jobs: one cpu or gpu job per cell seed chunk (about 15 min), each running crane study run-cell through crane_backends.batch. Needs pack.unit_s. Jobs pin crane_ml (and the spec's repo) at the exact commit, carry dedup ids from the unit keys and the commit, needs from pin:, campaign and expect; units in the study's unit cache are left out; field data is refused. Held-out jobs are left out without --confirm; with it the targets file must be committed, clean and older than now, and each held-out job pins its sha256, which crane-batch passes to run-cell as --targets-sha256. Exit 2 on a refusal.
 
 ## runs
 
@@ -823,7 +823,7 @@ Details: Units go to named splits by a salted hash. A row is held-out when its r
 
 ## monitor
 
-See how far running work has got, here and on the cluster.
+See how far running work has got, here and on its runner.
 
 ### crane monitor
 
@@ -833,7 +833,7 @@ crane monitor boat01 --follow --interval 60
 crane monitor ~/.cache/crane/studies/boat01 --local --json
 ```
 
-See how far running studies have got, on this computer and the cluster, in one table.
+See how far running studies have got, on this computer and their runner, in one table.
 
 What you'll see: one row per stage, setting and seed group: done/total, speed, time left, failures, jobs and hosts; then any failures with their reason, and next:.
 
@@ -846,12 +846,12 @@ Add --follow to keep it updating until the work ends. Early averages appear for 
 | `--follow` | bool | Keep updating until every job has ended or --timeout passes. |
 | `--interval` | float | Seconds between updates (5 to 300). (default `30.0`) |
 | `--timeout` | float | With --follow: stop after this many seconds. (default `3600.0`) |
-| `--local` | bool | Only this computer; do not ask the cluster. |
+| `--local` | bool | Only this computer; do not ask the runner. |
 | `--json` | bool | Print one JSON document (one per update with --follow). |
 
-raw: `cat OUT/STUDY/**/progress.json; research status -p crane --campaign STUDY`; --json: `crane.monitor/1`
+raw: `cat OUT/STUDY/**/progress.json`; --json: `crane.monitor/1`
 
-Details: Local: every progress.json under a study (or a dir) with cell.json, failure.json and metrics.json beside it. Cluster: when OUT/STUDY/cluster/jobs.json exists, the project job list (research token) and the public feed (/v1/feed); unreachable means a note, not a failure. A progress.json older than 180 s counts as stalled. Failure reasons: crashed, timed out without progress, cancelled. --follow refreshes every --interval s (5..300) and stops when every job has ended or after --timeout s (exit 75). --json: {schema, at, where, study, sources, notes, finished, groups[{stage, arm, block, role, done, total, failed, rate_per_s, eta_s, hosts, jobs, failures, metrics}]}; with --follow one document per refresh (JSONL).
+Details: Local: every progress.json under a study (or a dir) with cell.json, failure.json and metrics.json beside it. Runner: when OUT/STUDY/jobs/plan.json exists, the plan's runner's view of its jobs; unreachable means a note, not a failure. A progress.json older than 180 s counts as stalled. Failure reasons: crashed, timed out without progress, cancelled. --follow refreshes every --interval s (5..300) and stops when every job has ended or after --timeout s (exit 75). --json: {schema, at, where, study, sources, notes, finished, groups[{stage, arm, block, role, done, total, failed, rate_per_s, eta_s, hosts, jobs, failures, metrics}]}; with --follow one document per refresh (JSONL).
 
 ## env (alias: course)
 
@@ -1444,20 +1444,20 @@ Measure speed and cost on the cluster.
 
 Not yet available; today use `python3 -m bench.fast with its --fresh-jobs, on a cluster host`.
 
-## cluster
+## jobs
 
-Send a study to the shared compute cluster and bring the results back.
+Send a study's runs to a runner (here, over ssh, or a shared pool) and bring the results back.
 
-### crane cluster submit
+### crane jobs submit
 
 ```sh
-crane cluster submit study.yaml --dry-run
-crane cluster submit study.yaml --est-unit-s 12
-crane cluster submit study.yaml --stage A --block dev --cloud
-crane cluster submit /tmp/jobs.json
+crane jobs submit study.yaml --dry-run
+crane jobs submit study.yaml --est-unit-s 12
+crane jobs submit study.yaml --stage A --block dev --runner box
+crane jobs submit /tmp/jobs.json
 ```
 
-Send a study to the shared compute cluster as a batch of jobs.
+Send a study's runs as a batch of jobs to a runner: this computer, another one over ssh, or a shared pool.
 
 What you'll see: the plan (jobs per stage and setting, time per job, total compute hours) and any warnings, then how many jobs were created or already there, and next:.
 
@@ -1471,12 +1471,12 @@ Try --dry-run first to see the plan and cost. Commit your changes first: jobs ru
 | `--est-unit-s` | float | Seconds one run takes, to size the jobs, e.g. 12 (default the study's estimate). |
 | `--est-from` | path | Take the time per run from a crane bench fast result (bench.json). |
 | `--measure` | bool | Time one run here first to size the jobs (never for T2). |
-| `--project` | str | The cluster project to submit under. (default `crane`) |
+| `--runner` | str | Which runner, by its name in runners.yaml, e.g. box (default CRANE_RUNNER, else the file's runner:, else local). |
+| `--opt` | str | An option for the runner, e.g. parallel=2 (repeatable). |
 | `--campaign` | str | A label grouping the jobs (default the study name). |
-| `--purpose` | str | One or two sentences on why, shown publicly on the cluster feed (default the study file's purpose:). |
-| `--tag` | str | Only run on machines with this tag, e.g. gpu (repeatable; all required). |
-| `--cloud` | bool | Allow rented cloud machines (only with an approved request). |
-| `--kind` | str | Force CPU (crane_batch) or GPU (gpu_command) jobs (default the study file's choice). One of `crane_batch`, `gpu_command`. |
+| `--purpose` | str | One or two sentences on why (default the study file's purpose:). |
+| `--tag` | str | Only run on machines with this tag (repeatable; all required). |
+| `--kind` | str | Force CPU or GPU jobs (default the study file's choice). One of `cpu`, `gpu`. |
 | `--confirm` | bool | Include the held-out seeds (needs the committed targets file). |
 | `--allow-dirty` | bool | Go ahead with uncommitted changes (the jobs still run the last commit). |
 | `--no-skip-done` | bool | Run seeds again even if their results are already saved. |
@@ -1484,60 +1484,60 @@ Try --dry-run first to see the plan and cost. Commit your changes first: jobs ru
 | `--dry-run` | bool | Show the plan; send nothing. |
 | `--json` | bool | Print the result as one JSON document instead of text, for scripts (default off). |
 
-raw: `research submit -p crane OUT/STUDY/cluster/jobs.json`; --json: `crane.cluster.submit/1`
+--json: `crane.jobs.submit/1`
 
-Details: Compiles a crane.study/1 spec to rc-job/1 jobs (one per cell x seed chunk, 5-30 min each, pinned to the exact commit) and submits them with the research CLI; a jobs.json goes as is. Jobs: kind crane_batch (one slot, every core) or gpu_command for a GPU cell; seeds [0] with the chunk in spec.seeds; spec.run and spec.argv run python3 -m crane_backends.batch, which runs crane study run-cell SPEC --cell JOB --out .. (--confirm --targets-sha256 on held-out jobs); job ids come from the unit cache keys and the commit, so resubmitting is idempotent. Refused (exit 2): uncommitted changes (--allow-dirty runs the commit), a spec outside crane/runtime.sparse, a cell naming field data (~/field_corpus_*, a bag dir, .mcap/.db3/.bag), a held-out block whose targets file is not committed before now, a cell with no time estimate. Without --confirm held-out cells are left out (only held-out selected: exit 2). The plan is saved to OUT/STUDY/cluster/jobs.json before research submit. An adaptive stage goes after its source: submit --stage A, wait, fetch, crane study promote --stage B, submit the promoted spec. --cloud adds needs.tags cloud-ok and cpu (torch for GPU cells) and needs an approved REQUESTS.md row.
+Details: Compiles a crane.study/1 spec to crane-job/1 jobs (one per cell x seed chunk of about 15 min, pinned to the exact commit) and hands them to the runner; a crane-job/1 jobs.json goes as is. Each job runs python3 -m crane_backends.batch, which runs crane study run-cell SPEC --cell JOB --out .. (--confirm --targets-sha256 on held-out jobs); ids come from the unit cache keys and the commit, so resubmitting is idempotent. The runner is --runner, else CRANE_RUNNER, else runner: in ~/.config/crane/runners.yaml (CRANE_RUNNERS moves it), else local; built in are local and ssh, others come from the crane.runners entry points or module:Class. --opt KEY=VALUE passes an option to it. Refused (exit 2): uncommitted changes (--allow-dirty runs the commit), a spec outside crane/runtime.sparse, a cell naming field data (~/field_corpus_*, a bag dir, .mcap/.db3/.bag), a held-out block whose targets file is not committed before now, a cell with no time estimate. Without --confirm held-out cells are left out (only held-out selected: exit 2). The plan is saved to OUT/STUDY/jobs/plan.json with the runner it went to. An adaptive stage goes after its source: submit --stage A, wait, fetch, crane study promote --stage B, submit the promoted spec.
 
-### crane cluster wait
+### crane jobs wait
 
 ```sh
-crane cluster wait boat01 --timeout 3600
+crane jobs wait boat01 --timeout 3600
 ```
 
-Wait until a study's cluster jobs finish (up to a time limit), then show how they went.
+Wait until a study's jobs finish (up to a time limit), then show how they went.
 
-What you'll see: one line saying what it waits for and for how long, then the status table (as cluster status).
+What you'll see: one line saying what it waits for and for how long, then the status table (as jobs status).
 
-Exit 0 means every job finished. If the time limit passes first the jobs keep running; run it again or check with crane cluster status.
+Exit 0 means every job finished. If the time limit passes first the jobs keep running; run it again or check with crane jobs status.
 
 | Param | Type | Description |
 |---|---|---|
-| `study` | str | A study name, e.g. boat01, its results folder, or a job list. |
+| `study` | str | A study name, e.g. boat01, its results folder, or its plan file. |
 | `--timeout` | float | Stop waiting after this many seconds. (default `3600.0`) |
 | `--out` | path | Where studies are kept (default CRANE_STUDIES, else ~/.cache/crane/studies). |
 | `--json` | bool | Print the final status as one JSON document. |
 
-raw: `research wait -p crane JOB... --timeout 3600`; --json: `crane.cluster.status/1`
+--json: `crane.jobs.status/1`
 
-Details: One research wait. Exit 0 every job done, 1 some failed or were cancelled, 75 the timeout passed first (the jobs are untouched), 2 no plan or no research CLI.
+Details: One wait on the plan's runner. Exit 0 every job done, 1 some failed or were cancelled, 75 the timeout passed first (the jobs are untouched), 2 no plan or no such runner.
 
-### crane cluster status
+### crane jobs status
 
 ```sh
-crane cluster status boat01
+crane jobs status boat01
 ```
 
-Show a study's cluster jobs: how many are queued, running, done or failed, and why any failed.
+Show a study's jobs: how many are queued, running, done or failed, and why any failed.
 
 What you'll see: a header with the counts, one row per stage, setting and seed group, then failures with their last error line, and next:.
 
 | Param | Type | Description |
 |---|---|---|
-| `study` | str | A study name, its results folder, or a job list (default every job). |
+| `study` | str | A study name, its results folder, or its plan file. |
 | `--out` | path | Where studies are kept (default CRANE_STUDIES, else ~/.cache/crane/studies). |
 | `--json` | bool | Print the result as one JSON document instead of text, for scripts (default off). |
 
-raw: `research status -p crane --campaign STUDY`; --json: `crane.cluster.status/1`
+--json: `crane.jobs.status/1`
 
-Details: Read-only, digest style. --json: {schema, study, project, campaign, states, groups, failures, finished}. Without STUDY: research status (every job).
+Details: Read-only; asks the plan's runner. --json: {schema, study, runner, campaign, states, groups, failures, finished}.
 
-### crane cluster fetch
+### crane jobs fetch
 
 ```sh
-crane cluster fetch boat01
+crane jobs fetch boat01
 ```
 
-Bring a study's finished cluster results back to this computer, laid out as if it ran here.
+Bring a study's finished job results back to this computer, laid out as if they ran here.
 
 What you'll see: one row per job brought back (fetched, missing or failed, rows, from where), the counts, and next:.
 
@@ -1545,14 +1545,37 @@ Safe to run again; it only fetches what is missing. Every file is checked, and e
 
 | Param | Type | Description |
 |---|---|---|
-| `study` | str | A study name, e.g. boat01, its results folder, or a job list. |
+| `study` | str | A study name, e.g. boat01, its results folder, or its plan file. |
+| `--opt` | str | An option for the runner (repeatable). |
 | `--out` | path | Where studies are kept (default CRANE_STUDIES, else ~/.cache/crane/studies). |
-| `--boxes-only` | bool | Only take results already copied off rented machines; do not ask the cluster. |
 | `--json` | bool | Print the result as one JSON document instead of text, for scripts (default off). |
 
-raw: `research wait -p crane JOB... --out DIR; rsync from the box`; --json: `crane.cluster.fetch/1`
+--json: `crane.jobs.fetch/1`
 
-Details: Lands in OUT/STUDY/<stage>/<arm>/<cell>/parts/JOB/; the cell's manifest.json lists every part's files, each checked by sha256. Box pulls (~/.cache/vast-out/BOX/STUDY/JOB/, CRANE_VAST_OUT) first, else the coordinator's artifacts (a viewer token: RC_VIEWER_TOKEN or ~/.config/research-cluster/platform-viewer.token).
+Details: Lands in OUT/STUDY/<stage>/<arm>/<cell>/parts/JOB/; the cell's manifest.json lists every part's files, each checked by sha256. Where the files come from is the plan's runner's business.
+
+### crane jobs cancel
+
+```sh
+crane jobs cancel boat01
+```
+
+Stop a study's jobs that are queued or running.
+
+What you'll see: how many jobs were cancelled and how many had already ended, and next:.
+
+Finished jobs keep their results; fetch them as usual.
+
+| Param | Type | Description |
+|---|---|---|
+| `study` | str | A study name, its results folder, or its plan file. |
+| `jobs` | str | Only these job ids (default every job). |
+| `--out` | path | Where studies are kept (default CRANE_STUDIES, else ~/.cache/crane/studies). |
+| `--json` | bool | Print the result as one JSON document instead of text, for scripts (default off). |
+
+--json: `crane.jobs.cancel/1`
+
+Details: Asks the plan's runner to stop every job of the plan, or only the JOB ids given (crane jobs status --json lists them). --json: {schema, study, runner, cancelled, unchanged}.
 
 ## build
 
