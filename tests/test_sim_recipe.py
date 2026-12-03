@@ -127,7 +127,7 @@ def test_watch_swaps_only_the_players_display_wrapper():
     t2 = {'screen': [640, 480]}
     headless = world.launch_cmd(t2, ['/x/heavy', 'unity'], 'headless', '/p/CRANE.x86_64', ['--crane-profile', 'interactive-high'])
     window = restart.with_display(t2, headless, 'window')
-    assert window == ['/x/heavy', 'unity', 'env', 'SDL_VIDEODRIVER=x11', 'nice', '-n', '10', '/p/CRANE.x86_64',
+    assert window == ['/x/heavy', 'unity', 'env', 'SDL_VIDEODRIVER=x11', '/p/CRANE.x86_64',
                       '--crane-profile', 'interactive-high']
     assert restart.with_display(t2, window, 'headless') == headless
 
@@ -148,3 +148,38 @@ def test_reset_calls_the_worlds_service_and_names_a_failure(monkeypatch, capsys)
         restart.reset({}, t2, None)
     with pytest.raises(config.SimError, match='no ROS side'):
         restart.reset({}, {'ros': {}}, None)
+
+
+def test_heavy_queues_the_player_only_on_a_shared_host(tmp_path, monkeypatch):
+    """A member's laptop starts the player at once; a host with a heavy overlay or an agents token queues it on
+    bin/heavy; HEAVY=none and HEAVY=on override either way."""
+    from crane.sim import config
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.delenv('HEAVY', raising=False)
+    monkeypatch.delenv('HEAVY_RC_TOKEN', raising=False)
+    assert config.heavy({}) == []
+    monkeypatch.setenv('HEAVY', 'on')
+    assert config.heavy({})[1:] == ['unity']
+    monkeypatch.delenv('HEAVY')
+    (tmp_path / '.config' / 'crane').mkdir(parents=True)
+    (tmp_path / '.config' / 'crane' / 'heavy.yaml').write_text('sim_slots: 4\n')
+    assert config.heavy({})[1:] == ['unity']
+    monkeypatch.setenv('HEAVY', 'none')
+    assert config.heavy({}) == []
+
+
+def test_the_pipeline_cache_outlives_a_reboot(tmp_path):
+    """The player's /tmp pipeline cache is kept in ~/.cache after a run and put back when /tmp lost it."""
+    from crane.sim import psocache
+    data = tmp_path / 'player' / 'CRANE_Data'
+    data.mkdir(parents=True)
+    (data / 'app.info').write_text('DefaultCompany\nASV')
+    exe, tmp, keep = tmp_path / 'player' / 'CRANE.x86_64', tmp_path / 'tmp', tmp_path / 'keep'
+    live = tmp / 'DefaultCompany' / 'ASV' / psocache.NAME
+    assert psocache.sync(exe, tmp, keep) is None            # nothing yet
+    live.parent.mkdir(parents=True)
+    live.write_bytes(b'pso' * 10)
+    assert psocache.sync(exe, tmp, keep) == 'kept'
+    live.unlink()                                            # a reboot
+    assert psocache.sync(exe, tmp, keep) == 'restored' and live.read_bytes() == b'pso' * 10
+    assert psocache.sync(tmp_path / 'nowhere' / 'x', tmp, keep) is None

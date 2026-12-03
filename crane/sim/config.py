@@ -463,9 +463,25 @@ def _base_domain(t2, trust=True):
     return found
 
 
+def shared_host():
+    """This machine runs agents or batch jobs beside people, so a player queues on bin/heavy by default:
+    the host has a heavy overlay (~/.config/crane/heavy.yaml or the older mhseals_agents one) or a
+    coordinator agents token. Without any of these (a member's laptop, a release install) the player
+    starts at once."""
+    home = Path.home() / '.config'
+    marks = (home / 'crane' / 'heavy.yaml', home / 'mhseals_agents' / 'heavy.yaml',
+             home / 'research-cluster' / 'agents.token')
+    return bool(os.environ.get('HEAVY_RC_TOKEN')) or any(p.is_file() for p in marks)
+
+
 def heavy(t2):
-    """The guard argv prefix: HEAVY, else crane's bin/heavy, else host.heavy; HEAVY=none: []."""
+    """The guard argv prefix: HEAVY, else on a shared host crane's bin/heavy (else host.heavy), else none;
+    HEAVY=none: [], HEAVY=on: the default guard even on a personal machine."""
     h = os.environ.get('HEAVY') or ''
+    if h == 'on':
+        h = ''
+    elif not h and not shared_host():
+        return []
     if not h:
         h = str(paths.HEAVY)
         fallback = _host(t2).get('heavy')

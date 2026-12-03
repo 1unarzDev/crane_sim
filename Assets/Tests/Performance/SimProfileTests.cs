@@ -52,5 +52,48 @@ namespace Sim.Tests.Performance {
                     ? 0f : lower.CameraHz, $"{s_Tiers[i]} frame cap below its camera rate");
             }
         }
+
+        private static readonly string[] s_Auto = { "full", "balanced", "minimal" };
+        private static readonly int[] s_Caps = { 60, 30, 20 };
+
+        [TestCase("NVIDIA Corporation", "NVIDIA GeForce RTX 4070 Ti SUPER", 16376, 0)]
+        [TestCase("NVIDIA Corporation", "NVIDIA GeForce GTX 1650", 4096, 1)]
+        [TestCase("NVIDIA Corporation", "NVIDIA GeForce GTX 1050", 2048, 2)]
+        [TestCase("Intel", "Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)", 15800, 2)]
+        [TestCase("Intel", "Intel(R) Arc(TM) A770 Graphics", 16000, 0)]
+        [TestCase("AMD", "AMD Radeon Graphics (RADV RENOIR)", 8192, 2)]
+        [TestCase("AMD", "AMD Radeon 780M (RADV PHOENIX)", 8192, 2)]
+        [TestCase("AMD", "AMD Radeon RX 6700 XT (RADV NAVI22)", 12272, 0)]
+        [TestCase("Mesa", "llvmpipe (LLVM 17.0.6, 256 bits)", 0, 2)]
+        public void StartTierFollowsTheGpu(string vendor, string device, int vram, int expected) {
+            Assert.AreEqual(expected, CraneTierPolicy.StartTier(s_Auto, vendor, device, vram));
+        }
+
+        [Test]
+        public void AFailureStepsDownAndBecomesTheCeiling() {
+            CraneTierPolicy.Decision d = CraneTierPolicy.Next(0, false, 0, -1, s_Caps);
+            Assert.AreEqual(1, d.Next);
+            Assert.AreEqual(0, d.Ceiling);
+            Assert.IsFalse(d.Settled);
+            d = CraneTierPolicy.Next(2, false, 0, -1, s_Caps);
+            Assert.AreEqual(2, d.Next, "the lowest tier stays");
+            Assert.IsTrue(d.Settled);
+        }
+
+        [Test]
+        public void HeadroomProbesOneUpButNeverIntoACeiling() {
+            CraneTierPolicy.Decision d = CraneTierPolicy.Next(1, true, 95, -1, s_Caps);
+            Assert.AreEqual(0, d.Next);
+            Assert.IsFalse(d.Settled);
+            d = CraneTierPolicy.Next(1, true, 95, 0, s_Caps);
+            Assert.AreEqual(1, d.Next, "full already failed here");
+            Assert.IsTrue(d.Settled);
+            d = CraneTierPolicy.Next(1, true, 40, -1, s_Caps);
+            Assert.AreEqual(1, d.Next, "no headroom for full's 60 fps cap");
+            Assert.IsTrue(d.Settled);
+            d = CraneTierPolicy.Next(0, true, 200, -1, s_Caps);
+            Assert.AreEqual(0, d.Next);
+            Assert.IsTrue(d.Settled);
+        }
     }
 }
