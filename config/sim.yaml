@@ -5,7 +5,8 @@
 domain: boat
 
 # The sim's ROS domain on a machine with no host profiles (astro's sim profile names it otherwise); an
-# instance N adds N. A robot vessel's domain is always refused.
+# instance N counts down from it (101, 100, 99, ...), so every instance stays in ROS 2's 0..101. Another
+# robot's domain is always refused.
 ros_domain_base: 101
 
 # The flag a player must know to run the default domain's world (crane doctor checks it). It mirrors

@@ -105,7 +105,7 @@ def plan(components, chosen_domains, m):
 
 
 def astro_checks(chosen_domains):
-    """[(name, state, detail)] of each chosen domain's T2 host tooling: its checkout, its vessel profile, whether
+    """[(name, state, detail)] of each chosen domain's T2 host tooling: its checkout, its robot profile, whether
     the profile's sim backend is crane, and whether it loads crane's help.yaml. Reads only."""
     from crane.player import ConfigError, load_domain
     from crane.sim import config
@@ -122,7 +122,7 @@ def astro_checks(chosen_domains):
         if not dock or not dock.is_dir():
             rows.append((f'{d}: host', 'missing', f'no {dock}: clone it (astro owns its setup)'))
             continue
-        profile = (root / config.vessel(t2) / 'profile.yaml') if root else None
+        profile = (root / config.robot(t2) / 'profile.yaml') if root else None
         if not profile or not profile.is_file():
             rows.append((f'{d}: profile', 'missing', f'no {profile}'))
             continue

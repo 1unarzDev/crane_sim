@@ -123,7 +123,7 @@ _STUDIES = 'Where studies are kept (default CRANE_STUDIES, else ~/.cache/crane/s
 
 
 _INSTANCE = ('Which parallel world to use, 0 for the default world, 1 and up, or auto for the first free one, e.g. 2: '
-             'its own ROS_DOMAIN_ID (the usual one plus the number), port, container and state folder, so several T1 '
+             'its own ROS_DOMAIN_ID (the usual one minus the number, so it stays in 0..101), port, container and state folder, so several T1 '
              'worlds can run side by side (default none: the one world; the environment variable CRANE_SIM_INSTANCE '
              'sets it too).')
 
@@ -158,9 +158,9 @@ COMMANDS = [
                     '(config/sims/NAME.yaml, ~/.config/crane/sims) names domain, course and fidelity; this '
                     "machine's ~/.config/crane/crane.yaml sim block names its default sim, display, player and "
                     'stack; flags win (crane sim show explains each value). The ROS_DOMAIN_ID is the sim\'s own '
-                    '(101 plus the instance), never a robot vessel\'s. A script never takes over a sim a person '
+                    '(101 minus the instance), never a robot\'s; the ROS side discovers on loopback only. A script never takes over a sim a person '
                     'started: its T1 world goes to the next instance, its T2 world is refused. Env: CRANE_SIM, '
-                    'ROS_DOMAIN_ID (only with ASTRO_VESSEL=sim), ASTRO_STATE / MHSEALS_HARDWARE_CONFIG (passed into '
+                    'ROS_DOMAIN_ID (only when the stack\'s robot_env names the sim, e.g. ASTRO_ROBOT=sim), ASTRO_STATE / MHSEALS_HARDWARE_CONFIG (passed into '
                     'the ROS side), CRANE_SIM_OWNER, the image env, SIM_UP_*, CRANE_PLAYER, HEAVY. '
                     'Same as Tools/RoboBoat/sim_up up.',
             params=(P('sim', nargs='?', default='auto', free='a sim name (crane sim list)',

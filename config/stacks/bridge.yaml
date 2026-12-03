@@ -2,7 +2,7 @@
 # runs: bring your own nodes (eval "$(crane sim env)", then ros2 run ...). Any domain; its stacks.bridge may add keys.
 # The image: docker build -t crane-bridge:jazzy docker/bridge (crane sim up says so when it is missing).
 T2:
-  vessel: sim
+  robot: sim
   host: {}
   ros:
     image: {env: CRANE_BRIDGE_IMAGE, default: 'crane-bridge:jazzy', build: docker/bridge}

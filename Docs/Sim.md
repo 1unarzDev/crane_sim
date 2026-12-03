@@ -77,9 +77,11 @@ Every boat sim pairs a plant with the corrections fitted beside it (the domain's
 ### ROS domains
 
 You never set one. The sim's ROS_DOMAIN_ID is astro's sim profile's (101), or `config/sim.yaml` `ros_domain_base`
-(101) without astro, plus the instance number. A domain that a robot vessel profile names (blastoise's 42) is always
-refused, so a shell on the boat's vessel (`astro crane …` on the operator laptop) cannot put the sim on the boat's
-network. To connect, run `astro on sim` (the astro stack) or `eval "$(crane sim env)"` (any tool).
+(101) without astro; instance N counts down from it (101, 100, 99, …), so every instance stays in ROS 2's safe
+0..101 on Linux. A domain that another robot profile names (blastoise's 42) is always refused, so a shell on the
+boat's robot (`astro crane …` on the operator laptop) cannot put the sim on the boat's network. The ROS side runs
+with `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` (`ros.discovery` changes it), so a sim on a robot's network stays on
+loopback. To connect, run `astro on sim` (the astro stack) or `eval "$(crane sim env)"` (any tool).
 
 ### Running twice, people and scripts
 
@@ -222,16 +224,18 @@ crane sim down
   recipe) and the host tooling; `config/stacks/bridge.yaml` holds crane's (container `crane_sim_ros`, one command:
   the endpoint, or `wait` beside the T1 node). The running world's stack is in the state dir's `stack`.
 - **Host tooling** (`stacks.astro.T2.host`, for boat astro's):
-  - An exported `ROS_DOMAIN_ID` counts only when `vessel_env` names the sim vessel (boat: `ASTRO_VESSEL=sim`, as
-    `astro sim` exports it). A shell on a robot's vessel exports the robot's domain, so it is ignored.
-  - Otherwise the id comes from the vessel profile's `network.env` under `profiles` (boat: `ASTRO_PROFILES`, else
+  - An exported `ROS_DOMAIN_ID` counts only when `robot_env` names the sim robot (boat: `ASTRO_ROBOT=sim`, as
+    `astro sim` exports it; `vessel_env`, the old key, is still read). A shell on a real robot exports that robot's
+    domain, so it is ignored. `robot_env` also goes into the ROS container as `ASTRO_ROBOT=sim` (the stack's
+    `robot`), so the host tooling inside resolves the sim robot.
+  - Otherwise the id comes from the robot profile's `network.env` under `profiles` (boat: `ASTRO_PROFILES`, else
     the `ASTRO_PROFILES=` line of `~/.config/astro/profiles.env`, else `$ASTRO_DOCK/profiles`). With no profile set
     on the machine it is `config/sim.yaml` `ros_domain_base` (101).
-  - A domain that any other vessel profile names (blastoise: 42) is refused, instance offsets included.
+  - A domain that any other robot profile names (blastoise: 42) is refused, instance offsets included.
   - The envs in `ros.state_env` (boat: `ASTRO_STATE`, `MHSEALS_HARDWARE_CONFIG`) go into the ROS container
     with a leading `$HOME` mapped to `ros.home`, so its Nav2 reads the sim state's `nav2_limits`.
   - `dock` is the checkout the ROS container mounts; `heavy` the guard when crane's `bin/heavy` is missing; `up`
     the host's own command, named in fixes.
-- **Environment:** `SIM_UP_VESSEL`, `SIM_UP_RUN` (the state dir, `~/.cache/sim_up`), `SIM_UP_READY_S`,
+- **Environment:** `SIM_UP_ROBOT` (`SIM_UP_VESSEL`, its old name), `SIM_UP_RUN` (the state dir, `~/.cache/sim_up`), `SIM_UP_READY_S`,
   `CRANE_PLAYER`, `HEAVY` (default crane's `bin/heavy`; `none` runs bare) and the image env named in
   `ros.image.env` (boat: `ASTRO_IMAGE`).

@@ -106,8 +106,9 @@ A host path value must lie under the workspace, `~/.config/astro` or `~/.config/
 else the command refuses.
 
 `--instance N` (or `CRANE_SIM_INSTANCE`, else the cluster worker's `CRANE_ISOLATION_ID`) gives a world its own
-`ROS_DOMAIN_ID` (the profile's + N), endpoint port (10000, or `CRANE_PORT_BASE`, + that), container `sim_up_ros_N` and
-state dir `~/.cache/sim_up/N`. `down` stops only that instance; `status` without one lists the running ones. A T2
+`ROS_DOMAIN_ID` (the profile's − N; a non-numeric `CRANE_ISOLATION_ID` takes the N-th domain below the base that no
+robot profile uses, so a cluster job is never refused), endpoint port (10000, or `CRANE_PORT_BASE`, + that), container
+`sim_up_ros_N` and state dir `~/.cache/sim_up/N`. `down` stops only that instance; `status` without one lists the running ones. A T2
 instance refuses while another T2 world runs.
 
 ## Clock and rate
