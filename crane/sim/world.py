@@ -9,6 +9,7 @@ a tmux server or another container.
 
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -126,6 +127,7 @@ def state(cfg, t2, run):
         'current': current or None, 'current_text': _current_text(t2, current) if current else None,
         'restarted': _read(run / 'restarted') or None,
         'logs': [str(run / n) for n in ((t1.LOG, 'ros.log') if is_t1 else ('player.log', 'player-stdout.log', 'ros.log'))],
+        'errors': None if is_t1 else log_errors(log),
         'next': nxt,
     }
 
@@ -140,6 +142,25 @@ def other_instances(t2):
             found.append({'instance': i, 'tier': 'T1' if _read(path / 'tier') == 'T1' else 'T2',
                           'ros_domain_id': _read(path / 'domain') or None, 'container': container})
     return found
+
+
+ERROR_LINE = re.compile(r'\b[A-Z]\w*Exception\b|^(?:Error|ERROR)\b')
+
+
+def log_errors(path, top=1):
+    """{'lines', 'kinds', 'top': [(count, text)]}: the error and exception lines of a player log, grouped with their
+    numbers blanked (a release player never shows them on screen; status names them in one line)."""
+    kinds = {}
+    try:
+        with open(path, errors='replace') as f:
+            for line in f:
+                if ERROR_LINE.search(line) and not line.startswith('ROS-TCP: '):   # expected retries
+                    key = re.sub(r'\d+(\.\d+)?', 'N', line.strip())[:120]
+                    kinds[key] = kinds.get(key, 0) + 1
+    except OSError:
+        return {'lines': 0, 'kinds': 0, 'top': []}
+    ranked = sorted(((n, k) for k, n in kinds.items()), reverse=True)
+    return {'lines': sum(kinds.values()), 'kinds': len(kinds), 'top': ranked[:top]}
 
 
 def status_lines(s):
@@ -170,6 +191,11 @@ def status_lines(s):
     if s.get('restarted'):
         lines.append(f"  restarted: {s['restarted']}")
     lines.append(f"  logs:      {'  '.join(s['logs'])}")
+    e = s.get('errors') or {}
+    if e.get('lines'):
+        n, text = e['top'][0]
+        lines.append(f"  errors:    {e['lines']} in player.log, {e['kinds']} kind{'s' if e['kinds'] > 1 else ''} "
+                     f"(most: {text} x{n}); crane sim logs")
     if s.get('instance'):
         lines.insert(1, f"  instance:  {s['instance']}")
     for o in s.get('instances') or []:

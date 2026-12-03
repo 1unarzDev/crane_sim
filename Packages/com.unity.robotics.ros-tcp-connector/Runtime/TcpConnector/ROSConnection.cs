@@ -806,13 +806,20 @@ namespace Unity.Robotics.ROSTCPConnector
         {
             //Debug.Log("ConnectionThread begins");
             int nextReaderIdx = 101;
-            int nextReconnectionDelay = 1000;
+            // CRANE: the player starts before the endpoint, so a refused connect is expected at first. Log the first
+            // failure once (no stack trace), retry quietly with backoff (0.25 s doubling to 2 s), and log once when
+            // it connects (with the attempt count) or when a live connection drops.
+            const int FirstReconnectionDelay = 250, MaxReconnectionDelay = 2000;
+            int nextReconnectionDelay = FirstReconnectionDelay;
+            int failedAttempts = 0;
+            bool failureLogged = false;
             MessageSerializer messageSerializer = new MessageSerializer();
 
             while (!token.IsCancellationRequested)
             {
                 TcpClient client = null;
                 CancellationTokenSource readerCancellation = null;
+                bool connected = false;
 
                 try
                 {
@@ -825,6 +832,12 @@ namespace Unity.Robotics.ROSTCPConnector
                     networkStream.ReadTimeout = (int)(networkTimeoutSeconds * 1000);
 
                     SendKeepalive(networkStream);
+                    connected = true;
+                    if (failedAttempts > 0)
+                        Debug.Log($"ROS-TCP: connected to {rosIPAddress}:{rosPort} after {failedAttempts + 1} attempts");
+                    failedAttempts = 0;
+                    failureLogged = false;
+                    nextReconnectionDelay = FirstReconnectionDelay;
                     OnConnectionStartedCallback(networkStream);
 
                     readerCancellation = new CancellationTokenSource();
@@ -883,8 +896,14 @@ namespace Unity.Robotics.ROSTCPConnector
                 catch (Exception e)
                 {
                     ROSConnection.m_HasConnectionError = true;
-                    Debug.Log($"Connection to {rosIPAddress}:{rosPort} failed - " + e);
+                    if (connected)
+                        Debug.Log($"ROS-TCP: connection to {rosIPAddress}:{rosPort} lost ({e.GetType().Name}: {e.Message}); reconnecting quietly");
+                    else if (!failureLogged)
+                        Debug.Log($"ROS-TCP: no endpoint at {rosIPAddress}:{rosPort} yet ({e.GetType().Name}: {e.Message}); retrying quietly");
+                    failureLogged = true;
+                    failedAttempts++;
                     await Task.Delay(nextReconnectionDelay);
+                    nextReconnectionDelay = Math.Min(nextReconnectionDelay * 2, MaxReconnectionDelay);
                 }
                 finally
                 {
