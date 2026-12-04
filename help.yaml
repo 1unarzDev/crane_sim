@@ -8,9 +8,9 @@ commands:
     run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim up
     summary: Start the simulator and wait until the course is ready to drive.
     level: core
-    ros: Tools/RoboBoat/sim_up up
+    ros: Tools/Sim/sim_up up
     notes: Name the sim to start, e.g. crane sim up roboboat-high (crane sim list shows them); with none it starts this machine's default (crane sim use SIM). If the same sim is already up it is reused at once; a different one is refused (--fresh replaces it).
-    details: "Starts the Unity player through heavy unity plus its ROS side (the sim_up_ros container), then prints the status block (mode, ROS_DOMAIN_ID, endpoint, player pgid, ROS container, course, current, logs, next:). Waits up to 60 s for the ROS endpoint and 300 s (SIM_UP_READY_S) for the course. --tier T1 (tiers.T1.sim, Docs/SimT1.md): no Unity; a ROS node steps the plant-card twin and publishes what the player does (/crane/odom, /imu/raw, /gps/fix, /clock; /odom/mavros with --odom sensors; /odom/local, /odom/global and TF with --odom truth, which turns localization off) and drives on /thrusters/pwm. --tier T0 refuses naming crane run. --dry-run prints the resolved player argv and docker run (crane.sim.plan/1 with --json). Exit 0 ready, 1 the world failed, 2 usage, config or a sim already running. Everything specific comes from config/domains/DOMAIN.yaml tiers.T2 and the stack (stacks.NAME, config/stacks). A sim (config/sims/NAME.yaml, ~/.config/crane/sims) names domain, course and fidelity; this machine's ~/.config/crane/crane.yaml sim block names its default sim, display, player and stack; flags win (crane sim show explains each value). The ROS_DOMAIN_ID is the sim's own (101 minus the instance), never a robot's; the ROS side discovers on loopback only. A script never takes over a sim a person started: its T1 world goes to the next instance, its T2 world is refused. Env: CRANE_SIM, ROS_DOMAIN_ID (only when the stack's robot_env names the sim, e.g. ASTRO_ROBOT=sim), ASTRO_STATE / MHSEALS_HARDWARE_CONFIG (passed into the ROS side), CRANE_SIM_OWNER, the image env, SIM_UP_*, CRANE_PLAYER, HEAVY. Same as Tools/RoboBoat/sim_up up."
+    details: "Starts the Unity player through heavy unity plus its ROS side (the sim_up_ros container), then prints the status block (mode, ROS_DOMAIN_ID, endpoint, player pgid, ROS container, course, current, logs, next:). Waits up to 60 s for the ROS endpoint and 300 s (SIM_UP_READY_S) for the course. --tier T1 (tiers.T1.sim, Docs/SimT1.md): no Unity; a ROS node steps the plant-card twin and publishes what the player does (/crane/odom, /imu/raw, /gps/fix, /clock; /odom/mavros with --odom sensors; /odom/local, /odom/global and TF with --odom truth, which turns localization off) and drives on /thrusters/pwm. --tier T0 refuses naming crane run. --dry-run prints the resolved player argv and docker run (crane.sim.plan/1 with --json). Exit 0 ready, 1 the world failed, 2 usage, config or a sim already running. Everything specific comes from config/domains/DOMAIN.yaml tiers.T2 and the stack (stacks.NAME, config/stacks). A sim (config/sims/NAME.yaml, ~/.config/crane/sims) names domain, course and fidelity; this machine's ~/.config/crane/crane.yaml sim block names its default sim, display, player and stack; flags win (crane sim show explains each value). The ROS_DOMAIN_ID is the sim's own (101 minus the instance), never a robot's; the ROS side discovers on loopback only. A script never takes over a sim a person started: its T1 world goes to the next instance, its T2 world is refused. Env: CRANE_SIM, ROS_DOMAIN_ID (only when the stack's robot_env names the sim, e.g. ASTRO_ROBOT=sim), ASTRO_STATE / MHSEALS_HARDWARE_CONFIG (passed into the ROS side), CRANE_SIM_OWNER, the image env, SIM_UP_*, CRANE_PLAYER, HEAVY. Same as Tools/Sim/sim_up up."
     params:
       - {name: sim, default: auto, description: "Which sim to start, e.g. roboboat-high (default auto: this machine's, from crane sim use; else the domain defaults).", choices_from: "${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim up --list sim", required: false}
       - {name: "--fidelity", default: auto, description: "How detailed the sim is: twin (light, no 3-D world), low, high or eval (default auto: the sim's, else low).", choices_from: "${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim up --list fidelity"}
@@ -55,9 +55,9 @@ commands:
     run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim down
     summary: Stop the simulator that crane sim up started.
     level: core
-    ros: Tools/RoboBoat/sim_up down
+    ros: Tools/Sim/sim_up down
     notes: Only stops what crane sim up started; other programs are left alone. Safe to run when nothing is running.
-    details: Stops the player's process group (TERM, then KILL after 10 s) and the sim_up_ros container. Same as Tools/RoboBoat/sim_up down.
+    details: Stops the player's process group (TERM, then KILL after 10 s) and the sim_up_ros container. Same as Tools/Sim/sim_up down.
     params:
       - {name: "--instance", type: int, default: none, description: "Which parallel world to use, 0 for the default world, 1 and up, or auto for the first free one, e.g. 2: its own ROS_DOMAIN_ID (the usual one minus the number, so it stays in 0..101), port, container and state folder, so several T1 worlds can run side by side (default none: the one world; the environment variable CRANE_SIM_INSTANCE sets it too)."}
       - {name: "--force", type: bool, description: Stop it even when a person started it and this is a script (default off).}
@@ -91,8 +91,8 @@ commands:
     run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim status
     summary: Show whether the simulator is running and where its parts and logs are; changes nothing.
     level: core
-    ros: Tools/RoboBoat/sim_up status
-    details: "The block: mode, ROS_DOMAIN_ID, endpoint, player, ROS container, course, current, logs, next. --json: {schema, domain, mode, player, ros, course, current, logs, next}. Same as Tools/RoboBoat/sim_up status."
+    ros: Tools/Sim/sim_up status
+    details: "The block: mode, ROS_DOMAIN_ID, endpoint, player, ROS container, course, current, logs, next. --json: {schema, domain, mode, player, ros, course, current, logs, next}. Same as Tools/Sim/sim_up status."
     params:
       - {name: "--instance", type: int, default: none, description: "Which parallel world to use, 0 for the default world, 1 and up, or auto for the first free one, e.g. 2: its own ROS_DOMAIN_ID (the usual one minus the number, so it stays in 0..101), port, container and state folder, so several T1 worlds can run side by side (default none: the one world; the environment variable CRANE_SIM_INSTANCE sets it too)."}
       - {name: "--json", type: bool, description: "Print the status as one JSON document instead of text, for scripts."}
@@ -104,9 +104,9 @@ commands:
     run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim check
     summary: Check the running simulator is ready to drive (world, course, boat, robot software, navigation); can wait until it is.
     level: core
-    ros: Tools/RoboBoat/sim_up check
+    ros: Tools/Sim/sim_up check
     notes: "Ends with `sim check: ready` when everything is up. Right after crane sim up, give it time with --wait 120 rather than checking once."
-    details: "Exit 1 when not ready, 75 when --wait SECONDS pass first. --json: {schema, ready, exit, failed, notices, checks[{name, ok, detail}]}. `crane sim check CHECK INPUTS` runs an offline Tools/SimCheck check on recorded results instead. Same as Tools/RoboBoat/sim_up check."
+    details: "Exit 1 when not ready, 75 when --wait SECONDS pass first. --json: {schema, ready, exit, failed, notices, checks[{name, ok, detail}]}. `crane sim check CHECK INPUTS` runs an offline Tools/SimCheck check on recorded results instead. Same as Tools/Sim/sim_up check."
     params:
       - {name: "--wait", type: int, description: "Keep checking every 2 seconds until ready, for at most this many seconds, e.g. 120 (default: check once)."}
       - {name: "--instance", type: int, default: none, description: "Which parallel world to use, 0 for the default world, 1 and up, or auto for the first free one, e.g. 2: its own ROS_DOMAIN_ID (the usual one minus the number, so it stays in 0..101), port, container and state folder, so several T1 worlds can run side by side (default none: the one world; the environment variable CRANE_SIM_INSTANCE sets it too)."}
@@ -119,8 +119,8 @@ commands:
     run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim logs
     summary: Show the last lines of the simulator's logs, to see why something went wrong.
     level: setup
-    ros: Tools/RoboBoat/sim_up logs
-    details: "The logs: player (the Unity player log), stdout (its console output) and ros (the ROS container). Same as Tools/RoboBoat/sim_up logs."
+    ros: Tools/Sim/sim_up logs
+    details: "The logs: player (the Unity player log), stdout (its console output) and ros (the ROS container). Same as Tools/Sim/sim_up logs."
     params:
       - {name: which, type: list, choices: [player, stdout, ros, t1], description: "Which logs: player, stdout, ros or t1 (default the running tier's).", required: false}
       - {name: "-n", type: int, default: 40, description: "How many lines of each log to show, e.g. 100 (default 40)."}

@@ -11,7 +11,7 @@ crane sim down
 
 `crane sim` runs a domain's world (the Unity player, or the T1 twin) plus the robot software beside it, so it is used
 exactly like the robot. `astro sim up|down|status|check` calls it through the sim profile's `astro.sim`;
-`Tools/RoboBoat/sim_up` is its old name and passes every argument through (bare `sim_up` means `up`). Exit codes: 0
+`Tools/Sim/sim_up` is its old name and passes every argument through (bare `sim_up` means `up`). Exit codes: 0
 ok, 1 the world failed or is not ready, 2 usage or config.
 
 ## Choosing a sim

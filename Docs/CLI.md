@@ -90,9 +90,9 @@ Name the sim to start, e.g. crane sim up roboboat-high (crane sim list shows the
 | `--dry-run` | bool | Show exactly what would start, without starting anything (default off). |
 | `--json` | bool | Print the final status as one JSON document for scripts; progress goes to stderr. |
 
-raw: `Tools/RoboBoat/sim_up up`; --json: `crane.sim.status/1`
+raw: `Tools/Sim/sim_up up`; --json: `crane.sim.status/1`
 
-Details: Starts the Unity player through heavy unity plus its ROS side (the sim_up_ros container), then prints the status block (mode, ROS_DOMAIN_ID, endpoint, player pgid, ROS container, course, current, logs, next:). Waits up to 60 s for the ROS endpoint and 300 s (SIM_UP_READY_S) for the course. --tier T1 (tiers.T1.sim, Docs/SimT1.md): no Unity; a ROS node steps the plant-card twin and publishes what the player does (/crane/odom, /imu/raw, /gps/fix, /clock; /odom/mavros with --odom sensors; /odom/local, /odom/global and TF with --odom truth, which turns localization off) and drives on /thrusters/pwm. --tier T0 refuses naming crane run. --dry-run prints the resolved player argv and docker run (crane.sim.plan/1 with --json). Exit 0 ready, 1 the world failed, 2 usage, config or a sim already running. Everything specific comes from config/domains/DOMAIN.yaml tiers.T2 and the stack (stacks.NAME, config/stacks). A sim (config/sims/NAME.yaml, ~/.config/crane/sims) names domain, course and fidelity; this machine's ~/.config/crane/crane.yaml sim block names its default sim, display, player and stack; flags win (crane sim show explains each value). The ROS_DOMAIN_ID is the sim's own (101 minus the instance), never a robot's; the ROS side discovers on loopback only. A script never takes over a sim a person started: its T1 world goes to the next instance, its T2 world is refused. Env: CRANE_SIM, ROS_DOMAIN_ID (only when the stack's robot_env names the sim, e.g. ASTRO_ROBOT=sim), ASTRO_STATE / MHSEALS_HARDWARE_CONFIG (passed into the ROS side), CRANE_SIM_OWNER, the image env, SIM_UP_*, CRANE_PLAYER, HEAVY. Same as Tools/RoboBoat/sim_up up.
+Details: Starts the Unity player through heavy unity plus its ROS side (the sim_up_ros container), then prints the status block (mode, ROS_DOMAIN_ID, endpoint, player pgid, ROS container, course, current, logs, next:). Waits up to 60 s for the ROS endpoint and 300 s (SIM_UP_READY_S) for the course. --tier T1 (tiers.T1.sim, Docs/SimT1.md): no Unity; a ROS node steps the plant-card twin and publishes what the player does (/crane/odom, /imu/raw, /gps/fix, /clock; /odom/mavros with --odom sensors; /odom/local, /odom/global and TF with --odom truth, which turns localization off) and drives on /thrusters/pwm. --tier T0 refuses naming crane run. --dry-run prints the resolved player argv and docker run (crane.sim.plan/1 with --json). Exit 0 ready, 1 the world failed, 2 usage, config or a sim already running. Everything specific comes from config/domains/DOMAIN.yaml tiers.T2 and the stack (stacks.NAME, config/stacks). A sim (config/sims/NAME.yaml, ~/.config/crane/sims) names domain, course and fidelity; this machine's ~/.config/crane/crane.yaml sim block names its default sim, display, player and stack; flags win (crane sim show explains each value). The ROS_DOMAIN_ID is the sim's own (101 minus the instance), never a robot's; the ROS side discovers on loopback only. A script never takes over a sim a person started: its T1 world goes to the next instance, its T2 world is refused. Env: CRANE_SIM, ROS_DOMAIN_ID (only when the stack's robot_env names the sim, e.g. ASTRO_ROBOT=sim), ASTRO_STATE / MHSEALS_HARDWARE_CONFIG (passed into the ROS side), CRANE_SIM_OWNER, the image env, SIM_UP_*, CRANE_PLAYER, HEAVY. Same as Tools/Sim/sim_up up.
 
 ### crane sim down
 
@@ -113,9 +113,9 @@ Only stops what crane sim up started; other programs are left alone. Safe to run
 | `--force` | bool | Stop it even when a person started it and this is a script (default off). |
 | `--json` | bool | Print what was stopped as one JSON document, for scripts. |
 
-raw: `Tools/RoboBoat/sim_up down`; --json: `crane.sim.down/1`
+raw: `Tools/Sim/sim_up down`; --json: `crane.sim.down/1`
 
-Details: Stops the player's process group (TERM, then KILL after 10 s) and the sim_up_ros container. Same as Tools/RoboBoat/sim_up down.
+Details: Stops the player's process group (TERM, then KILL after 10 s) and the sim_up_ros container. Same as Tools/Sim/sim_up down.
 
 ### crane sim restart
 
@@ -162,9 +162,9 @@ What you'll see: the status block (what is running, the course and current, the 
 | `--instance` | int | Which parallel world to use, 0 for the default world, 1 and up, or auto for the first free one, e.g. 2: its own ROS_DOMAIN_ID (the usual one minus the number, so it stays in 0..101), port, container and state folder, so several T1 worlds can run side by side (default none: the one world; the environment variable CRANE_SIM_INSTANCE sets it too). (default `none`) |
 | `--json` | bool | Print the status as one JSON document instead of text, for scripts. |
 
-raw: `Tools/RoboBoat/sim_up status`; --json: `crane.sim.status/1`
+raw: `Tools/Sim/sim_up status`; --json: `crane.sim.status/1`
 
-Details: The block: mode, ROS_DOMAIN_ID, endpoint, player, ROS container, course, current, logs, next. --json: {schema, domain, mode, player, ros, course, current, logs, next}. Same as Tools/RoboBoat/sim_up status.
+Details: The block: mode, ROS_DOMAIN_ID, endpoint, player, ROS container, course, current, logs, next. --json: {schema, domain, mode, player, ros, course, current, logs, next}. Same as Tools/Sim/sim_up status.
 
 ### crane sim check
 
@@ -185,9 +185,9 @@ Ends with `sim check: ready` when everything is up. Right after crane sim up, gi
 | `--json` | bool | Print the checks as one JSON document instead of text, for scripts. |
 | `--domain` | str | Which kind of robot world is running, e.g. boat (the default). |
 
-raw: `Tools/RoboBoat/sim_up check`; --json: `crane.sim.check/1`
+raw: `Tools/Sim/sim_up check`; --json: `crane.sim.check/1`
 
-Details: Exit 1 when not ready, 75 when --wait SECONDS pass first. --json: {schema, ready, exit, failed, notices, checks[{name, ok, detail}]}. `crane sim check CHECK INPUTS` runs an offline Tools/SimCheck check on recorded results instead. Same as Tools/RoboBoat/sim_up check.
+Details: Exit 1 when not ready, 75 when --wait SECONDS pass first. --json: {schema, ready, exit, failed, notices, checks[{name, ok, detail}]}. `crane sim check CHECK INPUTS` runs an offline Tools/SimCheck check on recorded results instead. Same as Tools/Sim/sim_up check.
 
 ### crane sim logs
 
@@ -205,9 +205,9 @@ What you'll see: the last lines of each log, under its file path.
 | `-n` | int | How many lines of each log to show, e.g. 100 (default 40). (default `40`) |
 | `--instance` | int | Which parallel world to use, 0 for the default world, 1 and up, or auto for the first free one, e.g. 2: its own ROS_DOMAIN_ID (the usual one minus the number, so it stays in 0..101), port, container and state folder, so several T1 worlds can run side by side (default none: the one world; the environment variable CRANE_SIM_INSTANCE sets it too). (default `none`) |
 
-raw: `Tools/RoboBoat/sim_up logs`
+raw: `Tools/Sim/sim_up logs`
 
-Details: The logs: player (the Unity player log), stdout (its console output) and ros (the ROS container). Same as Tools/RoboBoat/sim_up logs.
+Details: The logs: player (the Unity player log), stdout (its console output) and ros (the ROS container). Same as Tools/Sim/sim_up logs.
 
 ### crane sim list
 
@@ -881,7 +881,7 @@ Edit config/courses/FAMILY.yaml, then run this; T0, T1 and theater read the file
 
 raw: `dotnet coursegen.dll --config config/courses/FAMILY.yaml --seeds A:B --out DIR`; --json: `crane.course.gen/1`
 
-Details: Runs the C# generator through coursegen (Tools/RoboBoat/cli, dotnet) once per seed and copies each truth into every tier's out folder (consume: truth or replay); a tier with consume: generate (T2) gets --crane-course-config CONFIG --crane-course-seed N instead. Seeds default to the config's sampling.seeds. The config's sha256 is part of every truth's identity (generator.identity.options.config_sha256). One truth by hand: coursegen --config CONFIG --seed N --out FILE (Tools/RoboBoat/cli/README.md).
+Details: Runs the C# generator through coursegen (Tools/Sim/cli, dotnet) once per seed and copies each truth into every tier's out folder (consume: truth or replay); a tier with consume: generate (T2) gets --crane-course-config CONFIG --crane-course-seed N instead. Seeds default to the config's sampling.seeds. The config's sha256 is part of every truth's identity (generator.identity.options.config_sha256). One truth by hand: coursegen --config CONFIG --seed N --out FILE (Tools/Sim/cli/README.md).
 
 ### crane env pack
 
@@ -932,7 +932,7 @@ What you'll see: one row per rule, pass or fail.
 
 Give it a course file, e.g. one crane env gen made.
 
-raw: `python3 Tools/RoboBoat/validate.py`
+raw: `python3 Tools/Sim/validate.py`
 
 Details: The independent constraint check of a course truth. Options: TRUTH.json [--spec S] [--json].
 
@@ -948,7 +948,7 @@ What you'll see: the SVG on stdout; redirect it to a file.
 
 Give it a course file; open the SVG in a web browser to look at it.
 
-raw: `python3 Tools/RoboBoat/render.py`
+raw: `python3 Tools/Sim/render.py`
 
 Details: Options: TRUTH.json [--track T.jsonl] (a track to draw over it).
 
@@ -960,7 +960,7 @@ crane env explain /tmp/c3.json
 
 Describe a course file in words: its tasks, objects and checks.
 
-Not yet available; today use `python3 Tools/RoboBoat/course_truth.py summary TRUTH.json`.
+Not yet available; today use `python3 Tools/Sim/course_truth.py summary TRUTH.json`.
 
 ### crane env diff
 
@@ -970,7 +970,7 @@ crane env diff a.json b.json
 
 Show two course files side by side.
 
-Not yet available; today use `python3 Tools/RoboBoat/course_truth.py diff A B`.
+Not yet available; today use `python3 Tools/Sim/course_truth.py diff A B`.
 
 ### crane env coverage
 
@@ -980,7 +980,7 @@ crane env coverage /tmp/courses
 
 Show how well a set of courses covers the range of task settings and corner cases.
 
-Not yet available; today use `python3 Tools/RoboBoat/coverage.py TRUTH.json...`.
+Not yet available; today use `python3 Tools/Sim/coverage.py TRUTH.json...`.
 
 ## card
 
@@ -1298,7 +1298,7 @@ crane check truth-subscribers
 
 Check no robot software secretly reads the simulator's ground truth.
 
-Not yet available; today use `python3 Tools/RoboBoat/check_truth_subscribers.py`.
+Not yet available; today use `python3 Tools/Sim/check_truth_subscribers.py`.
 
 ## view
 

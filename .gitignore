@@ -65,7 +65,7 @@ __pycache__/
 ExportedObj/
 .consulo/
 *.csproj
-!Tools/RoboBoat/cli/coursegen.csproj
+!Tools/Sim/cli/coursegen.csproj
 *.unityproj
 *.sln
 *.suo

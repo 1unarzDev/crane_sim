@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent
 # test path (or path::name prefix) -> (marker, argument); dotnet's argument is the folder whose global.json pins the SDK
 NEEDS = {
     'theater/tests/test_cs_codec.py': ('dotnet', '.'),
-    'Tools/RoboBoat/tests/test_cli.py': ('dotnet', 'Tools/RoboBoat/cli'),
+    'Tools/Sim/tests/test_cli.py': ('dotnet', 'Tools/Sim/cli'),
     'theater/tests/test_js_codec.py': ('node', None),
     'viewer/tests/test_viewer.py::ViewerTest::test_page_modules_parse': ('node', None),
     'judge/tests/test_stats.py': ('cluster', None),
@@ -53,7 +53,7 @@ def missing(marker, arg=None):
             return 'dotnet: not installed (https://dot.net, the SDK its global.json pins)'
         if not _run_ok(['dotnet', '--version'], cwd=ROOT / (arg or '.')):
             return f'dotnet: no SDK matches {arg}/global.json (dotnet --list-sdks; install that SDK)'
-        if arg == 'Tools/RoboBoat/cli' and not _unity_managed():
+        if arg == 'Tools/Sim/cli' and not _unity_managed():
             return 'dotnet: coursegen references the Unity editor\'s UnityEngine.CoreModule.dll (set UnityManaged or install the editor)'
     elif marker == 'node':
         if not shutil.which('node'):

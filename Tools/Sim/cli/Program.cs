@@ -53,7 +53,7 @@ namespace Sim.Course.Cli {
             var stale = compiled.Where(kv => !File.Exists(Path.Combine(root, kv.Key)) ||
                                              CourseIdentity.FileSha256(Path.Combine(root, kv.Key)) != kv.Value).Select(kv => kv.Key).ToList();
             if (stale.Count > 0) {
-                Console.Error.WriteLine($"CRANE_COURSE_FAILED stale build (sources changed: {string.Join(", ", stale)}); rebuild: dotnet build Tools/RoboBoat/cli -c Release");
+                Console.Error.WriteLine($"CRANE_COURSE_FAILED stale build (sources changed: {string.Join(", ", stale)}); rebuild: dotnet build Tools/Sim/cli -c Release");
                 return 3;
             }
             CourseIdentity.Current = CourseIdentity.FromCheckout(root);
@@ -182,7 +182,7 @@ namespace Sim.Course.Cli {
         static void Known(string path, Dictionary<string, string> fields, params string[] known) {
             foreach (string key in fields.Keys)
                 if (!key.StartsWith("m_", StringComparison.Ordinal) && !known.Contains(key))
-                    throw new ArgumentException($"{path}: serialized field '{key}' is not read by coursegen; teach Tools/RoboBoat/cli/Program.cs");
+                    throw new ArgumentException($"{path}: serialized field '{key}' is not read by coursegen; teach Tools/Sim/cli/Program.cs");
         }
 
         static Dictionary<string, string> Inline(string map) =>

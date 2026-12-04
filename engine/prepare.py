@@ -63,7 +63,7 @@ def prepare(cfg, base, seeds, workers=None, gpu=False):
     if workers <= 1:
         parts = [_chunk(j) for j in jobs]
     else:
-        # Spawned workers inherit sys.path. A course truth already loaded here put Tools/RoboBoat first on
+        # Spawned workers inherit sys.path. A course truth already loaded here put Tools/Sim first on
         # it (course_truth.py does), whose coverage.py would shadow the package numba imports at start-up.
         # Each child gets one numba/BLAS thread (set in the env it inherits): processes x threads <= cpus().
         saved, saved_env = list(sys.path), {k: os.environ.get(k) for k in single_thread_env()}

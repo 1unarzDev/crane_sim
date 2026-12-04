@@ -6,7 +6,7 @@ using System.Linq;
 using UnityEditor;
 
 namespace Sim.Course.Editor {
-    /// <summary>Headless course tools (§6), run by Tools/RoboBoat/generate.sh:
+    /// <summary>Headless course tools (§6), run by Tools/Sim/generate.sh:
     /// <c>-executeMethod Sim.Course.Editor.CourseCli.Generate --crane-course-family F
     /// [--crane-course-config YAML] (--crane-course-seed N | --seeds A:B) [--crane-course-mode M] [--crane-course-set k=v]
     /// --out FILE|DIR</c>, and <c>CourseCli.Validate --in DIR --out FILE</c> (the C# verdicts

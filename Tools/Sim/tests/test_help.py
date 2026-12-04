@@ -1,5 +1,5 @@
 """Help and usage docs match the code, stdlib unittest, no dotnet or Unity:
-    python3 -m unittest discover -s Tools/RoboBoat/tests -p 'test_help.py'
+    python3 -m unittest discover -s Tools/Sim/tests -p 'test_help.py'
 
 - every course CLI subcommand and argument has help;
 - every flag or subcommand the docs name exists: course_truth.py's in Docs/Course.md, coursegen's in

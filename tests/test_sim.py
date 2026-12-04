@@ -325,9 +325,9 @@ def test_down_gives_the_player_its_grace_then_kills_and_the_endpoint_check_falls
 
 def test_the_sim_up_shim_means_up_when_bare_and_passes_verbs_through(tmp_path):
     repo = tmp_path / 'repo'
-    (repo / 'Tools' / 'RoboBoat').mkdir(parents=True)
-    shim = repo / 'Tools' / 'RoboBoat' / 'sim_up'
-    shutil.copy2(ROOT / 'Tools' / 'RoboBoat' / 'sim_up', shim)
+    (repo / 'Tools' / 'Sim').mkdir(parents=True)
+    shim = repo / 'Tools' / 'Sim' / 'sim_up'
+    shutil.copy2(ROOT / 'Tools' / 'Sim' / 'sim_up', shim)
     (repo / 'crane').mkdir()
     (repo / 'crane' / '__init__.py').write_text('')
     (repo / 'crane' / 'cli.py').write_text('import sys\ndef main():\n    print("module", *sys.argv[1:])\n    return 0\n')
@@ -874,7 +874,7 @@ def test_sim_up_help_gives_every_param_a_default_and_each_picker_lists_valid_val
 def test_up_clears_a_world_whose_player_exited(world_env):
     """Closing the player's window leaves the ROS side; the next up takes it down instead of refusing."""
     env, stub, run = world_env['env'], world_env['stub'], world_env['run']
-    shim = ROOT / 'Tools' / 'RoboBoat' / 'sim_up'
+    shim = ROOT / 'Tools' / 'Sim' / 'sim_up'
     rc, out, err = _sh([str(shim)], env)
     assert rc == 0, (out, err)
     (run / 'player.pid').write_text('999999\n')          # the player is gone, the stub's ROS side still runs

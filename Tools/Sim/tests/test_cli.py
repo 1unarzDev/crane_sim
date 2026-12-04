@@ -1,5 +1,5 @@
-"""coursegen (Tools/RoboBoat/cli) tests, stdlib unittest; skipped without dotnet:
-    python3 -m unittest discover -s Tools/RoboBoat/tests -p 'test_cli.py'
+"""coursegen (Tools/Sim/cli) tests, stdlib unittest; skipped without dotnet:
+    python3 -m unittest discover -s Tools/Sim/tests -p 'test_cli.py'
 
 - the tool compiles the generator files in Assets/ by reference, never a copy;
 - its truths carry a consistent identity, keep the goldens and pass validate.py;
@@ -28,7 +28,7 @@ ROOT = HERE.parents[2]
 CLI = HERE.parent / 'cli'
 DLL = CLI / 'bin' / 'Release' / 'net10.0' / 'coursegen.dll'
 CODE_DIRS = ('Assets/Scripts/Course/Core', 'Assets/Scripts/Course/RoboBoat/Tasks')
-SPEC = json.loads((HERE.parent / 'constraints' / 'roboboat_2026.json').read_text())
+SPEC = json.loads((ROOT / 'Tools' / 'RoboBoat' / 'constraints' / 'roboboat_2026.json').read_text())
 GOLDEN = {('iid', 1): '5af02917f7064893ad712ec44ae6417e894d0266a53300ebde6a15f3669d4063',
           ('corner=hi', 7): '94503dcfc789835d297ef2e1c8d40bd20ae403801d648dfff121ced05eebc9c2'}
 MODES = ('iid', 'corner=lo', 'corner=hi', 'corner=mixed')

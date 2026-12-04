@@ -161,7 +161,7 @@ COMMANDS = [
                     'started: its T1 world goes to the next instance, its T2 world is refused. Env: CRANE_SIM, '
                     'ROS_DOMAIN_ID (only when the stack\'s robot_env names the sim, e.g. ASTRO_ROBOT=sim), ASTRO_STATE / MHSEALS_HARDWARE_CONFIG (passed into '
                     'the ROS side), CRANE_SIM_OWNER, the image env, SIM_UP_*, CRANE_PLAYER, HEAVY. '
-                    'Same as Tools/RoboBoat/sim_up up.',
+                    'Same as Tools/Sim/sim_up up.',
             params=(P('sim', nargs='?', default='auto', free='a sim name (crane sim list)',
                       description="Which sim to start, e.g. roboboat-high (default auto: this machine's, from crane "
                       'sim use; else the domain defaults).'),
@@ -227,18 +227,18 @@ COMMANDS = [
                       'crane sim up --tier T1 --odom truth --rate 2', 'crane sim up --tier T1 --world pool',
                       'crane sim up --tier T1 --world pool --nav preset:=pool', 'crane sim up --tier T1 --instance 2',
                       'crane sim up --dry-run'),
-            raw='Tools/RoboBoat/sim_up up'),
+            raw='Tools/Sim/sim_up up'),
     Command(('sim', 'down'), 'Stop the simulator that crane sim up started.', 'crane.wrap:sim', passthrough=True,
             flags=(JSON,), json='crane.sim.down/1', export=True, about='one line saying what was stopped.',
             notes='Only stops what crane sim up started; other programs are left alone. Safe to run when nothing '
                   'is running.',
             details="Stops the player's process group (TERM, then KILL after 10 s) and the sim_up_ros container. "
-                    'Same as Tools/RoboBoat/sim_up down.',
+                    'Same as Tools/Sim/sim_up down.',
             params=(_instance(),
                     P('--force', 'bool', description="Stop it even when a person started it and this is a script "
                       '(default off).'),
                     P('--json', 'bool', description='Print what was stopped as one JSON document, for scripts.')),
-            examples=('crane sim down', 'crane sim down --instance 2'), raw='Tools/RoboBoat/sim_up down'),
+            examples=('crane sim down', 'crane sim down --instance 2'), raw='Tools/Sim/sim_up down'),
     Command(('sim', 'restart'), 'Restart one part of the running simulator (navigation, ROS or the 3-D world) and '
             'keep the rest, e.g. after changing navigation settings.',
             'crane.wrap:sim', passthrough=True, flags=(JSON,), json='crane.sim.restart/1', export=True,
@@ -278,11 +278,11 @@ COMMANDS = [
             about='the status block (what is running, the course and current, the log files), ending with next:.',
             details='The block: mode, ROS_DOMAIN_ID, endpoint, player, ROS container, course, current, logs, next. '
                     '--json: {schema, domain, mode, player, ros, course, current, logs, next}. Same as '
-                    'Tools/RoboBoat/sim_up status.',
+                    'Tools/Sim/sim_up status.',
             params=(_instance(),
                     P('--json', 'bool', description='Print the status as one JSON document instead of text, for '
                       'scripts.')),
-            examples=('crane sim status', 'crane sim status --instance 2'), raw='Tools/RoboBoat/sim_up status'),
+            examples=('crane sim status', 'crane sim status --instance 2'), raw='Tools/Sim/sim_up status'),
     Command(('sim', 'check'), 'Check the running simulator is ready to drive (world, course, boat, robot software, '
             'navigation); can wait until it is.', 'crane.wrap:sim', passthrough=True, flags=(JSON,),
             json='crane.sim.check/1', export=True,
@@ -291,7 +291,7 @@ COMMANDS = [
                   '--wait 120 rather than checking once.',
             details='Exit 1 when not ready, 75 when --wait SECONDS pass first. --json: {schema, ready, exit, failed, '
                     'notices, checks[{name, ok, detail}]}. `crane sim check CHECK INPUTS` runs an offline '
-                    'Tools/SimCheck check on recorded results instead. Same as Tools/RoboBoat/sim_up check.',
+                    'Tools/SimCheck check on recorded results instead. Same as Tools/Sim/sim_up check.',
             params=(P('--wait', 'int', description='Keep checking every 2 seconds until ready, for at most this many '
                       'seconds, e.g. 120 (default: check once).'),
                     _instance(),
@@ -299,17 +299,17 @@ COMMANDS = [
                       'scripts.'),
                     sel('domain', free='a domain name: one file per domain in config/domains',
                         description='Which kind of robot world is running, e.g. boat (the default).')),
-            examples=('crane sim check --wait 120',), raw='Tools/RoboBoat/sim_up check'),
+            examples=('crane sim check --wait 120',), raw='Tools/Sim/sim_up check'),
     Command(('sim', 'logs'), "Show the last lines of the simulator's logs, to see why something went wrong.",
             'crane.wrap:sim', passthrough=True, export=True,
             about='the last lines of each log, under its file path.',
             details='The logs: player (the Unity player log), stdout (its console output) and ros (the ROS container). '
-                    'Same as Tools/RoboBoat/sim_up logs.',
+                    'Same as Tools/Sim/sim_up logs.',
             params=(P('which', 'list', nargs='*', choices=('player', 'stdout', 'ros', 't1'),
                       description='Which logs: player, stdout, ros or t1 (default the running tier\'s).'),
                     P('-n', 'int', default=40, description='How many lines of each log to show, e.g. 100 (default 40).'),
                     _instance()),
-            examples=('crane sim logs ros -n 100',), raw='Tools/RoboBoat/sim_up logs'),
+            examples=('crane sim logs ros -n 100',), raw='Tools/Sim/sim_up logs'),
 
     Command(('sim', 'list'), 'List the sims you can start by name, with this machine\'s default marked.',
             'crane.wrap:sim', passthrough=True, flags=(JSON,), json='crane.sim.list/1', export=True,
@@ -779,12 +779,12 @@ COMMANDS = [
                   'build it), then each seed with its course hash.',
             notes='Edit config/courses/FAMILY.yaml, then run this; T0, T1 and theater read the files it writes and '
                   'the 3-D world builds the same course from the same file and seed. --dry-run writes nothing.',
-            details='Runs the C# generator through coursegen (Tools/RoboBoat/cli, dotnet) once per seed and copies '
+            details='Runs the C# generator through coursegen (Tools/Sim/cli, dotnet) once per seed and copies '
                     "each truth into every tier's out folder (consume: truth or replay); a tier with consume: "
                     'generate (T2) gets --crane-course-config CONFIG --crane-course-seed N instead. Seeds default '
                     "to the config's sampling.seeds. The config's sha256 is part of every truth's identity "
                     '(generator.identity.options.config_sha256). One truth by hand: coursegen --config CONFIG '
-                    '--seed N --out FILE (Tools/RoboBoat/cli/README.md).',
+                    '--seed N --out FILE (Tools/Sim/cli/README.md).',
             params=(P('config', 'path', metavar='CONFIG', description='A course config, config/courses/FAMILY.yaml, '
                       'or just FAMILY.'),
                     sel('seeds', description="Which seeds, e.g. 0:5 (0 to 4) or 1,4,9 (default: the config's "
@@ -814,18 +814,18 @@ COMMANDS = [
             'crane.wrap:course', passthrough=True, about='one row per rule, pass or fail.',
             notes='Give it a course file, e.g. one crane env gen made.',
             details='The independent constraint check of a course truth. Options: TRUTH.json [--spec S] [--json].',
-            examples=('crane env validate /tmp/c3.json',), raw='python3 Tools/RoboBoat/validate.py'),
+            examples=('crane env validate /tmp/c3.json',), raw='python3 Tools/Sim/validate.py'),
     Command(('env', 'render'), 'Draw a course file as a picture (SVG).', 'crane.wrap:course', passthrough=True,
             about='the SVG on stdout; redirect it to a file.',
             notes='Give it a course file; open the SVG in a web browser to look at it.',
             details='Options: TRUTH.json [--track T.jsonl] (a track to draw over it).',
-            examples=('crane env render /tmp/c3.json > c3.svg',), raw='python3 Tools/RoboBoat/render.py'),
+            examples=('crane env render /tmp/c3.json > c3.svg',), raw='python3 Tools/Sim/render.py'),
     Command(('env', 'explain'), "Describe a course file in words: its tasks, objects and checks.",
-            today='python3 Tools/RoboBoat/course_truth.py summary TRUTH.json', examples=('crane env explain /tmp/c3.json',)),
+            today='python3 Tools/Sim/course_truth.py summary TRUTH.json', examples=('crane env explain /tmp/c3.json',)),
     Command(('env', 'diff'), 'Show two course files side by side.',
-            today='python3 Tools/RoboBoat/course_truth.py diff A B', examples=('crane env diff a.json b.json',)),
+            today='python3 Tools/Sim/course_truth.py diff A B', examples=('crane env diff a.json b.json',)),
     Command(('env', 'coverage'), 'Show how well a set of courses covers the range of task settings and corner cases.',
-            today='python3 Tools/RoboBoat/coverage.py TRUTH.json...', examples=('crane env coverage /tmp/courses',)),
+            today='python3 Tools/Sim/coverage.py TRUTH.json...', examples=('crane env coverage /tmp/courses',)),
 
     # ---- card, fit, field, compare, judge, check --------------------------------------------------------------
     Command(('card', 'show'), "Show a robot's plant card: its physics numbers, how sure each one is, and how well "
@@ -969,7 +969,7 @@ COMMANDS = [
         ('smoke', 'A quick does-it-basically-work check on recorded results.', 'crane sim check smoke INPUTS',
          'crane check smoke results.json'),
         ('truth-subscribers', "Check no robot software secretly reads the simulator's ground truth.",
-         'python3 Tools/RoboBoat/check_truth_subscribers.py', 'crane check truth-subscribers'))],
+         'python3 Tools/Sim/check_truth_subscribers.py', 'crane check truth-subscribers'))],
 
     # ---- view, board, media -----------------------------------------------------------------------------------
     Command(('view',), 'Watch runs replay, or try settings live.', 'crane.view.app:main', export=True,

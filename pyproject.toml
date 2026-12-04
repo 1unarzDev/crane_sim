@@ -39,7 +39,7 @@ testpaths = [
     "tests", "fastsim/tests", "judge/tests", "plantcard/tests", "theater/tests", "viewer/tests",
     "crane_backends/tests", "domains/boat/tests", "domains/sub/tests", "domains/drones/tests", "engine/tests",
     "Tools/Characterization", "Tools/SimCheck/tests",
-    "Tools/RoboBoat/tests",
+    "Tools/RoboBoat/tests", "Tools/Sim/tests",
 ]
 markers = [
     "dotnet: needs the .NET SDK its global.json pins",

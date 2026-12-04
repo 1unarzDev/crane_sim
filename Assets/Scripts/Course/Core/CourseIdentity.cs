@@ -24,7 +24,7 @@ namespace Sim.Course {
         };
     }
 
-    /// <summary>Course identity (docs: Tools/RoboBoat/cli/README.md), stamped into
+    /// <summary>Course identity (docs: Tools/Sim/cli/README.md), stamped into
     /// <c>generator.identity</c> of every generated truth by Unity and by the command-line build
     /// alike: seed, options (with the course config's sha256), generator version, truth_sha256
     /// and the pair key sha256(canonical {seed, options, source_sha256}). Added after the truth
@@ -33,7 +33,7 @@ namespace Sim.Course {
         public const int Version = 1;
 
         /// <summary>The generator source set, relative to the crane root: every file below these
-        /// directories except Unity .meta files. Tools/RoboBoat/cli compiles the .cs files of the
+        /// directories except Unity .meta files. Tools/Sim/cli compiles the .cs files of the
         /// first two by reference.</summary>
         public static readonly string[] SourceDirs = {
             "Assets/Scripts/Course/Core", "Assets/Scripts/Course/RoboBoat/Tasks", "Assets/Config/Course/Resources"

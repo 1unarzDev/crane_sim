@@ -14,11 +14,13 @@ course files every file-reading tier uses; the player builds the same course fro
   the same, so sim_up needs no change; a 2025 element list still goes to the legacy builder. `--crane-course-replay truth.json`
   rebuilds a recorded course. Ready line: `CRANE_COURSE_READY name= seed= sha256= pair_key= source_sha256=` (plus the legacy
   `CRANE_ROBOBOAT_COURSE_READY`).
-- Without Unity: `coursegen` (`Tools/RoboBoat/cli`, README there), the same generator files and the same truth byte for byte.
-- Headless editor, no sim slot (a Unity run): `Tools/RoboBoat/generate.sh --family roboboat_2026 [--config YAML] --seed N --out t.json` (or
+- Tools: `Tools/Sim` holds the course tools for any family (coursegen, generate.sh, validate, render, course_truth, sim_up);
+  `Tools/RoboBoat` is the RoboBoat course adapter (its constraint spec link, courses, bad-course and referee fixtures).
+- Without Unity: `coursegen` (`Tools/Sim/cli`, README there), the same generator files and the same truth byte for byte.
+- Headless editor, no sim slot (a Unity run): `Tools/Sim/generate.sh --family roboboat_2026 [--config YAML] --seed N --out t.json` (or
   `--seeds A:B --out DIR`; `--validate DIR --out verdicts.json` for the C# verdicts).
 - Every truth carries `generator.identity` (seed, options with the config's `config_sha256`, generator source sha256, `truth_sha256`, `pair_key`;
-  `Tools/RoboBoat/cli/README.md`): the same seed and options from the same generator source give the same `truth_sha256` in
+  `Tools/Sim/cli/README.md`): the same seed and options from the same generator source give the same `truth_sha256` in
   coursegen, the editor, the player and CI, and runs pair on `pair_key`.
 
 ## Files
@@ -28,7 +30,7 @@ course files every file-reading tier uses; the player builds the same course fro
 - `perception_truth.json`: x, y, z, label (in the run's label mode) and an opaque id only; for mhseals_nav sim_backend. In camera mode the id (also the Detection3D id) hashes a colour-free key (task, role, ordinal) with a per-process cryptographic salt, so it changes every run and cannot be recomputed from the seed; in oracle mode it is seed-stable.
 - `states.jsonl`: one `{t_sim, id, value}` per state change (lights, signs, horn blasts).
 - ROS (opt-in): `/crane/truth/course` every 2 s, `/crane/truth/states` on change + 1 Hz, both std_msgs/String JSON;
-  `/crane/sim/horn` `{on, freq_hz}` boat-side. Only nodes on `Tools/RoboBoat/truth_allowlist.yaml` may subscribe to
+  `/crane/sim/horn` `{on, freq_hz}` boat-side. Only nodes on `Tools/Sim/truth_allowlist.yaml` may subscribe to
   `/crane/truth/*`; `check_truth_subscribers.py` checks that, and `python3 -m judge.packs.roboboat_course SESSION_DIR` referees a run.
 
 ## Rules

@@ -7,8 +7,8 @@ using UnityEngine;
 using Debug = UnityEngine.Debug;
 
 namespace Sim.Course.Tests {
-    /// <summary>Unity == Tools/RoboBoat/cli: every truth the CLI writes (seeds 1-50 per mode plus a
-    /// pinned case, as Tools/RoboBoat/tests/test_cli.py) is regenerated in the editor from its
+    /// <summary>Unity == Tools/Sim/cli: every truth the CLI writes (seeds 1-50 per mode plus a
+    /// pinned case, as Tools/Sim/tests/test_cli.py) is regenerated in the editor from its
     /// identity (seed, options) and must match byte for byte, identity included. The test builds the
     /// tool when it is missing or stale; CRANE_COURSE_CLI_DIR (written by test_cli.py) overrides it
     /// with truths already on disk.</summary>
@@ -26,7 +26,7 @@ namespace Sim.Course.Tests {
         }
 
         static readonly string[] Modes = { "iid", "corner=lo", "corner=hi", "corner=mixed" };
-        static string Cli => Path.Combine(Root, "Tools/RoboBoat/cli");
+        static string Cli => Path.Combine(Root, "Tools/Sim/cli");
         static string Dll => Path.Combine(Cli, "bin/Release/net10.0/coursegen.dll");
 
         static (int code, string output) Dotnet(string args) {
@@ -44,7 +44,7 @@ namespace Sim.Course.Tests {
         }
 
         static void Build() {
-            var (code, output) = Dotnet("build -c Release -nologo -v q");  // the SDK from Tools/RoboBoat/cli/global.json
+            var (code, output) = Dotnet("build -c Release -nologo -v q");  // the SDK from Tools/Sim/cli/global.json
             if (code != 0) Assert.Fail($"cannot build {Cli} (needs the .NET SDK in global.json on PATH; or set CRANE_COURSE_CLI_DIR):\n{output}");
         }
 
