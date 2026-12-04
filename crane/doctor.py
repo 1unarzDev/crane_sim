@@ -94,6 +94,7 @@ def checks():
                  'or crane sim use SIM --display window'))
     rows.append(('sim', *_machine_sim()))
     rows.append(('gpu', *_gpu()))
+    rows.append(('quality', *_quality()))
     rows.append(('runner', *_runner()))
     rows.append(('memory', *_memory()))
     rows.append(('install', *_install()))
@@ -167,6 +168,98 @@ def _gpu():
         return 'warn', f'nvidia-smi failed: {error}'
     first = out.stdout.strip().splitlines()[:1]
     return ('ok', first[0]) if out.returncode == 0 and first else ('warn', 'nvidia-smi found no GPU')
+
+
+# ---- the render quality this device starts on (mirrors Assets/Scripts/Performance/CraneTierPolicy.cs) -----------
+
+QUALITIES = ('full', 'balanced', 'minimal')
+SOFTWARE = ('llvmpipe', 'softpipe', 'lavapipe', 'swiftshader', 'software')
+AMD_APU = ('radeon graphics', 'radeon(tm) graphics', 'vega 3', 'vega 6', 'vega 7', 'vega 8', 'vega 10', 'vega 11',
+           'renoir', 'cezanne', 'rembrandt', 'phoenix', 'barcelo', 'lucienne', 'picasso', 'raven', 'vangogh',
+           'van gogh', 'mendocino', 'hawk point', 'strix', '780m', '760m', '740m', '680m', '660m', '610m')
+
+
+def integrated_or_software(name):
+    """CraneTierPolicy.IsIntegratedOrSoftware on a device name (vendor folded in)."""
+    d = (name or '').lower()
+    if any(s in d for s in SOFTWARE):
+        return True
+    if 'intel' in d:
+        return 'arc' not in d
+    if 'amd' in d or 'radeon' in d or 'advanced micro' in d:
+        return any(a in d for a in AMD_APU)
+    return False
+
+
+def start_quality(name, vram_mb=0):
+    """CraneTierPolicy.StartTier: the quality a device with no cached result starts on."""
+    if integrated_or_software(name) or 0 < vram_mb < 3500:
+        return QUALITIES[-1]
+    return QUALITIES[1] if 0 < vram_mb < 7000 else QUALITIES[0]
+
+
+def _player_data():
+    """Where the player keeps its saved quality (Unity's persistentDataPath for DefaultCompany/ASV)."""
+    if os.name == 'nt':
+        return Path(os.environ.get('USERPROFILE') or paths.HOME) / 'AppData' / 'LocalLow' / 'DefaultCompany' / 'ASV'
+    return Path(os.environ.get('XDG_CONFIG_HOME') or paths.HOME / '.config') / 'unity3d' / 'DefaultCompany' / 'ASV'
+
+
+def graphics_devices():
+    """[(name, kind)] from vulkaninfo --summary (kind: discrete, integrated, cpu, virtual), else lspci's display
+    controllers (kind unknown), else []."""
+    found = []
+    try:
+        out = subprocess.run(['vulkaninfo', '--summary'], capture_output=True, text=True, timeout=15).stdout
+        kind = None
+        for line in out.splitlines():
+            if 'deviceType' in line:
+                kind = line.split('=')[-1].strip().replace('PHYSICAL_DEVICE_TYPE_', '').replace('_GPU', '').lower()
+            elif 'deviceName' in line and kind:
+                found.append((line.split('=', 1)[-1].strip(), kind))
+                kind = None
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    if found:
+        return found
+    try:
+        out = subprocess.run(['lspci'], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return [(line.split(': ', 1)[-1], '') for line in out.splitlines()
+            if any(k in line for k in ('VGA compatible', '3D controller', 'Display controller'))]
+
+
+def _vram_mb():
+    smi = shutil.which('nvidia-smi')
+    if not smi:
+        return 0
+    try:
+        out = subprocess.run([smi, '--query-gpu=memory.total', '--format=csv,noheader,nounits'],
+                             capture_output=True, text=True, timeout=10).stdout.split()
+        return int(float(out[0])) if out else 0
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return 0
+
+
+def _quality():
+    """The render quality the player starts on here: its saved choice (manual, or auto measured on this
+    device), else what auto picks from the GPU; with the GPU it judged by. Render only, never physics."""
+    devices = [d for d in graphics_devices() if d[1] != 'cpu'] or graphics_devices()
+    if not devices:
+        return 'warn', 'no GPU found (vulkaninfo, lspci): the T2 player needs Vulkan; crane sim up --tier T1 needs none'
+    name, kind = next((d for d in devices if d[1] == 'discrete'), devices[0])
+    gpu = f"{name}{f' ({kind})' if kind else ''}"
+    try:
+        saved = json.loads((_player_data() / 'crane-sim-profile.json').read_text())
+    except (OSError, ValueError):
+        saved = {}
+    if saved.get('profile') in QUALITIES:
+        how = 'chosen' if saved.get('source') == 'manual' else 'measured here'
+        return 'ok', f"{saved['profile']} ({how}) on {gpu}"
+    if kind == 'cpu' or integrated_or_software(name):
+        return 'ok', f"{start_quality(name)} (auto; an integrated or software GPU) on {gpu}"
+    return 'ok', f"{start_quality(name, _vram_mb())} (auto, from the GPU; measured on first use) on {gpu}"
 
 
 MEMORY_WARN_GB = 12     # the player, the ROS side (and Docker Desktop's VM) and an integrated GPU share it

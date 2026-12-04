@@ -106,6 +106,22 @@ navigation keeps running. On the bridge stack, the T1 twin publishes truth odome
 course stay up and the boat goes back to the start. `crane sim restart player --display headless|window` does the
 same either way. A T1 world has no 3-D view: follow `/crane/odom` after `eval "$(crane sim env)"`.
 
+In the window, WASD and Q/E drive the boat, 1-8 and V pick camera views, and F2 toggles **drive assist** (on by
+default). With assist on, the keys ask for a body velocity within the card's envelope, so the boat goes where you
+point it instead of crabbing or yawing from the twin's real asymmetries:
+
+- **Through the robot's stack**, when the sim's stack declares a `teleop` entry (the astro stack does: the topic,
+  velocity or effort, and the state that shows which lane drives). The keys go to that topic and the team's own
+  controller drives the boat; the player writes no thrust. This needs the stack's drive layer up with its velocity
+  controller. If the state doesn't show the driving lane within 0.6 s, or there is no state at all, the keys fall
+  back to the player's loop and the log says why. A stop held by the stack is respected.
+- **In the player**, otherwise (`--stack bridge` or `none`, or a stack whose drive isn't up). The keys are tracked by
+  the player's velocity loop, the same one ROS `cmd_vel` uses, with gains for a person.
+
+Assist off sends full thrust straight to the thrusters, as before. Runs, workers and benchmarks start with assist
+off (`--crane-manual-assist on|off` overrides), and commands from ROS never go through it. The player log records
+`CRANE_MANUAL_DRIVE manual_assist=on|off` when someone drives by hand.
+
 ## up
 
 Start the world and return once it is ready.

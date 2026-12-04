@@ -80,6 +80,13 @@ stacks:
         vessel_env: ASTRO_VESSEL                  # astro's old name for robot_env: trusted too, never passed in
         heavy: '{dock}/.handoff/tools/heavy'      # the guard when crane's bin/heavy is missing
         up: astro sim up
+      # The window keys drive through the team's stack (its drive layer must be up, with the velocity controller):
+      # SI body velocity on topic, which the controller tracks on the mux's manual lane; the mux state says whether
+      # it took them (the player drives itself otherwise, and respects a hold). crane passes these to the player.
+      teleop:
+        topic: /cmd_vel/manual_velocity
+        kind: velocity
+        state: {topic: /command_mux/state, field: input, driving: manual, held: [hold, rc]}
       ros:
         launch: mhseals_nav device.launch.py device:=sim      # ros2 launch ARGS, in the container
         overrides: '{"parts": {"sim_bridge": {"args": {"ros_port": "{port}"}}}}'
