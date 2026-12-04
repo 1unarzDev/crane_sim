@@ -408,3 +408,18 @@ def test_a_release_carries_one_player_per_os_and_each_os_installs_its_own(tmp_pa
     with pytest.raises(update.IntegrityError, match='outside'):
         update.install_player(bad, update.sha256_file(bad), tmp_path / 'store2')
     assert not (tmp_path / 'evil.txt').exists()
+
+
+def test_update_repoints_a_checkout_cloned_under_the_old_repo_name(tmp_path, monkeypatch):
+    import subprocess as sp
+    from crane import paths, update
+    sp.run(['git', 'init', '-q', str(tmp_path)], check=True)
+    monkeypatch.setattr(paths, 'ROOT', tmp_path)
+    sp.run(['git', '-C', str(tmp_path), 'remote', 'add', 'origin', 'https://github.com/1unarzDev/crane_ml.git'],
+           check=True)
+    assert update.repoint_origin() == 'https://github.com/1unarzDev/crane_ml.git'
+    url = sp.run(['git', '-C', str(tmp_path), 'remote', 'get-url', 'origin'], capture_output=True, text=True).stdout
+    assert url.strip() == update.ORIGIN
+    assert update.repoint_origin() is None                    # already crane_sim: left alone
+    sp.run(['git', '-C', str(tmp_path), 'remote', 'set-url', 'origin', 'git@example.org:someone/fork.git'], check=True)
+    assert update.repoint_origin() is None                    # a fork or mirror: never touched

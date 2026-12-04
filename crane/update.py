@@ -329,6 +329,20 @@ def is_checkout(root=None):
     return (Path(root or paths.ROOT) / '.git').exists()
 
 
+OLD_ORIGIN = re.compile(r'github\.com[:/]1unarzDev/crane_ml(\.git)?/?$')   # the repo before it became crane_sim
+ORIGIN = 'https://github.com/1unarzDev/crane_sim.git'
+
+
+def repoint_origin():
+    """A checkout cloned under the repo's old name fetches from a URL that is gone: point origin at crane_sim.
+    Returns the old URL when it changed something, else None."""
+    url = _git('remote', 'get-url', 'origin', check=False).stdout.strip()
+    if not url or not OLD_ORIGIN.search(url):
+        return None
+    _git('remote', 'set-url', 'origin', ORIGIN)
+    return url
+
+
 def code_plan(version, release):
     """[(label, argv)] for the code step: a checkout fast-forwards, an install pip-installs the wheel."""
     if is_checkout():
@@ -371,6 +385,10 @@ def main(args):
 
     # 1. the code
     steps = [] if args.player_only else code_plan(args.version, release)
+    if steps and is_checkout() and not out.dry_run:
+        old = repoint_origin()
+        if old:
+            rows.append(('code', 'origin', f'{old} -> {ORIGIN} (the repo was renamed)'))
     wheel = None
     if any(label == 'wheel' for label, _ in steps):
         wheel = downloads / release['wheel']['name']
@@ -387,8 +405,13 @@ def main(args):
         proc = subprocess.run(shown, capture_output=True, text=True)
         if proc.returncode:
             detail = (proc.stderr or proc.stdout).strip().splitlines()[-1:] or [f'exit {proc.returncode}']
-            fix = ('git -C ' + str(paths.ROOT) + ' status   (commit or stash, then crane update)') if label != 'wheel' \
-                else 'pip install the wheel by hand: ' + ' '.join(shown)
+            if label == 'fetch':
+                url = _git('remote', 'get-url', 'origin', check=False).stdout.strip() or '(none)'
+                fix = (f'origin is {url}; check the network, or git -C {paths.ROOT} remote set-url origin {ORIGIN}')
+            elif label == 'wheel':
+                fix = 'pip install the wheel by hand: ' + ' '.join(shown)
+            else:
+                fix = 'git -C ' + str(paths.ROOT) + ' status   (commit or stash, then crane update)'
             return out.fail('update', f'{label}: {detail[0]}', fix)
     if not steps and not args.player_only:
         rows.append(('code', 'ok', 'already at the release' if not is_checkout() else 'nothing to do'))
