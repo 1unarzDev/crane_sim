@@ -1,8 +1,8 @@
 # Field to sim
 
 ```bash
-B=~/astro_dock/bags/sim/2026-11-24/bundle-173031.tgz          # astro bundle [--bags]
-crane fit $B --bags ~/astro_dock/bags/sim/2026-11-24/bags --out /tmp/fit    # no --out: beside $B, in bundle-173031.fit/
+B=~/bags/2026-11-24/bundle-173031.tgz          # astro bundle [--bags]
+crane fit $B --bags ~/bags/2026-11-24/bags --out /tmp/fit    # no --out: beside $B, in bundle-173031.fit/
 crane run --domain boat --tier T0 --astro-test all --space small --tests $B --card /tmp/fit/profile.json --out /tmp/sim/t0
 crane run --domain boat --tier T1 --astro-test all --space small --tests $B --card /tmp/fit/profile.json --out /tmp/sim/t1
 crane sim up --headless --profile-json /tmp/fit/profile.json && astro test all     # T2: astro's own tests on Unity

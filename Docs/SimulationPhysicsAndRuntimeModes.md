@@ -395,7 +395,7 @@ The RoboBoat plant (hull, added mass, damping, thrusters) comes from one profile
 | `characterized` | Runs that should behave like the real boat | Ideal, overwritten only where real data passed the quality gate; every parameter records its status and reason |
 
 - `--crane-boat-profile-json PATH` overrides the selected asset with a profile JSON (same schema).
-  For the sim vessel, use `Tools/RoboBoat/sim_up up --profile-json PATH.json`.
+  For the sim vessel, use `Tools/Sim/sim_up up --profile-json PATH.json`.
 - Every run logs `CRANE_PLANT_APPLIED profile=<name> sha256=<profile json> status=<summary>`.
   A result is only comparable with another
   result that has the same profile and sha256. `--crane-roboboat-legacy-physics` keeps the authored
@@ -520,7 +520,7 @@ If the full stack cannot keep up, lower the requested RTF or use bounded rejecti
 currently provide a Nav2 lockstep barrier.
 
 Nav2 navigation on the sim runs from the boat's own stack: `astro sim up`, then
-`astro test nav2` (see `Tools/RoboBoat/sim_up`).
+`astro test nav2` (see `Tools/Sim/sim_up`).
 
 Run strict graphics-free land or aerial physics:
 

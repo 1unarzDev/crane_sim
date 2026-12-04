@@ -21,8 +21,12 @@ HERE = Path(__file__).resolve().parent
 CELL, STEP, WINDOW = 0.25, 0.05, 15.0
 
 
+def family_of(truth):
+    return truth.get('family') or 'roboboat_2026'
+
+
 def default_spec(truth):
-    return HERE / 'constraints' / f"{truth.get('family') or 'roboboat_2026'}.json"
+    return HERE.parents[1] / 'Assets' / 'Config' / 'Course' / 'Resources' / f"{family_of(truth)}.constraints.json"
 
 
 def course_spec(truth, spec_path=None, config=None):
@@ -31,7 +35,7 @@ def course_spec(truth, spec_path=None, config=None):
     spec = json.loads(Path(spec_path or default_spec(truth)).read_text())
     sys.path.insert(0, str(HERE.parents[1]))
     from crane import course
-    family = truth.get('family') or 'roboboat_2026'
+    family = family_of(truth)
     if config is None and not (course.COURSES / f'{family}.yaml').is_file():
         return spec
     return course.apply_constraints(spec, course.Config(config or family).doc)

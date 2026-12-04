@@ -5,7 +5,7 @@
 #   ./install.sh [--yes] [--dir D] [--components core,fast,gpu,view,field,data,setup,player] [--domains boat,...]
 #                [--no-clone] [--dry-run]
 #   ./install.sh --release [--version V] [--adopt | --bin DIR] [--no-desktop] [--yes] [--dry-run]
-#   curl -fsSL https://raw.githubusercontent.com/1unarzDev/crane_sim/main/install.sh | bash -s -- --release --yes
+#   curl -fsSL RAW/install.sh | CRANE_REPO_URL=REPO bash -s -- --release --yes    # REPO: config/release.yaml's repo
 #
 # --release installs what a member needs and nothing else: the release wheel (sha256 checked) as a uv tool, the
 # release player (crane update --player-only), a desktop entry that opens the sim window, and the install record
@@ -21,11 +21,17 @@
 # `crane setup` (the wizard: components, domains, sizes, the player, crane doctor).
 set -euo pipefail
 
-REPO_URL=${CRANE_REPO_URL:-https://github.com/1unarzDev/crane_sim.git}
-RELEASES=${CRANE_RELEASES:-https://github.com/1unarzDev/crane_sim/releases}
 yes=0 dir='' components=core domains='' clone=1 dry=0 given=0 player=0
 release=0 version='' adopt=0 bindir='' desktop=1
 here=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)
+# Where crane is published: CRANE_REPO_URL, else config/release.yaml beside this script (a checkout); piped from
+# curl there is no checkout, so CRANE_REPO_URL names it. CRANE_RELEASES overrides the releases (default REPO/releases).
+published=''
+[ -n "$here" ] && [ -f "$here/config/release.yaml" ] && published=$(sed -n 's/^repo: *//p' "$here/config/release.yaml")
+REPO_URL=${CRANE_REPO_URL:-$published}
+REPO_URL=${REPO_URL%.git}
+RELEASES=${CRANE_RELEASES:-${REPO_URL:+$REPO_URL/releases}}
+need_repo() { [ -n "$REPO_URL" ] || die "no crane repo to $1: set CRANE_REPO_URL=https://github.com/OWNER/REPO (config/release.yaml's repo)"; }
 
 say() { printf 'install: %s\n' "$*"; }
 die() { printf 'install: %s\n' "$*" >&2; exit 2; }
@@ -96,6 +102,7 @@ if [ "$release" = 1 ]; then
       die "re-run with --adopt (record it in place) or --bin DIR (the release crane beside it in DIR)"
     fi
   fi
+  [ -n "$RELEASES" ] || need_repo "install a release from"
   find_uv
   bindir=${bindir:-$HOME/.local/bin}
   base=${RELEASES%/}
@@ -155,6 +162,7 @@ else
   if [ -d "$repo/.git" ]; then
     if [ "$clone" = 1 ]; then run git -C "$repo" pull --ff-only; else say "repo: $repo (--no-clone: not updated)"; fi
   elif [ "$clone" = 1 ]; then
+    need_repo clone
     command -v git >/dev/null || die "git is needed to clone $REPO_URL"
     run git clone --depth 1 "$REPO_URL" "$repo"
   elif [ -f "$repo/pyproject.toml" ] && [ -d "$repo/crane" ]; then

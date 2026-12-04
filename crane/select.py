@@ -22,8 +22,8 @@ SPECS = {
                  description='How detailed: T0 abstract (no physics), T1 dynamic (physics) or T2 unity (the 3-D '
                              'simulator).'),
     'env': dict(name='--env', metavar='KIND:NAME', type='env',
-                description='Which world, written KIND:NAME, e.g. course:roboboat_2026.'),
-    'robot': dict(name='--robot', description="Which robot, e.g. blastoise (default the domain's)."),
+                description='Which world, written KIND:NAME, e.g. course:FAMILY (crane sim up --list env).'),
+    'robot': dict(name='--robot', description="Which robot (default the domain's robot.default)."),
     'card': dict(name='--card', metavar='REF', description="The robot's physics numbers: a card name or a profile file, e.g. "
                  'characterized.'),
     'seed': dict(name='--seed', type='int', description='One seed, e.g. 3.'),
@@ -135,7 +135,7 @@ def parse_tier(text):
 
 
 def parse_env(text):
-    """'course:roboboat_2026' -> ('course', 'roboboat_2026')."""
+    """'course:FAMILY' -> ('course', 'FAMILY')."""
     kind, colon, name = str(text).partition(':')
     if not colon or not kind or not name:
         raise SelectError(f'--env wants KIND:NAME (course:NAME, scene:NAME, world:NAME), got {text!r}')

@@ -8,7 +8,7 @@ from crane.resources import cpus as _cpus
 
 _os.environ.setdefault('NUMBA_NUM_THREADS', str(_cpus()))   # numba's pool is the CPU budget, not the host's cores
 
-# Tools/RoboBoat/course_truth.py puts its folder first on sys.path, and its coverage.py would shadow the
+# Tools/Sim/course_truth.py puts its folder first on sys.path, and its coverage.py would shadow the
 # package numba imports (lazily, `import coverage`): import numba's coverage support without that folder.
 _saved = list(_sys.path)
 _sys.path[:] = [p for p in _saved if not (_Path(p or '.') / 'course_truth.py').is_file()]

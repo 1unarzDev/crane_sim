@@ -1,7 +1,7 @@
 # bin/heavy memory safety (bin/heavy --help, Memory). Every heavy, tcache and warm job runs in its own transient
 # systemd scope with OOMPolicy=stop and these limits, so an OOM kill stays inside the job; its oom_score_adj
-# makes the kernel pick it before any agent or owner session. Docker containers (the Unity player, sim stacks
-# in roboboat_*) are outside the scope: their limits are the container's.
+# makes the kernel pick it before any agent or owner session. Docker containers (a sim's ROS
+# stack) are outside the scope: their limits are the container's.
 #   memory_max: the scope's MemoryMax (MemoryHigh is 90% of it); estimate: what admission reserves for it.
 # Sizes are systemd sizes (6G, 512M); times are seconds.
 # Measured 11-02: the preview stack ~1G at rest (container), a Unity player 2-4G, a fastsim stack 1-2G, the

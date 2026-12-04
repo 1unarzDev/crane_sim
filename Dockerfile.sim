@@ -1,4 +1,4 @@
-# crane:sim, the T2 image (Docker Hub lunarzdev/crane:sim-<sha>): crane:core plus a released headless player and
+# crane:sim, the T2 image (Docker Hub IMAGE:sim-<sha>, IMAGE in config/release.yaml): crane:core plus a released headless player and
 # xvfb with Mesa's software Vulkan/GL, so `crane sim up --headless` and T2 batch runs work on a GPU-less box.
 #
 #   docker build -f Dockerfile.sim -t crane:sim-test --build-context player=DIR \
@@ -32,5 +32,4 @@ RUN --mount=type=bind,from=player,target=/player \
  && chmod -R a+rX /opt/crane-player
 
 ENV CRANE_PLAYER=/opt/crane-player/current/CRANE.x86_64
-LABEL org.opencontainers.image.source="https://github.com/1unarzDev/crane_sim"
 CMD ["crane", "--help"]

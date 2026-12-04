@@ -33,11 +33,11 @@ install.sh, `crane update` and `crane deploy` read it from `releases/latest/down
 `releases/download/vX.Y.Z/` with a version.
 
 ## Images
-| Image | File | Holds | Size (compressed) |
+| Image (IMAGE: `config/release.yaml`) | File | Holds | Size (compressed) |
 |---|---|---|---|
-| `lunarzdev/crane:core-<sha>` | `Dockerfile.core` | python:3.12-slim, crane core | 115 MB |
-| `lunarzdev/crane:gpu-<sha>` | `Dockerfile.gpu` | core + jax[cuda12] 0.12.1 + numba 0.68.1 (CUDA from pip wheels) | 3.5 GB (limit 4 GB) |
-| `lunarzdev/crane:sim-<sha>` | `Dockerfile.sim` | core + the release player + xvfb, Mesa Vulkan/GL | 0.38 GB (1.5 GB unpacked) |
+| `IMAGE:core-<sha>` | `Dockerfile.core` | python:3.12-slim, crane core | 115 MB |
+| `IMAGE:gpu-<sha>` | `Dockerfile.gpu` | core + jax[cuda12] 0.12.1 + numba 0.68.1 (CUDA from pip wheels) | 3.5 GB (limit 4 GB) |
+| `IMAGE:sim-<sha>` | `Dockerfile.sim` | core + the release player + xvfb, Mesa Vulkan/GL | 0.38 GB (1.5 GB unpacked) |
 
 Every image keeps compute's boot.sh contract (`docker/README.md`). `crane build images core gpu sim` builds them
 locally as `crane:KIND-<commit12>`; sim takes `--player TARBALL`, by default the newest `Builds` tarball.

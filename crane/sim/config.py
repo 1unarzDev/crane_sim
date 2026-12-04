@@ -135,49 +135,43 @@ def parse_nav(words, nav_args=()):
     return out
 
 
+def mounts(t2, run):
+    """[(host path, container path)] of the stack's ros.mounts, as filled for this world."""
+    ros = t2.get('ros') or {}
+    values = {'ws': ros.get('workspace') or '/workspace', 'run': run, 'dock': dock(t2) or '', 'home': home()}
+    out = []
+    for m in ros.get('mounts') or []:
+        host, _, there = subst(m, **values).partition(':')
+        if host and there:
+            out.append((host.rstrip('/'), there.split(':')[0].rstrip('/')))
+    return out
+
+
 def container_path(t2, run, value):
-    """A nav argument value as the ROS container sees it. A host path under the workspace dock, ~/.config/astro,
-    ~/.config/mhseals or the state dir is mapped; any other path under $HOME is refused (the container cannot see it);
-    anything else (a name, a container path) passes unchanged."""
+    """A nav argument value as the ROS container sees it. A host path under one of the stack's mounts is mapped to
+    the container's side; any other path under $HOME is refused (the container cannot see it); anything else (a
+    name, a container path) passes unchanged."""
     if not str(value).startswith(('/', '~')):
         return value
-    ros = t2.get('ros') or {}
     path = str(home()) + value[1:] if value.startswith('~') else value
+    for root, there in sorted(mounts(t2, run), key=lambda m: -len(m[0])):
+        if path == root or path.startswith(root + '/'):
+            return there + path[len(root):]
     host = str(home()).rstrip('/')
-
-    def under(root):
-        root = str(root).rstrip('/')
-        return bool(root) and (path == root or path.startswith(root + '/')), path[len(root):]
-    for root, there in ((run, str(run)), (dock(t2), ros.get('workspace') or '/workspace'),
-                        (home() / '.config' / 'astro', None), (home() / '.config' / 'mhseals', None)):
-        if root is None:
-            continue
-        hit, rest = under(root)
-        if hit:
-            if there is None:
-                return str(ros.get('home') or home()).rstrip('/') + path[len(host):]
-            return there + rest
     if path == host or path.startswith(host + '/'):
-        where = f'{dock(t2) or "the workspace"}, ~/.config/astro or ~/.config/mhseals'
+        where = ', '.join(r for r, _ in mounts(t2, run)) or 'a mounted dir'
         raise SimError(f'{value} is not visible inside the ROS container: put the file under {where}')
     return value
 
 
-def with_nav(overrides, nav, part, t2, run):
-    """The overrides JSON text with nav {name: value} merged under parts.PART.args (values mapped for the container).
-    No nav: the text unchanged."""
+def nav_words(nav, t2, run):
+    """Nav {name: value} as the launch's trailing ' NAME:=VALUE' words (values mapped for the container); '' without
+    nav. A stack that runs no launch takes none."""
     if not nav:
-        return overrides
-    if not part:
-        raise SimError("this domain's ros.restart.nav recipe has no args_part: nav arguments cannot be passed")
-    doc = json.loads(overrides) if overrides else {}
-    args = doc.setdefault('parts', {}).setdefault(part, {}).setdefault('args', {})
-    args.update({k: container_path(t2, run, v) for k, v in nav.items()})
-    return json.dumps(doc)
-
-
-def nav_part(t2):
-    return (((t2.get('ros') or {}).get('restart') or {}).get('nav') or {}).get('args_part')
+        return ''
+    if not (t2.get('ros') or {}).get('launch'):
+        raise SimError(f"the {t2.get('stack') or 'chosen'} stack runs no launch: navigation arguments cannot be passed")
+    return ''.join(' ' + shlex.quote(f'{k}:={container_path(t2, run, v)}') for k, v in nav.items())
 
 
 def _host(t2):
@@ -216,7 +210,7 @@ def default_domain():
 def domain(name=None, tier=None, odom=None):
     """(domain config, its sim section); SimError(2) naming the fix when either is missing.
 
-    The sim section is tiers.T2, or for T1 tiers.T2 overlaid with tiers.T1.sim (its ros.overrides and
+    The sim section is tiers.T2, or for T1 tiers.T2 overlaid with tiers.T1.sim (its ros.launch and
     ros.ready_nodes picked for the odom mode), with ``tier`` (and ``odom``) set. tier None: the running world's
     (the state dir's ``tier``), else T2."""
     tier = tier or state_tier()
@@ -258,7 +252,7 @@ def _domain(name, tier, odom):
     if tier == 'T2':
         return cfg, t2
     if t2.get('stack') == 'none':
-        raise SimError(f'the T1 world runs its node in a container: --stack bridge or astro, not none')
+        raise SimError('the T1 world runs its node in a container: --stack bridge or a team stack, not none')
     return cfg, t1_section(cfg, t2, odom or _state('odom'))
 
 
@@ -287,7 +281,7 @@ def t1_section(cfg, t2, odom=None):
     if odom not in ODOM:
         raise SimError(f"--odom wants {' or '.join(ODOM)}, got {odom}")
     ros = {**(t2.get('ros') or {}), **(t1.get('ros') or {})}
-    for key in ('overrides', 'ready_nodes'):
+    for key in ('launch', 'ready_nodes'):
         if isinstance(ros.get(key), dict):
             ros[key] = ros[key].get(odom)
     return {**t2, **t1, 'ros': ros, 'tier': 'T1', 'odom': odom}
@@ -465,13 +459,15 @@ def _base_domain(t2, trust=True):
 
 def shared_host():
     """This machine runs agents or batch jobs beside people, so a player queues on bin/heavy by default:
-    the host has a heavy overlay (~/.config/crane/heavy.yaml or the older mhseals_agents one) or a
-    coordinator agents token. Without any of these (a member's laptop, a release install) the player
-    starts at once."""
-    home = Path.home() / '.config'
-    marks = (home / 'crane' / 'heavy.yaml', home / 'mhseals_agents' / 'heavy.yaml',
-             home / 'research-cluster' / 'agents.token')
-    return bool(os.environ.get('HEAVY_RC_TOKEN')) or any(p.is_file() for p in marks)
+    the host has a heavy overlay (~/.config/crane/heavy.yaml) or its runners.yaml names a grants runner
+    (crane/jobs/runner.py). Without either (a member's laptop, a release install) the player starts at once."""
+    if (Path(os.environ.get('HOME') or Path.home()) / '.config' / 'crane' / 'heavy.yaml').is_file():
+        return True
+    try:
+        from crane.jobs import runner
+        return bool(runner.config().get('grants'))
+    except Exception:          # a broken runners.yaml is crane jobs' error, not the sim's
+        return False
 
 
 def heavy(t2):

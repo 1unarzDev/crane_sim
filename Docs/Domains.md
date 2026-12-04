@@ -75,7 +75,7 @@ every gate and docks at T1 on every committed course.
 
 The boat's scenarios are `roboboat_2026-s{seed}.json` course truths, made from `config/courses/roboboat_2026.yaml`
 by `crane course gen` (the config's seeds, 0–4, are committed). For other seeds, `--generate` (or
-`bench.fast`) runs `domains/boat/coursegen.py`, which builds `Tools/RoboBoat/cli` once into
+`bench.fast`) runs `domains/boat/coursegen.py`, which builds `Tools/Sim/cli` once into
 `~/.cache/crane/coursegen/` and writes only the missing seeds from the same config. It needs a .NET SDK: 10.x, or a newer one, which
 builds it for its own framework. The format's `identity_check` refuses an edited truth.
 

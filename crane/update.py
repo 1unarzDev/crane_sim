@@ -31,7 +31,6 @@ from pathlib import Path
 
 from crane import output, paths
 
-RELEASES = 'https://github.com/1unarzDev/crane_sim/releases'
 HEADROOM = 1 << 30                       # free space kept after a player is unpacked (1 GB)
 TARBALL = re.compile(r'crane-player-([0-9a-f]{7,40})-(linux|windows)-x86_64\.(tar\.(zst|gz)|zip)$')
 EXE = 'CRANE.exe' if os.name == 'nt' else 'CRANE.x86_64'      # the player in a store dir on this OS
@@ -68,9 +67,23 @@ class DiskError(RuntimeError):
 
 # ---- releases ------------------------------------------------------------------------------------------------
 
+def published(key):
+    """config/release.yaml's KEY (repo: the git repo, image: the docker image repository); CRANE_REPO_URL or
+    CRANE_IMAGE wins. '' when neither names it."""
+    env = {'repo': 'CRANE_REPO_URL', 'image': 'CRANE_IMAGE'}.get(key)
+    if env and os.environ.get(env):
+        return os.environ[env].removesuffix('.git')
+    from crane import miniyaml
+    try:
+        return str((miniyaml.safe_load((paths.CONFIG / 'release.yaml').read_text()) or {}).get(key) or '')
+    except (OSError, ValueError):
+        return ''
+
+
 def releases_base():
-    """CRANE_RELEASES (a URL or a local dir laid out like GitHub's), else the GitHub releases of the repo."""
-    base = os.environ.get('CRANE_RELEASES', RELEASES).rstrip('/')
+    """CRANE_RELEASES (a URL or a local dir laid out like GitHub's), else the releases of the repo
+    (config/release.yaml)."""
+    base = (os.environ.get('CRANE_RELEASES') or published('repo').rstrip('/') + '/releases').rstrip('/')
     return base if re.match(r'^[a-z]+://', base) else Path(base).expanduser().resolve().as_uri()
 
 

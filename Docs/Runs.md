@@ -74,7 +74,7 @@ A bad expression is one line naming the column.
 
 `--cluster --study NAME` on `ls` and `query` adds the coordinator's runs of that study (`GET /v1/runs/query`,
 read-only), filtered by the same `--where`. It reads `CRANE_COORDINATOR`, and `CRANE_VIEWER_TOKEN` or
-`CRANE_TOKEN` (else `~/.config/research-cluster/crane-viewer.token`). When the coordinator is unset or
+`CRANE_TOKEN`. When the coordinator is unset or
 unreachable, a line on stderr says so and the local runs are listed.
 
 ## diff

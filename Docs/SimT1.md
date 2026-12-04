@@ -9,13 +9,13 @@ crane sim check --wait 120 ; crane sim status ; crane sim restart nav|ros ; cran
 ```
 
 The T1 world is one rclpy node (`crane/sim/t1node.py`, mounted read-only with the plant's folder) in the same ROS
-container as T2, beside
-`ros2 launch mhseals_nav device.launch.py device:=sim`. It steps `ProfilePlant`
+container as T2, beside the stack's
+launch. It steps `ProfilePlant`
 (`Tools/Characterization/plant.py`, the twin of the player's plant) at the card's `fixedDeltaTime` (0.02 s) on the
 PWM it receives, and publishes what the player publishes, under the same names, types and frames. No player, no
 Unity endpoint, no window. Everything specific (topics, rates, frames, lever arms, noise, overrides, ready nodes)
-is in `config/domains/boat.yaml` `tiers.T1.sim`, with the stack's T1 section over it (boat's `stacks.astro.T1`:
-the launch overrides and ready nodes); what it does not name comes from `tiers.T2`. `crane sim up roboboat-twin` and
+is in `config/domains/boat.yaml` `tiers.T1.sim`, with the stack's T1 section over it (a team stack's `T1`:
+the launch and ready nodes per odom mode); what it does not name comes from `tiers.T2`. `crane sim up roboboat-twin` and
 `roboboat-pool` are the named T1 sims; `--stack bridge` runs the node alone, with no robot software.
 
 ## Topics
@@ -100,10 +100,9 @@ crane sim restart nav preset:=pool        # new arguments replace the saved ones
 crane sim up --tier T1 --instance 2       # a second world beside the first
 ```
 
-`NAME:=VALUE` goes under `parts.navigation.args` of the overrides the running world was launched with (kept in the
-state dir as `ros.overrides`, so the T1 world keeps its disabled parts); `--nav-args "A:=x B:=y"` is several at once.
-A host path value must lie under the workspace, `~/.config/astro` or `~/.config/mhseals` (mapped into the container),
-else the command refuses.
+`NAME:=VALUE` words go after the stack's launch (up) or its navigation restart (restart nav), and are kept in the
+state dir; `--nav-args "A:=x B:=y"` is several at once. A host path value must lie under one of the stack's mounts
+(mapped into the container), else the command refuses.
 
 `--instance N` (or `CRANE_SIM_INSTANCE`, else the cluster worker's `CRANE_ISOLATION_ID`) gives a world its own
 `ROS_DOMAIN_ID` (the profile's − N; a non-numeric `CRANE_ISOLATION_ID` takes the N-th domain below the base that no

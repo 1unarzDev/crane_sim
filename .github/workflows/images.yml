@@ -1,6 +1,6 @@
 name: Images
 
-# lunarzdev/crane:{core,gpu,sim}-<sha>: pinned by commit, never :latest. astro's flow: build, push the staging tag
+# IMAGE:{core,gpu,sim}-<sha> (IMAGE: config/release.yaml image): pinned by commit, never :latest. astro's flow: build, push the staging tag
 # KIND-next, smoke-test what was pushed, then promote it to KIND-<sha> (and KIND-vX.Y.Z on a release) and rotate old
 # pins (docker/registry.py). Without the DOCKERHUB_USERNAME / DOCKERHUB_TOKEN secrets every image is still built and
 # smoke-tested locally, and the push, promote and rotate steps are skipped with one line.
@@ -48,9 +48,6 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  IMAGE: lunarzdev/crane
-
 jobs:
   plan:
     runs-on: ubuntu-24.04
@@ -89,8 +86,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.plan.outputs.tag || github.sha }}
-      - name: Pin (the commit the image is built from)
+      - name: Pin (the commit the image is built from; the image repository is config/release.yaml's)
         run: |
+          IMAGE=$(sed -n 's/^image: *//p' config/release.yaml)
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          echo "SOURCE=$(sed -n 's/^repo: *//p' config/release.yaml)" >> "$GITHUB_ENV"
           sha=$(git rev-parse HEAD)
           echo "SHA=$sha" >> "$GITHUB_ENV"
           echo "LOCAL=crane:$KIND-ci" >> "$GITHUB_ENV"
@@ -137,6 +137,7 @@ jobs:
             CORE_IMAGE=crane:core-ci
             PLAYER_SHA256=${{ env.PLAYER_SHA256 }}
           labels: |
+            org.opencontainers.image.source=${{ env.SOURCE }}
             org.opencontainers.image.revision=${{ env.SHA }}
             org.opencontainers.image.version=${{ env.TAG }}
           cache-from: type=gha,scope=${{ matrix.kind }}

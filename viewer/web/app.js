@@ -49,7 +49,7 @@ function header(r, ctx) {
     ['batch', 'Batch', study ? href('batch', [study]) : null],
   ].map(([m, n, h]) => `<a href="${h || '#'}" class="${h ? '' : 'off'}" ${r.mode === m ? 'aria-current="page"' : ''}>${n}</a>`).join('');
   $('src').textContent = src.mode === 'local' ? `local · ${src.idx.runs.length} runs` : 'cluster feed';
-  $('src').title = src.mode === 'local' ? 'python -m viewer serve: local crane-traj files and judge reports' : 'crane.lunarz.dev public feed (no judge reports)';
+  $('src').title = src.mode === 'local' ? 'python -m viewer serve: local crane-traj files and judge reports' : "the dashboard's public feed (no judge reports)";
   if (src.mode !== 'local') { pick.innerHTML = ''; return; }
   if (r.mode === 'batch') {
     pick.innerHTML = `<select id="pk" aria-label="Study">${src.idx.studies.map((s) => `<option value="${esc(s.study)}" ${s.study === study ? 'selected' : ''}>${esc(s.study)} · ${s.runs} runs · ${s.arms.length} variants</option>`).join('')}</select>`;

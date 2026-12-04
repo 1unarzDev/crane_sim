@@ -23,7 +23,7 @@ import json
 import os
 from pathlib import Path
 
-from crane import miniyaml, paths
+from crane import miniyaml, paths, settings
 
 # The settings a sim file, this machine's config or a flag may give (the flag's dest names).
 KEYS = ('domain', 'env', 'seed', 'fidelity', 'tier', 'profile', 'stack', 'display', 'card', 'current', 'robot',
@@ -37,12 +37,7 @@ class RecipeError(ValueError):
     """A sim or setting that cannot be resolved; the message names the fix."""
 
 
-def user_dir():
-    return Path(os.environ.get('HOME') or Path.home()) / '.config' / 'crane'
-
-
-def machine_path():
-    return Path(os.environ.get('CRANE_CONFIG') or user_dir() / 'crane.yaml')
+user_dir, machine_path = settings.user_dir, settings.path
 
 
 def _load(path):

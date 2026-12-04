@@ -1,8 +1,8 @@
 """A sim's robot side runs with the corrections its plant was fitted beside.
 
-A sim file's ``vessel_state: PATH`` (repo-relative) names a vessel's astro state file (e.g. the boat's
-hardware.yaml). On up, its correction keys are copied into the sim's own state file, the one the host exports as
-ASTRO_STATE (astro's sim profile: ~/.config/mhseals/hardware_sim.yaml), so the same drive code runs with the same
+A sim file's ``vessel_state: PATH`` (repo-relative) names a vessel's state file (e.g. the boat's hardware.yaml). On
+up, its correction keys are copied into the sim's own state file, the one the stack names (its T2 ``state``:
+``{env, default}``, the env the host tooling exports it in), so the same drive code runs with the same
 numbers on the sim as on the boat. Only the correction keys move (PAIRED, and the controller entries the vessel
 names); a key the vessel lacks is removed, so its default applies as on the vessel. Wiring (channel_map,
 reversed, pwm pins) and the sim's own controller gains stay. The vessel's file is never written; the sim's is
@@ -22,7 +22,6 @@ from pathlib import Path
 from crane import paths
 
 PAIRED = ('characterization', 'decoupling', 'decoupling_negative', 'reverse_thrust_ratio')
-DEFAULT_STATE = '~/.config/mhseals/hardware_sim.yaml'
 MARK = '# crane sim: correction keys from '
 
 
@@ -65,12 +64,15 @@ def _flat(v):
     return v if isinstance(v, list) else [v]
 
 
-def target(instance=None):
-    """The sim's state file: ASTRO_STATE as exported (astro's sim profile), else astro's sim default (instance N >= 1:
-    its .iN file, as astro names it)."""
-    if os.environ.get('ASTRO_STATE'):
-        return Path(os.path.expanduser(os.environ['ASTRO_STATE']))
-    p = Path(os.path.expanduser(DEFAULT_STATE))
+def target(spec, instance=None):
+    """The sim's state file the stack names (SPEC, its T2 ``state``): $env when exported, else default (instance
+    N >= 1: its .iN file); None when the stack names none (its robot side keeps no state file)."""
+    spec = spec if isinstance(spec, dict) else {'default': spec} if spec else {}
+    if spec.get('env') and os.environ.get(spec['env']):
+        return Path(os.path.expanduser(os.environ[spec['env']]))
+    if not spec.get('default'):
+        return None
+    p = Path(os.path.expanduser(str(spec['default'])))
     return p.with_name(f'{p.stem}.i{instance}{p.suffix}') if instance else p
 
 
@@ -92,8 +94,8 @@ def merged(sim, vessel, keys=PAIRED):
     return out
 
 
-def pair(card, value, dest=None, now=None, card_name='the card'):
-    """Pair the sim state file DEST (default target()) with CARD (a profile dict): VALUE (a vessel state path) gives
+def pair(card, value, dest, now=None, card_name='the card'):
+    """Pair the sim state file DEST with CARD (a profile dict): VALUE (a vessel state path) gives
     the corrections, which must match the card's pairing; None or 'none' writes the card's pairing. The sim's other
     keys stay. (path, changed, backup); StateError on a mismatch, before anything is written."""
     import yaml
@@ -118,8 +120,8 @@ def pair(card, value, dest=None, now=None, card_name='the card'):
     return _write(dest, {**vessel, 'channel_map': want['channel_map']}, rel, now, keys=PAIRED + ('channel_map',))
 
 
-def apply(value, dest=None, now=None):
-    """Copy VALUE's correction keys into the sim state file DEST (default target()); (path, changed, backup)."""
+def apply(value, dest, now=None):
+    """Copy VALUE's correction keys into the sim state file DEST; (path, changed, backup)."""
     import yaml
     src = source(value)
     try:
@@ -134,7 +136,7 @@ def apply(value, dest=None, now=None):
 
 def _write(dest, vessel, rel, now, keys=PAIRED):
     import yaml
-    dest = Path(dest) if dest else target()
+    dest = Path(dest)
     try:
         old_text = dest.read_text()
     except FileNotFoundError:

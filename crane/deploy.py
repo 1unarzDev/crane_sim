@@ -15,7 +15,8 @@ On HOST it touches only ~/crane_ml, ~/.local/bin/crane (install.sh's link) and t
   unpacks it and keeps current + prev (crane/update.py's installer, the one crane update uses).
 - doctor: `bin/crane doctor --json` there, printed here.
 
-A robot computer is refused before anything runs (robot_guard; config/deploy.yaml): robot code goes through astro.
+A robot computer is refused before anything runs when this machine names a host registry (robot_guard;
+host_registry in ~/.config/crane/crane.yaml, crane/settings.py); without one nothing is refused.
 """
 
 import getpass
@@ -60,13 +61,18 @@ for t in git rsync zstd; do echo "$t=$(command -v $t >/dev/null && echo yes || e
 '''
 
 
-ROBOT_REFUSAL = '{host} is a robot computer; robot code goes through `astro hot`'
+ROBOT_REFUSAL = '{host} is a robot computer: crane deploy does not deploy to robot computers'
 
 
-def guard_config(path=None):
-    from crane import miniyaml
-    path = Path(path or paths.CONFIG / 'deploy.yaml')
-    return (miniyaml.safe_load(path.read_text()) or {}).get('robot_guard') or {}
+def guard_config():
+    """This machine's host_registry setting as {path, robot_roles, allowed_roles, refusal}: a mapping, or a path
+    alone; CRANE_HOST_REGISTRY moves the path. {} when unset (nothing is refused)."""
+    from crane import settings
+    raw = settings.load().get('host_registry') if not os.environ.get('CRANE_HOST_REGISTRY') else None
+    cfg = dict(raw) if isinstance(raw, dict) else {'path': raw} if raw else {}
+    if os.environ.get('CRANE_HOST_REGISTRY'):
+        cfg['path'] = os.environ['CRANE_HOST_REGISTRY']
+    return cfg if cfg.get('path') else {}
 
 
 def _registry(root):
@@ -93,32 +99,30 @@ def _registry(root):
     return hosts
 
 
-def robot_guard(host, cfg=None, environ=None):
-    """(refusal or None, warnings) for deploying to HOST, decided by astro's registry roles only: a listed host with
-    a robot role and no allowed (operator) role is refused; an unlisted host is allowed. An unreadable registry is a
-    warning, not a refusal."""
-    if host.startswith('local:'):
-        return None, []
+def robot_guard(host, cfg=None):
+    """(refusal or None, warnings) for deploying to HOST, decided by the host registry's roles only (CFG, default
+    guard_config()): a listed host with a robot role and no allowed role is refused; an unlisted host, or any host
+    when no registry is named, is allowed. An unreadable registry is a warning, not a refusal."""
     cfg = guard_config() if cfg is None else cfg
-    environ = os.environ if environ is None else environ
+    if host.startswith('local:') or not cfg.get('path'):
+        return None, []
     name = host.rsplit('@', 1)[-1]
     try:
         ipaddress.ip_address(name)
         names = {name}
     except ValueError:
         names = {name, name.split('.', 1)[0]}
-    root = environ.get('ASTRO_PROFILES') or cfg.get('registry') or '~/astro_dock/profiles'
+    root = os.path.expandvars(str(cfg['path']))
     warnings, roles, listed = [], set(), False
     try:
         for entry, (entry_roles, addrs) in _registry(root).items():
             if names & ({entry} | addrs):
                 listed, roles = True, roles | entry_roles
     except (OSError, ValueError) as error:
-        warnings.append(f"cannot read astro's host registry ({root}: {error}); {name} is not checked for a robot "
-                        'role')
+        warnings.append(f'cannot read the host registry ({root}: {error}); {name} is not checked for a robot role')
     allowed, robot = set(cfg.get('allowed_roles') or ()), set(cfg.get('robot_roles') or ())
     refused = listed and bool(roles & robot) and not roles & allowed
-    return (ROBOT_REFUSAL.format(host=name) if refused else None), warnings
+    return (str(cfg.get('refusal') or ROBOT_REFUSAL).format(host=name) if refused else None), warnings
 
 
 class DeployError(RuntimeError):

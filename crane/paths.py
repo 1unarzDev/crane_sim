@@ -12,9 +12,9 @@ ROOT = CHECKOUT if (CHECKOUT / 'config' / 'domains').is_dir() else Path(__file__
 IS_CHECKOUT = (ROOT / '.git').exists() or (ROOT / 'Assets').is_dir()    # a clone, or an exported source tree
 CONFIG = ROOT / 'config'
 DOMAINS = CONFIG / 'domains'
-SIM_UP = ROOT / 'Tools' / 'RoboBoat' / 'sim_up'
+SIM_UP = ROOT / 'Tools' / 'Sim' / 'sim_up'
 HEAVY = ROOT / 'bin' / 'heavy'
-COURSE = ROOT / 'Tools' / 'RoboBoat'                    # generate.sh, validate.py, render.py
+COURSE = ROOT / 'Tools' / 'Sim'                         # generate.sh, validate.py, render.py
 BENCH = ROOT / 'Tools' / 'Bench'                  # run_worker.sh, sweep_workers.sh (the player bench)
 BUILDS = ROOT / 'Builds'
 PLAYER_BUILD = BUILDS / 'CRANE-Worker'                  # what `crane build player` writes
@@ -22,7 +22,6 @@ PROJECT_VERSION = ROOT / 'ProjectSettings' / 'ProjectVersion.txt'
 HOME = Path.home()
 USER_CONFIG = HOME / '.config' / 'crane'
 PLAYER_STORE = HOME / '.local' / 'share' / 'crane' / 'player'   # <commit12>/ per player, current and prev links
-ASTRO_DOCK = Path(os.environ.get('ASTRO_DOCK', HOME / 'astro_dock'))
 
 
 def player_candidates():

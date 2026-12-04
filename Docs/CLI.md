@@ -19,8 +19,8 @@ Generated from `crane/commands.py` by `crane help --write`; `crane help --check`
 |---|---|
 | `--domain` | Which kind of robot world, e.g. boat; one file each in config/domains. |
 | `--tier` | How detailed: T0 abstract (no physics), T1 dynamic (physics) or T2 unity (the 3-D simulator). |
-| `--env KIND:NAME` | Which world, written KIND:NAME, e.g. course:roboboat_2026. |
-| `--robot` | Which robot, e.g. blastoise (default the domain's). |
+| `--env KIND:NAME` | Which world, written KIND:NAME, e.g. course:FAMILY (crane sim up --list env). |
+| `--robot` | Which robot (default the domain's robot.default). |
 | `--card REF` | The robot's physics numbers: a card name or a profile file, e.g. characterized. |
 | `--seed` | One seed, e.g. 3. |
 | `--seeds SPEC` | Which seeds, e.g. 0:10 (0 to 9), 5, 1,4,9, @FILE (a list in a file) or block:NAME (a named group). |
@@ -68,10 +68,10 @@ Name the sim to start, e.g. crane sim up roboboat-high (crane sim list shows the
 |---|---|---|
 | `sim` | str | Which sim to start, e.g. roboboat-high (default auto: this machine's, from crane sim use; else the domain defaults). (default `auto`) |
 | `--fidelity` | str | How detailed the sim is: twin (light, no 3-D world), low, high or eval (default auto: the sim's, else low). (default `auto`) |
-| `--stack` | str | The software beside the world: astro (the robot's own), bridge (crane's ROS link, bring your own nodes) or none (default auto: astro when astro_dock is here, else bridge). (default `auto`) |
+| `--stack` | str | The software beside the world: a team's stack (its stack file on the stack path), bridge (crane's ROS link, bring your own nodes) or none (default auto: the first team stack whose checkout is here, else bridge). (default `auto`) |
 | `--fresh` | bool | Restart the sim even if the same one is already up (default off). |
 | `--seed` | int | Which course layout to build; the same number always gives the same buoys, e.g. 3 (default 1). (default `1`) |
-| `--env` | env | Which world to load, written KIND:NAME, e.g. course:roboboat_2026 (the default); --course NAME is a shortcut. (default `course:roboboat_2026`) |
+| `--env` | env | Which world to load, written KIND:NAME, e.g. course:FAMILY (default auto: the domain's env.default); --course NAME is a shortcut. (default `auto`) |
 | `--card` | path | The boat's physics settings: a fitted profile file or a card name, e.g. characterized (default none: the built-in boat). (default `none`) |
 | `--profile` | str | Expert: the player's quality preset, e.g. evaluation-high (default auto: the fidelity's). (default `auto`) |
 | `--current` | str | The water current: default (the course's own, 0.15 metres per second toward 270 degrees), 0 for still water, or SPEED,TOWARD_DEG, e.g. 0.3,90. (default `default`) |
@@ -81,18 +81,18 @@ Name the sim to start, e.g. crane sim up roboboat-high (crane sim list shows the
 | `--odom` | str | T1 only: sensors feeds the robot's own position estimate like on the water (default); truth hands it perfect positions instead. One of `sensors`, `truth`. (default `sensors`) |
 | `--rate` | float | T1 only: how many times faster than real time to run, e.g. 2 (default 1). (default `1`) |
 | `--world` | str | T1 only: course (the default) or a rectangular pool whose walls the lidar sees, pool for 10 by 4.5 metres or pool:LxW for another size, e.g. pool:9x5; the boat starts 1.5 metres from one end, facing along it. --env pool:LxW does the same. (default `course`) |
-| `--robot` | str | Which robot to put in the world, e.g. blastoise (the default). (default `blastoise`) |
+| `--robot` | str | Which robot to put in the world (default auto: the domain's robot.default). (default `auto`) |
 | `--set` | str | Pin one course setting as TASK_ID.PARAM=VALUE, e.g. a gate spacing in metres; give it again for more (default none). (default `none`) |
 | `--domain` | str | Which kind of robot world to use, e.g. boat (the default) or sub. (default `boat`) |
-| `--nav` | str | Hand the navigation part a launch argument, e.g. preset:=pool; give it again for more. A restart of nav reuses them (default none). (default `none`) |
-| `--nav-args` | str | Several --nav at once in one quoted text, e.g. "preset:=pool params_file:=/path/variant.yaml"; a path must be under the workspace, ~/.config/astro or ~/.config/mhseals so the robot container sees it (default none). (default `none`) |
+| `--nav` | str | Hand the stack's launch an argument, e.g. preset:=pool; give it again for more. A restart of nav reuses them (default none). (default `none`) |
+| `--nav-args` | str | Several --nav at once in one quoted text, e.g. "preset:=pool params_file:=/path/variant.yaml"; a path must be under a folder the stack mounts (the workspace, its config folders) so the robot container sees it (default none). (default `none`) |
 | `--instance` | int | Which parallel world to use, 0 for the default world, 1 and up, or auto for the first free one, e.g. 2: its own ROS_DOMAIN_ID (the usual one minus the number, so it stays in 0..101), port, container and state folder, so several T1 worlds can run side by side (default none: the one world; the environment variable CRANE_SIM_INSTANCE sets it too). (default `none`) |
 | `--dry-run` | bool | Show exactly what would start, without starting anything (default off). |
 | `--json` | bool | Print the final status as one JSON document for scripts; progress goes to stderr. |
 
-raw: `Tools/RoboBoat/sim_up up`; --json: `crane.sim.status/1`
+raw: `Tools/Sim/sim_up up`; --json: `crane.sim.status/1`
 
-Details: Starts the Unity player through heavy unity plus its ROS side (the sim_up_ros container), then prints the status block (mode, ROS_DOMAIN_ID, endpoint, player pgid, ROS container, course, current, logs, next:). Waits up to 60 s for the ROS endpoint and 300 s (SIM_UP_READY_S) for the course. --tier T1 (tiers.T1.sim, Docs/SimT1.md): no Unity; a ROS node steps the plant-card twin and publishes what the player does (/crane/odom, /imu/raw, /gps/fix, /clock; /odom/mavros with --odom sensors; /odom/local, /odom/global and TF with --odom truth, which turns localization off) and drives on /thrusters/pwm. --tier T0 refuses naming crane run. --dry-run prints the resolved player argv and docker run (crane.sim.plan/1 with --json). Exit 0 ready, 1 the world failed, 2 usage, config or a sim already running. Everything specific comes from config/domains/DOMAIN.yaml tiers.T2 and the stack (stacks.NAME, config/stacks). A sim (config/sims/NAME.yaml, ~/.config/crane/sims) names domain, course and fidelity; this machine's ~/.config/crane/crane.yaml sim block names its default sim, display, player and stack; flags win (crane sim show explains each value). The ROS_DOMAIN_ID is the sim's own (101 minus the instance), never a robot's; the ROS side discovers on loopback only. A script never takes over a sim a person started: its T1 world goes to the next instance, its T2 world is refused. Env: CRANE_SIM, ROS_DOMAIN_ID (only when the stack's robot_env names the sim, e.g. ASTRO_ROBOT=sim), ASTRO_STATE / MHSEALS_HARDWARE_CONFIG (passed into the ROS side), CRANE_SIM_OWNER, the image env, SIM_UP_*, CRANE_PLAYER, HEAVY. Same as Tools/RoboBoat/sim_up up.
+Details: Starts the Unity player through heavy unity plus its ROS side (the sim_up_ros container), then prints the status block (mode, ROS_DOMAIN_ID, endpoint, player pgid, ROS container, course, current, logs, next:). Waits up to 60 s for the ROS endpoint and 300 s (SIM_UP_READY_S) for the course. --tier T1 (tiers.T1.sim, Docs/SimT1.md): no Unity; a ROS node steps the plant-card twin and publishes what the player does (/crane/odom, /imu/raw, /gps/fix, /clock; /odom/mavros with --odom sensors; /odom/local, /odom/global and TF with --odom truth, which turns localization off) and drives on /thrusters/pwm. --tier T0 refuses naming crane run. --dry-run prints the resolved player argv and docker run (crane.sim.plan/1 with --json). Exit 0 ready, 1 the world failed, 2 usage, config or a sim already running. Everything specific comes from config/domains/DOMAIN.yaml tiers.T2 and the stack (a stack file on the stack path, Docs/Sim.md). A sim (config/sims/NAME.yaml, ~/.config/crane/sims) names domain, course and fidelity; this machine's ~/.config/crane/crane.yaml sim block names its default sim, display, player and stack; flags win (crane sim show explains each value). The ROS_DOMAIN_ID is the sim's own (101 minus the instance), never a robot's; the ROS side discovers on loopback only. A script never takes over a sim a person started: its T1 world goes to the next instance, its T2 world is refused. Env: CRANE_SIM, ROS_DOMAIN_ID (only when the stack's robot_env names the sim), the stack's state_env (passed into the ROS side), CRANE_STACKS, CRANE_SIM_OWNER, the image env, SIM_UP_*, CRANE_PLAYER, HEAVY. Same as Tools/Sim/sim_up up.
 
 ### crane sim down
 
@@ -113,9 +113,9 @@ Only stops what crane sim up started; other programs are left alone. Safe to run
 | `--force` | bool | Stop it even when a person started it and this is a script (default off). |
 | `--json` | bool | Print what was stopped as one JSON document, for scripts. |
 
-raw: `Tools/RoboBoat/sim_up down`; --json: `crane.sim.down/1`
+raw: `Tools/Sim/sim_up down`; --json: `crane.sim.down/1`
 
-Details: Stops the player's process group (TERM, then KILL after 10 s) and the sim_up_ros container. Same as Tools/RoboBoat/sim_up down.
+Details: Stops the player's process group (TERM, then KILL after 10 s) and the sim_up_ros container. Same as Tools/Sim/sim_up down.
 
 ### crane sim restart
 
@@ -135,8 +135,8 @@ Use nav after editing nav settings: only the navigation restarts, so the course 
 | Param | Type | Description |
 |---|---|---|
 | `what` | str | Which part to restart: nav (navigation only), ros (all the robot software) or player (the 3-D world). One of `nav`, `ros`, `player`. |
-| `words` | list | Only with nav: launch arguments for the navigation part, e.g. preset:=pool. They replace the ones from the last start; with none, those are used again (default none). (default `none`) |
-| `--nav-args` | str | The same words in one quoted text, e.g. "preset:=pool params_file:=/path/variant.yaml"; a path must be under the workspace, ~/.config/astro or ~/.config/mhseals (default none). (default `none`) |
+| `words` | list | Only with nav: launch arguments for the navigation launch, e.g. preset:=pool. They replace the ones from the last start; with none, those are used again (default none). (default `none`) |
+| `--nav-args` | str | The same words in one quoted text, e.g. "preset:=pool params_file:=/path/variant.yaml"; a path must be under a folder the stack mounts (default none). (default `none`) |
 | `--display` | str | Only with player: bring it back in a window or headless (default none: as it was). One of `window`, `headless`. (default `none`) |
 | `--instance` | int | Which parallel world to use, 0 for the default world, 1 and up, or auto for the first free one, e.g. 2: its own ROS_DOMAIN_ID (the usual one minus the number, so it stays in 0..101), port, container and state folder, so several T1 worlds can run side by side (default none: the one world; the environment variable CRANE_SIM_INSTANCE sets it too). (default `none`) |
 | `--json` | bool | Print the result as one JSON document instead of text, for scripts. |
@@ -162,9 +162,9 @@ What you'll see: the status block (what is running, the course and current, the 
 | `--instance` | int | Which parallel world to use, 0 for the default world, 1 and up, or auto for the first free one, e.g. 2: its own ROS_DOMAIN_ID (the usual one minus the number, so it stays in 0..101), port, container and state folder, so several T1 worlds can run side by side (default none: the one world; the environment variable CRANE_SIM_INSTANCE sets it too). (default `none`) |
 | `--json` | bool | Print the status as one JSON document instead of text, for scripts. |
 
-raw: `Tools/RoboBoat/sim_up status`; --json: `crane.sim.status/1`
+raw: `Tools/Sim/sim_up status`; --json: `crane.sim.status/1`
 
-Details: The block: mode, ROS_DOMAIN_ID, endpoint, player, ROS container, course, current, logs, next. --json: {schema, domain, mode, player, ros, course, current, logs, next}. Same as Tools/RoboBoat/sim_up status.
+Details: The block: mode, ROS_DOMAIN_ID, endpoint, player, ROS container, course, current, logs, next. --json: {schema, domain, mode, player, ros, course, current, logs, next}. Same as Tools/Sim/sim_up status.
 
 ### crane sim check
 
@@ -185,9 +185,9 @@ Ends with `sim check: ready` when everything is up. Right after crane sim up, gi
 | `--json` | bool | Print the checks as one JSON document instead of text, for scripts. |
 | `--domain` | str | Which kind of robot world is running, e.g. boat (the default). |
 
-raw: `Tools/RoboBoat/sim_up check`; --json: `crane.sim.check/1`
+raw: `Tools/Sim/sim_up check`; --json: `crane.sim.check/1`
 
-Details: Exit 1 when not ready, 75 when --wait SECONDS pass first. --json: {schema, ready, exit, failed, notices, checks[{name, ok, detail}]}. `crane sim check CHECK INPUTS` runs an offline Tools/SimCheck check on recorded results instead. Same as Tools/RoboBoat/sim_up check.
+Details: Exit 1 when not ready, 75 when --wait SECONDS pass first. --json: {schema, ready, exit, failed, notices, checks[{name, ok, detail}]}. `crane sim check CHECK INPUTS` runs an offline Tools/SimCheck check on recorded results instead. Same as Tools/Sim/sim_up check.
 
 ### crane sim logs
 
@@ -205,9 +205,9 @@ What you'll see: the last lines of each log, under its file path.
 | `-n` | int | How many lines of each log to show, e.g. 100 (default 40). (default `40`) |
 | `--instance` | int | Which parallel world to use, 0 for the default world, 1 and up, or auto for the first free one, e.g. 2: its own ROS_DOMAIN_ID (the usual one minus the number, so it stays in 0..101), port, container and state folder, so several T1 worlds can run side by side (default none: the one world; the environment variable CRANE_SIM_INSTANCE sets it too). (default `none`) |
 
-raw: `Tools/RoboBoat/sim_up logs`
+raw: `Tools/Sim/sim_up logs`
 
-Details: The logs: player (the Unity player log), stdout (its console output) and ros (the ROS container). Same as Tools/RoboBoat/sim_up logs.
+Details: The logs: player (the Unity player log), stdout (its console output) and ros (the ROS container). Same as Tools/Sim/sim_up logs.
 
 ### crane sim list
 
@@ -264,7 +264,7 @@ e.g. crane sim use roboboat-high --display window on a laptop without xvfb; cran
 |---|---|---|
 | `sim` | str | The sim a bare up starts, e.g. roboboat-high; none clears it. |
 | `--display` | str | How this machine shows the 3-D world (default auto). One of `auto`, `window`, `headless`. (default `auto`) |
-| `--stack` | str | This machine's stack: auto, astro, bridge or none. (default `auto`) |
+| `--stack` | str | This machine's stack: auto, bridge, none or a team's. (default `auto`) |
 | `--player` | path | This machine's simulator program. |
 | `--json` | bool | Print the saved settings as JSON, for scripts. |
 
@@ -374,7 +374,7 @@ You need --domain (or --config) and --seeds, e.g. crane run --domain toy --seeds
 | `--env` | env | Which world, e.g. route:random for modular. |
 | `--astro-test` | str | Run one of astro's characterization tests in the sim, e.g. speed-surge or all, with results named as astro names them. |
 | `--card` | str | The robot's physics numbers: a profile file or a card name from the domain's card folder, e.g. /tmp/fit/profile.json (repeatable). |
-| `--tests` | path | With --astro-test: astro's tests file, or a bundle holding one. |
+| `--tests` | path | With --astro-test: astro's tests file, or a bundle holding one (default: tests_file in ~/.config/crane/crane.yaml). |
 | `--space` | str | With --astro-test: which size of test space, e.g. large (the default). |
 | `--amp` | float | With --astro-test: how hard to push, as an effort fraction, e.g. 0.5 (default the test's). |
 | `--json` | bool | Print the result as one JSON document instead of text, for scripts (default off). |
@@ -881,7 +881,7 @@ Edit config/courses/FAMILY.yaml, then run this; T0, T1 and theater read the file
 
 raw: `dotnet coursegen.dll --config config/courses/FAMILY.yaml --seeds A:B --out DIR`; --json: `crane.course.gen/1`
 
-Details: Runs the C# generator through coursegen (Tools/RoboBoat/cli, dotnet) once per seed and copies each truth into every tier's out folder (consume: truth or replay); a tier with consume: generate (T2) gets --crane-course-config CONFIG --crane-course-seed N instead. Seeds default to the config's sampling.seeds. The config's sha256 is part of every truth's identity (generator.identity.options.config_sha256). One truth by hand: coursegen --config CONFIG --seed N --out FILE (Tools/RoboBoat/cli/README.md).
+Details: Runs the C# generator through coursegen (Tools/Sim/cli, dotnet) once per seed and copies each truth into every tier's out folder (consume: truth or replay); a tier with consume: generate (T2) gets --crane-course-config CONFIG --crane-course-seed N instead. Seeds default to the config's sampling.seeds. The config's sha256 is part of every truth's identity (generator.identity.options.config_sha256). One truth by hand: coursegen --config CONFIG --seed N --out FILE (Tools/Sim/cli/README.md).
 
 ### crane env pack
 
@@ -932,7 +932,7 @@ What you'll see: one row per rule, pass or fail.
 
 Give it a course file, e.g. one crane env gen made.
 
-raw: `python3 Tools/RoboBoat/validate.py`
+raw: `python3 Tools/Sim/validate.py`
 
 Details: The independent constraint check of a course truth. Options: TRUTH.json [--spec S] [--json].
 
@@ -948,7 +948,7 @@ What you'll see: the SVG on stdout; redirect it to a file.
 
 Give it a course file; open the SVG in a web browser to look at it.
 
-raw: `python3 Tools/RoboBoat/render.py`
+raw: `python3 Tools/Sim/render.py`
 
 Details: Options: TRUTH.json [--track T.jsonl] (a track to draw over it).
 
@@ -960,7 +960,7 @@ crane env explain /tmp/c3.json
 
 Describe a course file in words: its tasks, objects and checks.
 
-Not yet available; today use `python3 Tools/RoboBoat/course_truth.py summary TRUTH.json`.
+Not yet available; today use `python3 Tools/Sim/course_truth.py summary TRUTH.json`.
 
 ### crane env diff
 
@@ -970,7 +970,7 @@ crane env diff a.json b.json
 
 Show two course files side by side.
 
-Not yet available; today use `python3 Tools/RoboBoat/course_truth.py diff A B`.
+Not yet available; today use `python3 Tools/Sim/course_truth.py diff A B`.
 
 ### crane env coverage
 
@@ -980,7 +980,7 @@ crane env coverage /tmp/courses
 
 Show how well a set of courses covers the range of task settings and corner cases.
 
-Not yet available; today use `python3 Tools/RoboBoat/coverage.py TRUTH.json...`.
+Not yet available; today use `python3 Tools/Sim/coverage.py TRUTH.json...`.
 
 ## card
 
@@ -1073,7 +1073,7 @@ Turn a day's test bundle into updated simulator settings.
 ### crane fit
 
 ```sh
-crane fit bundle-173031.tgz --bags ~/astro_dock/bags/sim/2026-11-24/bags --out /tmp/fit
+crane fit bundle-173031.tgz --bags bags/2026-11-24 --out /tmp/fit
 ```
 
 Turn a day's bundle into updated simulator settings, with why for each.
@@ -1086,9 +1086,9 @@ Give it the bundle astro wrote after a day of testing; add --bags DIR for the re
 |---|---|---|
 | `bundles` | list | Astro's test bundles (.tgz), one per session, e.g. bundle-173031.tgz. |
 | `--out` | path | Where to save the results, e.g. /tmp/fit (default BUNDLE.fit/ beside the first bundle, else ~/.cache/crane/fit/BUNDLE/). |
-| `--bags` | path | A folder of recordings to read as well, e.g. ~/astro_dock/bags/sim/2026-11-24/bags (only read; repeatable). |
+| `--bags` | path | A folder of recordings to read as well, e.g. bags/2026-11-24 (only read; repeatable). |
 | `--base` | str | The settings to start from and update, e.g. Ideal (the default). |
-| `--robot` | str | The name to give the robot's card, e.g. astro/blastoise (default astro/ plus the state file name). |
+| `--robot` | str | The name to give the robot's card, e.g. FAMILY/ROBOT (default named from the bundle's state file). |
 | `--n` | int | How many simulated tries per held-out check, e.g. 128 (more is slower and steadier). (default `64`) |
 | `--no-card` | bool | Stop after the settings; make no plant card (default off). |
 | `--factorial` | path | Also write card variants from a plan file (measured vs default per number), e.g. spec.yaml. |
@@ -1104,7 +1104,7 @@ Turn real-robot recordings into runs crane can replay and compare.
 ### crane field import
 
 ```sh
-crane field import ~/astro_dock/bags/sim/2026-11-24/bags/171208-smoke --out /tmp/field
+crane field import bags/2026-11-24/171208-smoke --out /tmp/field
 ```
 
 Turn a real-robot recording into a run that crane can replay, view and compare with the sim.
@@ -1298,7 +1298,7 @@ crane check truth-subscribers
 
 Check no robot software secretly reads the simulator's ground truth.
 
-Not yet available; today use `python3 Tools/RoboBoat/check_truth_subscribers.py`.
+Not yet available; today use `python3 Tools/Sim/check_truth_subscribers.py`.
 
 ## view
 
@@ -1628,7 +1628,7 @@ It never uploads anything; publishing happens in CI. sim needs a packed simulato
 
 raw: `docker build -f Dockerfile.KIND -t crane:KIND-COMMIT .`
 
-Details: Tags crane:KIND-<commit12>. core < 300 MB compressed; gpu = python:3.12-slim + jax[cuda12] + numba, < 4 GB; sim = core + the player + xvfb/Mesa Vulkan, about 1.2 GB. sim takes the tarball from --player (default the newest Builds/crane-player-*.tar.* with its .sha256) and is built on the core image of the same run. .github/workflows/images.yml pushes lunarzdev/crane:KIND-<sha> (never :latest).
+Details: Tags crane:KIND-<commit12>. core < 300 MB compressed; gpu = python:3.12-slim + jax[cuda12] + numba, < 4 GB; sim = core + the player + xvfb/Mesa Vulkan, about 1.2 GB. sim takes the tarball from --player (default the newest Builds/crane-player-*.tar.* with its .sha256) and is built on the core image of the same run. .github/workflows/images.yml pushes IMAGE:KIND-<sha> (IMAGE: config/release.yaml) (never :latest).
 
 ### crane build wheel
 
@@ -1683,7 +1683,7 @@ Try --dry-run first; it changes nothing there. Robot computers are refused: robo
 
 raw: `ssh HOST 'cd ~/crane_ml && git fetch ssh://THISHOST/REPO main && git merge --ff-only FETCH_HEAD'`; --json: `crane.deploy/1`
 
-Details: Over ssh: checks the host's disk, syncs the code (git fetch from this machine + ff-only, or rsync when it has no checkout), makes its .venv (install.sh), sends the T2 player with --player (sha256 checked there, current + prev kept), then runs crane doctor there. Touches only ~/crane_ml, ~/.local/bin/crane and the player store (~/.local/share/crane/player) on HOST. Refuses (exit 2) a robot computer (a host whose roles in astro's registry, ASTRO_PROFILES/*/devices.yaml, include a robot role and no operator role; config/deploy.yaml), a host with less free space than the player (tarball and unpacked) plus 1 GB, a checkout that cannot fast-forward, or a ~/crane_ml that is neither a crane checkout nor an earlier deploy. The .venv step runs install.sh --yes --no-clone --components LIST there (uv, Python 3.12) when HOST has no .venv or --components is given. The player tarball is --tarball, else the newest Builds/crane-player-*.tar.* with its .sha256 (a warn row when its commit is not the code's), else the release player; rsync --partial resumes a cut transfer. HOST fetches the full commit from --from (default ssh://THISHOST/REPO, CRANE_DEPLOY_FROM). local:DIR deploys into DIR as the home (no ssh; for tests). Exit 0 ok, 1 a step or the remote doctor failed, 2 usage or a refusal.
+Details: Over ssh: checks the host's disk, syncs the code (git fetch from this machine + ff-only, or rsync when it has no checkout), makes its .venv (install.sh), sends the T2 player with --player (sha256 checked there, current + prev kept), then runs crane doctor there. Touches only ~/crane_ml, ~/.local/bin/crane and the player store (~/.local/share/crane/player) on HOST. Refuses (exit 2) a robot computer (when this machine names a host_registry in ~/.config/crane/crane.yaml: a host whose roles in its */devices.yaml include one of its robot_roles and none of its allowed_roles), a host with less free space than the player (tarball and unpacked) plus 1 GB, a checkout that cannot fast-forward, or a ~/crane_ml that is neither a crane checkout nor an earlier deploy. The .venv step runs install.sh --yes --no-clone --components LIST there (uv, Python 3.12) when HOST has no .venv or --components is given. The player tarball is --tarball, else the newest Builds/crane-player-*.tar.* with its .sha256 (a warn row when its commit is not the code's), else the release player; rsync --partial resumes a cut transfer. HOST fetches the full commit from --from (default ssh://THISHOST/REPO, CRANE_DEPLOY_FROM). local:DIR deploys into DIR as the home (no ssh; for tests). Exit 0 ok, 1 a step or the remote doctor failed, 2 usage or a refusal.
 
 ## update
 
@@ -1761,7 +1761,7 @@ Safe to run any time; it changes nothing. Things marked missing are optional ext
 
 --json: `crane.doctor/1`
 
-Details: Checks python, the extras, the T2 player and its flags, heavy, astro_dock and the GPU. Exit 1 only when the core (python >= 3.10, numpy, pyyaml) is broken. --json: {schema, ok, checks[{name, state, detail}], next[]}.
+Details: Checks python, the extras, the T2 player and its flags, heavy, the team stacks and the GPU. Exit 1 only when the core (python >= 3.10, numpy, pyyaml) is broken. --json: {schema, ok, checks[{name, state, detail}], next[]}.
 
 ## setup
 
@@ -1777,9 +1777,9 @@ crane setup --yes --dry-run
 
 Install crane on this computer step by step: it looks at the machine, suggests what to install, then does it.
 
-What you'll see: what it found (system, cores, GPU, docker, astro, Unity, screen), the choices with sizes and times, one line per install step, then crane doctor.
+What you'll see: what it found (system, cores, GPU, docker, team stacks, Unity, screen), the choices with sizes and times, one line per install step, then crane doctor.
 
-Answer the questions, or add --yes to take the suggestions. It never touches astro's own images or workspaces.
+Answer the questions, or add --yes to take the suggestions. It never touches a team's own images or workspaces.
 
 | Param | Type | Description |
 |---|---|---|
@@ -1791,7 +1791,7 @@ Answer the questions, or add --yes to take the suggestions. It never touches ast
 
 raw: `./install.sh --yes --components core,fast; crane update --player-only`; --json: `crane.setup/1`
 
-Details: Interactive with rich and questionary (the [setup] extra), else plain prompts; --yes takes the defaults or --components/--domains. Components: core, fast, gpu, view, field, data (pip extras, through install.sh), player (the release player, crane update --player-only), astro (a read-only check of the astro integration). The choices are saved to ~/.config/crane/setup.json. --dry-run stops after the plan.
+Details: Interactive with rich and questionary (the [setup] extra), else plain prompts; --yes takes the defaults or --components/--domains. Components: core, fast, gpu, view, field, data (pip extras, through install.sh), player (the release player, crane update --player-only), stack (a read-only check of the team stacks on the stack path). The choices are saved to ~/.config/crane/setup.json. --dry-run stops after the plan.
 
 ## help
 

@@ -1,5 +1,5 @@
 """The local run store behind ``python -m viewer serve`` (``crane board``): runs found under a set of roots, served
-in the coordinator's feed shapes (research-cluster ``coordinator/src/replay.ts``) so one page reads both.
+in a coordinator's feed shapes (its ``/v1/feed`` routes) so one page reads both.
 
 A run is a crane.run/1 record (a directory with ``crane.run.json`` or ``run.json`` of that schema) or a bare
 ``.ctraj``. A record is served as one crane-traj/1 file: its trajectory (an event-kind run gets an empty one) with

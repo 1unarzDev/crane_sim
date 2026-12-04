@@ -100,7 +100,7 @@ def state(cfg, t2, run):
         ready = False
     current = _read(run / 'current')
     truth = (t2.get('truth') or {}).get('file') or 'course_truth.json'
-    launch = str(ros.get('launch') or '').split(None, 1) if ros.get('launch') else \
+    launch = (_read(run / 'ros.launch') or str(ros.get('launch'))).split(None, 1) if ros.get('launch') else \
         ['', str(ros.get('command') or '').split(' --', 1)[0]]
     extra = {}
     if is_t1:
@@ -123,6 +123,7 @@ def state(cfg, t2, run):
         'player': {'running': player_up, 'pgid': _read(run / 'player.pid') if player_up else None,
                    'path': _read(run / 'player.path') or None},
         'ros': {'running': ros_running, 'container': container, 'launch': launch[1] if len(launch) > 1 else ''},
+        'stack': _read(run / 'stack') or t2.get('stack') or None,
         'course': {'ready': ready, 'seed': _read(run / 'seed') or None, 'truth': str(run / truth)},
         'current': current or None, 'current_text': _current_text(t2, current) if current else None,
         'restarted': _read(run / 'restarted') or None,
@@ -180,6 +181,8 @@ def status_lines(s):
         lines.append(f"  player:    running, pgid {p['pgid']} ({p['path'] or ''})" if p['running'] else '  player:    stopped')
     r = s['ros']
     lines.append(f"  ros:       container {r['container']} running ({r['launch']})" if r['running'] else '  ros:       stopped')
+    if s.get('stack'):
+        lines.append(f"  stack:     {s['stack']}")
     if s['course']['ready'] and s.get('world_name', 'course') != 'course':
         lines.append('  course:    none (pool)')
     elif s['course']['ready']:
@@ -256,7 +259,7 @@ def down(cfg, t2, run, as_json=False, stream=None):
     except (OSError, subprocess.TimeoutExpired):
         pass
     for n in ('domain', 'port', 'current', 'player.argv', 'ros.docker', 'restarted', 'tier', 'odom', 'rate', 'world',
-              'nav.args', 'ros.overrides', 'stack', t1.ALIVE):
+              'nav.args', 'ros.launch', 'stack', t1.ALIVE):
         (run / n).unlink(missing_ok=True)
     if as_json:
         print(json.dumps({'schema': 'crane.sim.down/1', 'down': True, 'player': stopped, 'container': container, 'run': str(run)}))
@@ -273,11 +276,9 @@ def in_container(path, container_home):
     return path
 
 
-def launch_overrides(t2, run, port, nav=None):
-    """The overrides JSON text the launch gets: the domain's, with the {port} filled and nav {name: value} merged
-    under the recipe's args_part. Without nav the domain's text, unchanged."""
-    text = config.subst((t2.get('ros') or {}).get('overrides') or '', port=port)
-    return config.with_nav(text, nav, config.nav_part(t2), t2, run)
+def base_launch(t2, port):
+    """The stack's ros2 launch ARGS with the {port} filled (no nav arguments)."""
+    return config.subst((t2.get('ros') or {}).get('launch') or '', port=port)
 
 
 def docker_args(t2, run, d, port, img, nav=None):
@@ -291,8 +292,7 @@ def docker_args(t2, run, d, port, img, nav=None):
         command = config.subst(ros['command'], **values)
         launch = command if command == 'wait' else 'exec ' + command    # wait: the T1 node in the background is all
     else:
-        overrides = launch_overrides(t2, run, port, nav)
-        launch = f"exec ros2 launch {ros.get('launch')}" + (f" overrides:='{overrides}'" if overrides else '')
+        launch = f'exec ros2 launch {base_launch(t2, port)}{config.nav_words(nav, t2, run)}'
     is_t1 = t2.get('tier') == 'T1'
     if is_t1:                                    # the T1 node in the background, beside the launch
         launch = t1.command(t2, run) + launch
@@ -413,7 +413,7 @@ def up(cfg, t2, run, o):
     refuse_second_t2(t2, run)
     nav = nav_from(o)
     if nav:
-        launch_overrides(t2, run, 0, nav)                 # a nav argument the domain cannot take is refused here
+        config.nav_words(nav, t2, run)                    # a nav argument the stack cannot take is refused here
     guard = config.heavy(t2)
     if mode == 'headless' and not shutil.which('xvfb-run'):
         raise SimError('headless needs xvfb-run: install xvfb or use --window')
@@ -432,13 +432,13 @@ def up(cfg, t2, run, o):
     run.mkdir(parents=True, exist_ok=True)
     for p in [*run.glob('player*.log'), run / 'ros.log', run / ((t2.get('truth') or {}).get('file') or 'course_truth.json')]:
         p.unlink(missing_ok=True)
-    for n in ('odom', 'rate', 'world', 'nav.args', 'ros.overrides', t1.ALIVE):
+    for n in ('odom', 'rate', 'world', 'nav.args', 'ros.launch', t1.ALIVE):
         (run / n).unlink(missing_ok=True)
     for name, value in (('current', current or 'default'), ('domain', d), ('port', port), ('mode', mode),
                         ('seed', seed), ('player.path', player), ('tier', 'T2'), ('stack', t2.get('stack') or '')):
         (run / name).write_text(f'{value}\n')
     remember(run, o)
-    pair_state(cfg, o, say)
+    pair_state(cfg, t2, o, say)
     phases = Phases(say)
 
     # 1. the player, in its own process group (pid == pgid). It goes first: it builds the course without ROS and
@@ -579,11 +579,15 @@ class LogTail:
         return self.tail
 
 
-def pair_state(cfg, o, say, card=None):
-    """The sim's state file paired with the plant card on every up (crane/sim/vstate.py): the vessel_state's
-    corrections, which must be what the card was fitted with, or with vessel_state none the card's own pairing.
-    CARD is the card's path (default: --card, else the robot's card; neither: the player's default, uncharacterized)."""
+def pair_state(cfg, t2, o, say, card=None):
+    """The sim's state file (the stack's T2 state; none: nothing to pair) paired with the plant card on every up
+    (crane/sim/vstate.py): the vessel_state's corrections, which must be what the card was fitted with, or with
+    vessel_state none the card's own pairing. CARD is the card's path (default: --card, else the robot's card;
+    neither: the player's default, uncharacterized)."""
     from crane.sim import vstate
+    dest = vstate.target(t2.get('state'), config.instance())
+    if dest is None:
+        return
     value = getattr(o, 'vessel_state', None)
     ref = card or getattr(o, 'card', None) or resolver.robot_cfg(cfg, getattr(o, 'robot', None)).get('card')
     try:
@@ -592,7 +596,7 @@ def pair_state(cfg, o, say, card=None):
     except (resolver.ConfigError, OSError, ValueError) as error:
         raise SimError(f'card {ref}: {error}') from None
     try:
-        dest, changed, backup = vstate.pair(profile, value, vstate.target(config.instance()),
+        dest, changed, backup = vstate.pair(profile, value, dest,
                                             card_name=f'card {Path(path).stem}' if path else 'the default card')
     except vstate.StateError as error:
         raise SimError(str(error)) from None
@@ -707,7 +711,7 @@ def up_t1(cfg, sec, run, o, current):
         print(f'next: {me} up --tier T1' if not problems else f'next: fix the unresolved line(s), then {me} up --tier T1')
         return 0
     t1.write(run, doc)
-    for n in ('nav.args', 'ros.overrides'):
+    for n in ('nav.args', 'ros.launch'):
         (run / n).unlink(missing_ok=True)
     save_nav(run, sec, d, '', nav)
     world_name = t1.world_text((doc['pool']['length'], doc['pool']['width']) if doc.get('pool') else None)
@@ -717,7 +721,7 @@ def up_t1(cfg, sec, run, o, current):
                         ('stack', sec.get('stack') or '')):
         (run / name).write_text(f'{value}\n')
     remember(run, o)
-    pair_state(cfg, o, say, doc['card'])
+    pair_state(cfg, sec, o, say, doc['card'])
     need_image(sec, img)
     subprocess.run(['docker', 'rm', '-f', container], capture_output=True, timeout=60)
     prepare_dirs(sec, run)
@@ -777,9 +781,8 @@ def read_nav(run):
 
 
 def save_nav(run, t2, d, port, nav):
-    """Keep what restart nav needs: the overrides the world launched with (before nav args), and the nav args."""
-    ros = t2.get('ros') or {}
-    (run / 'ros.overrides').write_text(config.subst(ros.get('overrides') or '', port=port) + '\n')
+    """Keep what restart needs: the launch the world started with (before nav args), and the nav args."""
+    (run / 'ros.launch').write_text(base_launch(t2, port) + '\n')
     if nav:
         (run / 'nav.args').write_text(json.dumps(nav) + '\n')
 

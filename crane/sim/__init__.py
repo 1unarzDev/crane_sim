@@ -8,12 +8,12 @@ as a ROS node beside the same ROS side), used exactly like the robot.
     crane sim use SIM [--display window|headless|auto] [--stack S]   this machine's default sim (~/.config/crane/crane.yaml)
     crane sim reset [--json]     the boat back at the start (course or pool), nothing restarts; EKFs re-seated
     crane sim watch              open a headless T2 sim in a window (only the player restarts; ROS and the course stay)
-    crane sim env                export lines for the running sim's ROS (eval "$(crane sim env)"), for tools other than astro
+    crane sim env                export lines for the running sim's ROS (eval "$(crane sim env)"), for any tool
     crane sim up [--seed N] [--env KIND:NAME | --course FAMILY] [--card F | --profile-json F] [--profile P]
                  [--current default|0|SPEED,TOWARD_DEG] [--display auto|window|headless | --window | --headless]
                  [--player PATH] [--robot R] [--set K=V]... [--domain D] [--tier T2] [--json] [--dry-run]
                  [--nav NAME:=VALUE]... [--nav-args "A:=x B:=y"] [--instance N] [-- PLAYER_ARGS...]
-    crane sim up --list seed|env|current|tier|sim|fidelity|stack   the choices, one per line as VALUE<TAB>meaning (astro's pickers)
+    crane sim up --list seed|env|current|tier|sim|fidelity|stack   the choices, one per line as VALUE<TAB>meaning (a host tool's pickers)
     crane sim up --tier T1 [--odom sensors|truth] [--rate N] [--seed N] [--env KIND:NAME] [--world course|pool[:LxW]] [--card F]
                  [--current default|0|SPEED,TOWARD_DEG] [--set K=V]... [--json] [--dry-run]
                                  the T1 world: no player, no window (Docs/SimT1.md); --odom truth turns
@@ -31,7 +31,7 @@ parallel world with ROS_DOMAIN_ID = the profile's + N, endpoint port 10000 + tha
 container sim_up_ros_N and state dir ~/.cache/sim_up/N. down stops only that instance; status without one also lists
 the running instances. T1 worlds run side by side; a T2 world needs the one Unity player free.
 up and restart nav take NAME:=VALUE navigation launch arguments (up: --nav NAME:=VALUE, repeatable; restart nav:
-the words themselves; --nav-args "A:=x B:=y" is several at once): they go to the navigation part of the launch and
+the words themselves; --nav-args "A:=x B:=y" is several at once): they go after the stack's launch as words and
 are kept in the state, so a bare restart nav reuses them and new ones replace them.
 
 crane sim names its verb (bare sim_up still means up). The domain (default config/sim.yaml's, boat) names everything
@@ -65,7 +65,7 @@ TIER_ABOUT = {'T2': 'the Unity world: real time, full sensors and ROS (the defau
 
 
 def choices(what, cfg, t2):
-    """[(value, meaning)] for --list WHAT, from the domain config (astro's choices_from pickers)."""
+    """[(value, meaning)] for --list WHAT, from the domain config (a host tool's choices_from pickers)."""
     import glob
     from crane import paths
     env = cfg.get('env') or {}
@@ -84,9 +84,7 @@ def choices(what, cfg, t2):
     if what == 'stack':
         from crane.sim import stacks
         found = stacks.choose(cfg, 'auto')[0]
-        about = {'astro': "the robot team's software (astro_dock's container, as on the boat)",
-                 'bridge': "crane's own ROS-TCP endpoint; bring your own nodes", 'none': 'the 3-D world alone, no ROS'}
-        return sorted([(n, about.get(n, n) + (' (auto finds it here)' if n == found else ''))
+        return sorted([(n, stacks.about(n) + (' (auto finds it here)' if n == found else ''))
                        for n in stacks.allowed(cfg)], key=lambda r: r[0] != found)
     if what == 'current':
         ds, _, dt = str((t2.get('current') or {}).get('default') or '0,0').partition(',')
@@ -120,7 +118,7 @@ def _parser(verb):
         p.add_argument('--fidelity', help='a rung of the domain\'s fidelity ladder: twin, low, high, eval')
     if verb == 'use':
         p.add_argument('sim', metavar='SIM', help='the sim a bare crane sim up starts on this machine (none: clear it)')
-        p.add_argument('--stack', help="this machine's stack: auto, astro, bridge or none")
+        p.add_argument('--stack', help="this machine's stack: auto, bridge, none or a team's (--list stack)")
         p.add_argument('--display', choices=('auto', 'window', 'headless'), help='this machine\'s display mode')
         p.add_argument('--player', metavar='PATH', help='this machine\'s player')
     if verb in ('up', 'show'):
@@ -142,7 +140,7 @@ def _parser(verb):
         p.add_argument('--robot', help='the domain robot (default its robot.default)')
         p.add_argument('--set', dest='sets', action='append', default=[], metavar='K=V', help='pin a world parameter')
         p.add_argument('--dry-run', action='store_true', help='print the resolved player argv and docker run; start nothing')
-        p.add_argument('--stack', help='the software beside the world: auto (the default), astro, bridge or none')
+        p.add_argument('--stack', help="the software beside the world: auto (the default), bridge, none or a team's (--list stack)")
         p.add_argument('--fresh', action='store_true', help='restart a sim that is already up instead of reusing it')
         p.add_argument('--odom', choices=('sensors', 'truth'), help='T1: raw sensors for the real EKFs (default), or '
                        'truth odometry and TF with localization off')
@@ -324,8 +322,8 @@ def main(argv=None):
 
 def apply_recipe(o):
     """Resolve up's (or show's) sim, this machine's settings and the flags into one recipe; set O from it."""
-    for key in ('sim', 'fidelity', 'tier', 'profile', 'stack', 'display', 'player'):
-        if getattr(o, key, None) == 'auto':              # astro's form may pass a default through as is
+    for key in ('sim', 'fidelity', 'tier', 'profile', 'stack', 'display', 'player', 'env', 'robot'):
+        if getattr(o, key, None) == 'auto':              # a host tool's form may pass a default through as is
             setattr(o, key, None)
     flags = {k: getattr(o, k, None) for k in recipe.KEYS}
     flags['nav'] = config.parse_nav(getattr(o, 'nav', None), getattr(o, 'nav_args', None)) or None
@@ -403,7 +401,7 @@ def _small_verb(verb, o):
             print(f'{config.invoked_as()}: this machine\'s sim is {"none" if clear else o.sim} ({path})')
             print(f'next: {config.invoked_as()} up' + ('' if clear else f'   (starts {o.sim}; {config.invoked_as()} show explains it)'))
         return 0
-    # env: what a tool other than astro exports to reach the running (or the next) sim's ROS
+    # env: what any tool exports to reach the running (or the next) sim's ROS
     cfg, t2 = config.domain(None)
     run = config.run_dir()
     try:

@@ -153,12 +153,17 @@ def newest_tarball(builds=paths.BUILDS, target='linux'):
 
 def image_commands(kinds, commit, repo='crane', player=None, context=None):
     """[(kind, tag, argv)] of the docker builds; sim builds on the core tag of the same commit and takes the player
-    tarball's dir as the `player` build context (context: a dir holding only the tarball)."""
+    tarball's dir as the `player` build context (context: a dir holding only the tarball). The source label is
+    config/release.yaml's repo."""
+    from crane.update import published
+    source = published('repo')
     out = []
     for kind in kinds:
         tag = f'{repo}:{kind}-{commit[:12]}'
         argv = ['docker', 'build', '-f', str(paths.ROOT / DOCKERFILES[kind]), '-t', tag,
                 '--label', f'org.opencontainers.image.revision={commit}']
+        if source:
+            argv += ['--label', f'org.opencontainers.image.source={source}']
         if kind == 'sim':
             sha = (Path(player).with_name(Path(player).name + '.sha256').read_text().split()[0])
             argv += ['--build-context', f'player={context}', '--build-arg', f'CORE_IMAGE={repo}:core-{commit[:12]}',

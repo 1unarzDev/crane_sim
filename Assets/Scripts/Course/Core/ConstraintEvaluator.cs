@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace Sim.Course {
     /// <summary>Evaluates spec rows against a truth tree. Used by the generator as a self-check
-    /// and by tests; Tools/RoboBoat/validate.py is the independent twin and must agree.</summary>
+    /// and by tests; Tools/Sim/validate.py is the independent twin and must agree.</summary>
     public static class ConstraintEvaluator {
         public static List<RowResult> Evaluate(ConstraintSpec spec, JObj truth, Func<ConstraintRow, bool> which = null) =>
             spec.Rows.Where(r => which == null || which(r)).Select(r => Evaluate(r, truth)).ToList();

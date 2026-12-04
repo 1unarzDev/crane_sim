@@ -95,9 +95,13 @@ def test_the_twin_pairs_with_its_vessel_and_any_other_card_with_it_is_a_startup_
     assert dest.read_text() == before                                            # refused before writing
 
 
-def test_an_instance_pairs_its_own_state_file(monkeypatch):
-    monkeypatch.delenv('ASTRO_STATE', raising=False)
-    assert vstate.target(3).name == 'hardware_sim.i3.yaml' and vstate.target(None).name == 'hardware_sim.yaml'
+def test_the_stack_names_the_state_file_and_an_instance_pairs_its_own(monkeypatch):
+    spec = {'env': 'TEAM_STATE', 'default': '~/.config/team/state_sim.yaml'}
+    monkeypatch.delenv('TEAM_STATE', raising=False)
+    assert vstate.target(spec, 3).name == 'state_sim.i3.yaml' and vstate.target(spec, None).name == 'state_sim.yaml'
+    monkeypatch.setenv('TEAM_STATE', '/x/exported.yaml')
+    assert vstate.target(spec, 3) == vstate.Path('/x/exported.yaml')             # the host tooling's export wins
+    assert vstate.target(None, 3) is None                                         # a stack without one pairs nothing
 
 
 def _invariance():

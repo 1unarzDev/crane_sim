@@ -1,7 +1,7 @@
 # crane-bridge: crane's own ROS side for `crane sim up --stack bridge` (config/stacks/bridge.yaml): ROS 2 Jazzy, the
 # Unity ROS-TCP endpoint, the message packages the player speaks (std, geometry, sensor, nav, tf2, vision), and
-# what the T1 node needs (rclpy). No robot software. The endpoint is the team's fork at the commit astro_dock vendors
-# (src/ros_tcp_endpoint: upstream 0.7.0 plus the reconnect and socket-teardown fixes), so both stacks behave alike.
+# what the T1 node needs (rclpy). No robot software. The endpoint is a fork of upstream 0.7.0 with
+# reconnect and socket-teardown fixes (ENDPOINT_REPO/ENDPOINT_REF pick another), so a team stack and this one behave alike.
 #
 #   docker build -t crane-bridge:jazzy docker/bridge
 #   docker run --rm --network host crane-bridge:jazzy bash -c 'ros2 pkg list | grep ros_tcp_endpoint'

@@ -6,7 +6,7 @@ namespace Sim.Course {
     /// <summary>ROS transport (§4, behind <c>--crane-ros-course-truth</c>): /crane/truth/course
     /// (std_msgs/String JSON) on build and every 2 s with the same sha; /crane/truth/states on
     /// each change plus a 1 Hz snapshot. For the referee, rosbag, agent tools and rviz only;
-    /// the rig fails a run whose subscribers are not on Tools/RoboBoat/truth_allowlist.yaml.</summary>
+    /// the rig fails a run whose subscribers are not on Tools/Sim/truth_allowlist.yaml.</summary>
     public sealed class CourseTruthPublisher : MonoBehaviour {
         public const string CourseTopic = "/crane/truth/course", StatesTopic = "/crane/truth/states";
         string courseJson;

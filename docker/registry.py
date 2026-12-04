@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Rotate crane's pinned image tags on Docker Hub: keep the newest N KIND-<sha> pins, every KIND-vX.Y.Z and KIND-next.
 
-    python3 docker/registry.py rotate --repository lunarzdev/crane --kind core --keep 20           # what it would do
-    python3 docker/registry.py rotate --repository lunarzdev/crane --kind core --keep 20 --apply   # delete them
+    python3 docker/registry.py rotate --repository IMAGE --kind core --keep 20           # what it would do
+    python3 docker/registry.py rotate --repository IMAGE --kind core --keep 20 --apply   # delete them
 
 Deleting needs DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (a token with delete scope). Stdlib only.
 """

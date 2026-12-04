@@ -2,7 +2,7 @@
 
 The task tree reports what it believes it did (task events); the referee checks the course the
 simulator placed (``course_truth.json``) against the boat's true track, both in the world frame.
-``Tools/RoboBoat/course_truth.explain`` supplies the facts (gate crossings with direction, circle
+``Tools/Sim/course_truth.explain`` supplies the facts (gate crossings with direction, circle
 sweeps, slip dwell, horn zone); this module turns them into a verdict per task:
 
     PASS   every check holds          FAIL   a check failed
@@ -18,9 +18,9 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-ROBOBOAT = Path(__file__).resolve().parents[3] / 'Tools' / 'RoboBoat'
-if str(ROBOBOAT) not in sys.path:
-    sys.path.insert(0, str(ROBOBOAT))
+TOOLS = Path(__file__).resolve().parents[3] / 'Tools' / 'Sim'
+if str(TOOLS) not in sys.path:
+    sys.path.insert(0, str(TOOLS))
 import course_truth  # noqa: E402
 
 CIRCLED_DEG = 345.0      # a full circle round a beacon, allowing for the entry and exit chords

@@ -1,6 +1,6 @@
 """RoboBoat field-trial evidence: the 10-18 open-loop pulse trials -> plant-card Segments.
 
-Each ``agent_*.json`` in a field-trials folder (``mhseals_testing`` characterization procedure) has
+Each ``agent_*.json`` in a field-trials folder (the robot's characterization procedure) has
 its own bag (``<trial>.files/bag/bag_0.mcap``) with the executed PWM pulse
 (``/thruster_pwm_node/test_pulses``, order [fl, rr, fr, rl]), ``/gps/fix`` (5 Hz), ``/imu/raw``
 (20 Hz gyro) and ``/odom/local``. The pulse is open loop, so the executed commands are exact.
@@ -30,7 +30,6 @@ from plantcard.family import Evidence, Segment
 from plantcard.marine import mcap_lite as M
 from plantcard.marine.fossen3 import pwm_to_q
 
-DEFAULT_DIR = Path.home() / 'astro_dock' / 'bags' / 'field_trials_20261018'
 CMD_ORDER = ('front_left', 'rear_right', 'front_right', 'rear_left')
 DT = 0.1
 EARTH_R = 6378137.0
@@ -134,7 +133,7 @@ def read_trial(path, thruster_names, baseline_s=12.0, post_s=10.0):
     return seg, 'ok'
 
 
-def load(folder=DEFAULT_DIR, thruster_names=('front_left', 'front_right', 'rear_right', 'rear_left'), log=None):
+def load(folder, thruster_names=('front_left', 'front_right', 'rear_right', 'rear_left'), log=None):
     """Evidence from every usable trial in ``folder`` (and the trials skipped, with reasons)."""
     folder = Path(folder)
     segs, skipped = [], []

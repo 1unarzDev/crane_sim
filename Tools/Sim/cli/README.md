@@ -12,9 +12,9 @@ taken from the Unity install named in `ProjectSettings/ProjectVersion.txt`; over
 
 ## Build and run (from the crane root)
 
-    (cd Tools/RoboBoat/cli && dotnet build -c Release)   # .NET SDK 10.0.401+ (global.json there)
-    dotnet Tools/RoboBoat/cli/bin/Release/net10.0/coursegen.dll --seed 1 --out s1.json
-    dotnet Tools/RoboBoat/cli/bin/Release/net10.0/coursegen.dll --seeds 1:201 --mode corner=hi --out DIR
+    (cd Tools/Sim/cli && dotnet build -c Release)   # .NET SDK 10.0.401+ (global.json there)
+    dotnet Tools/Sim/cli/bin/Release/net10.0/coursegen.dll --seed 1 --out s1.json
+    dotnet Tools/Sim/cli/bin/Release/net10.0/coursegen.dll --seeds 1:201 --mode corner=hi --out DIR
     #   [--config config/courses/roboboat_2026.yaml | --family roboboat_2026]   the course config (that one by default)
     #   [--mode iid|corner=lo|corner=hi|corner=mixed] [--set task.param=value]...   (mode: the config's by default)
     #   [--root CRANE]  the checkout to read (default: the one it was built from)
@@ -84,7 +84,7 @@ have not made yet.
 
 ## Tests
 
-- `python3 -m unittest discover -s Tools/RoboBoat/tests -p 'test_cli.py'`: compiled files are
+- `python3 -m unittest discover -s Tools/Sim/tests -p 'test_cli.py'`: compiled files are
   exactly the generator in Assets/ (fails on a copy), plus identity, goldens, validate.py,
   stale-build refusal and tamper detection. With `CRANE_COURSE_CLI_DIR=DIR` it also writes the
   parity set: seeds 1-50 in each of the 4 modes, plus 10 pinned.

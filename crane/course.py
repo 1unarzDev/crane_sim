@@ -4,7 +4,7 @@
 
 A course config says how a family's courses are generated (tasks and their ranges, boundary, vessel, sampling,
 constraint toggles) and how each tier gets them (its `tiers:` block). The generator is the C# in
-Assets/Scripts/Course, run here through coursegen (Tools/RoboBoat/cli, dotnet) and in the Unity player itself; both
+Assets/Scripts/Course, run here through coursegen (Tools/Sim/cli, dotnet) and in the Unity player itself; both
 read the same file, so a seed is the same course everywhere. `consume:` per tier:
   truth     reads course files from `out` (crane course gen writes them)
   replay    rebuilds the world from a course file in `out` (crane course gen writes them)
@@ -26,8 +26,8 @@ import tempfile
 from crane import miniyaml, output, paths, select
 
 COURSES = paths.CONFIG / 'courses'
-CLI = paths.ROOT / 'Tools' / 'RoboBoat' / 'cli'
-SOURCES = ('Assets/Scripts/Course/Core', 'Assets/Scripts/Course/RoboBoat/Tasks', 'Tools/RoboBoat/cli/Program.cs')
+CLI = paths.ROOT / 'Tools' / 'Sim' / 'cli'
+SOURCES = ('Assets/Scripts/Course/Core', 'Assets/Scripts/Course/RoboBoat/Tasks', 'Tools/Sim/cli/Program.cs')
 CONSUME = ('truth', 'replay', 'generate')
 WRITES = ('truth', 'replay')
 

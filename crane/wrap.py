@@ -29,7 +29,7 @@ def _python(module, rest):
 
 
 def sim(rest):
-    """crane sim, in Python (Tools/RoboBoat/sim_up is its shim)."""
+    """crane sim, in Python (Tools/Sim/sim_up is its shim)."""
     from crane import sim as world
     return world.main(rest)
 

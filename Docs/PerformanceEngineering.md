@@ -231,7 +231,7 @@ modest presentation saving, not a claim that sensor rendering or aquatic physics
 Build the Linux development worker:
 
 ```bash
-unity build /home/lunarz/crane_sim \
+unity build ~/crane_ml \
   --editor-version 6000.5.10f1 \
   --target StandaloneLinux64 \
   --execute-method CranePerformanceBuild.BuildLinuxWorker \

@@ -1,4 +1,4 @@
-# crane:core, the CPU image for CI smoke tests and rented compute (Docker Hub lunarzdev/crane:core-<sha>).
+# crane:core, the CPU image for CI smoke tests and rented compute (Docker Hub IMAGE:core-<sha>, IMAGE in config/release.yaml).
 #
 #   docker build -f Dockerfile.core -t crane:core-test .
 #   docker run --rm crane:core-test crane --help
@@ -20,5 +20,4 @@ RUN pip install --no-cache-dir --root-user-action=ignore -e /opt/crane_ml \
 
 ENV PYTHONPATH=/opt/crane_ml PYTHONDONTWRITEBYTECODE=1
 WORKDIR /opt/crane_ml
-LABEL org.opencontainers.image.source="https://github.com/1unarzDev/crane_sim"
 CMD ["crane", "--help"]

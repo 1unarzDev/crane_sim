@@ -89,14 +89,16 @@ def test_a_scripts_up_goes_beside_a_persons_sim_and_its_down_leaves_it(home, mon
     assert "a person's sim is up (roboboat-high): a script never takes it over" in capsys.readouterr().err
 
 
-def test_stacks_lay_over_the_domain_and_astro_is_todays_world(home, monkeypatch):
-    """The astro stack gives exactly the T2/T1 sections boat had before stacks; bridge is crane's own; auto picks."""
+def test_stacks_lay_over_the_domain_from_the_stack_path(home, monkeypatch):
+    """A team's stack file on the stack path (CRANE_STACKS: tests/fixtures/stacks) lays over the domain; bridge is
+    crane's own; auto picks the team's when its checkout is here; without the path only crane's own are offered."""
     from crane import player
     from crane.sim import stacks
     raw = player.load_domain('boat')
-    astro = stacks.apply(raw, 'astro')['tiers']
-    assert astro['T2']['ros']['container'] == 'sim_up_ros' and astro['T2']['host']['up'] == 'astro sim up'
-    assert astro['T1']['sim']['ros']['ready_nodes'] == {'sensors': ['ekf_local', 'bt_navigator'], 'truth': ['bt_navigator']}
+    assert stacks.allowed(raw) == ['team', 'bridge', 'none']
+    team = stacks.apply(raw, 'team')['tiers']
+    assert team['T2']['ros']['container'] == 'sim_up_ros' and team['T2']['host']['up'] == 'astro sim up'
+    assert team['T1']['sim']['ros']['ready_nodes'] == {'sensors': ['ekf_local', 'bt_navigator'], 'truth': ['bt_navigator']}
     bridge = stacks.apply(raw, 'bridge')['tiers']
     assert bridge['T2']['ros']['container'] == 'crane_sim_ros' and bridge['T2']['host'] == {}
     assert bridge['T2']['scene'] == 'Roboboat Course' and bridge['T1']['sim']['node'] == 'crane/sim/t1node.py'
@@ -104,9 +106,11 @@ def test_stacks_lay_over_the_domain_and_astro_is_todays_world(home, monkeypatch)
     monkeypatch.setenv('ASTRO_DOCK', str(home / 'dock'))
     assert stacks.choose(raw, 'auto')[0] == 'bridge'
     (home / 'dock').mkdir()
-    assert stacks.choose(raw, None) == ('astro', 'auto: the astro checkout is here')
+    assert stacks.choose(raw, None) == ('team', "auto: the team stack's checkout is here")
     with pytest.raises(stacks.StackError, match="no stack 'ros1'"):
         stacks.choose(raw, 'ros1')
+    monkeypatch.setenv('CRANE_STACKS', str(home / 'none-here'))
+    assert stacks.allowed(raw) == ['bridge', 'none'] and stacks.choose(raw, None)[0] == 'bridge'
     # the bridge's container: crane's image, the endpoint as the one command, the host user, the sim's own domain
     monkeypatch.setenv('ASTRO_DOCK', str(home / 'nowhere'))
     monkeypatch.delenv('ASTRO_PROFILES', raising=False)
@@ -151,19 +155,23 @@ def test_reset_calls_the_worlds_service_and_names_a_failure(monkeypatch, capsys)
 
 
 def test_heavy_queues_the_player_only_on_a_shared_host(tmp_path, monkeypatch):
-    """A member's laptop starts the player at once; a host with a heavy overlay or an agents token queues it on
+    """A member's laptop starts the player at once; a host with a heavy overlay or a grants runner queues it on
     bin/heavy; HEAVY=none and HEAVY=on override either way."""
     from crane.sim import config
     monkeypatch.setenv('HOME', str(tmp_path))
-    monkeypatch.delenv('HEAVY', raising=False)
-    monkeypatch.delenv('HEAVY_RC_TOKEN', raising=False)
+    for var in ('HEAVY', 'CRANE_RUNNERS'):
+        monkeypatch.delenv(var, raising=False)
     assert config.heavy({}) == []
     monkeypatch.setenv('HEAVY', 'on')
     assert config.heavy({})[1:] == ['unity']
     monkeypatch.delenv('HEAVY')
-    (tmp_path / '.config' / 'crane').mkdir(parents=True)
-    (tmp_path / '.config' / 'crane' / 'heavy.yaml').write_text('sim_slots: 4\n')
-    assert config.heavy({})[1:] == ['unity']
+    mine = tmp_path / '.config' / 'crane'
+    mine.mkdir(parents=True)
+    for name, text in (('runners.yaml', 'grants: lab\n'), ('heavy.yaml', 'sim_slots: 4\n')):
+        (mine / name).write_text(text)
+        assert config.heavy({})[1:] == ['unity']
+        (mine / name).unlink()
+    (mine / 'heavy.yaml').write_text('sim_slots: 4\n')
     monkeypatch.setenv('HEAVY', 'none')
     assert config.heavy({}) == []
 

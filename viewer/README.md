@@ -2,15 +2,15 @@
 
 ```sh
 crane board runs/ JUDGE_DIR...                                      # http://127.0.0.1:8765/ (python3 -m viewer serve)
-python3 -m viewer serve DATA --remote https://crane.lunarz.dev       # runs not found locally come from the cluster
+python3 -m viewer serve DATA --remote URL                           # runs not found locally come from a coordinator (CRANE_FEED_URL)
 python3 -m viewer serve DATA --feed-only                             # the page as the dashboard sees it
 python3 -m viewer ingest runs/ x.ctraj --out DATA --study S          # a self-contained copy, as served, with LODs
 python3 -m viewer shot 'http://127.0.0.1:8765/#/batch/S' out.png     # headless screenshot, never a window
 python3 -m unittest viewer.tests.test_viewer
 ```
 
-One page with three views over runs and judge reports (`crane.judge.report/1`). It runs locally and on the
-dashboard at `crane.lunarz.dev/viewer/` (the run page's "Deep view"). It draws and aligns. Scores, flags and judge
+One page with three views over runs and judge reports (`crane.judge.report/1`). It runs locally and on a
+coordinator's dashboard at `/viewer/` (the run page's "Deep view"). It draws and aligns. Scores, flags and judge
 claims come from the data; the two statistics it shows (Spearman, MMRV) are computed by the server.
 
 | route | view | what it answers |
@@ -46,10 +46,10 @@ The first-divergence marker (\|Δxy\| over 1 m for 2 s) is geometry, not a verdi
 | path | role |
 |---|---|
 | `store.py` | the index: records, bare files, courses, judge reports; the coordinator's feed shapes (studies, tier pairs, rank agreement) |
-| `server.py` | stdlib HTTP server: the page, `/ctraj.js` (`theater/web/ctraj.js`), `/v1/feed/*` as in research-cluster `coordinator/src/replay.ts`, and the local-only `/v1/viewer/index` and `/v1/viewer/judge` |
+| `server.py` | stdlib HTTP server: the page, `/ctraj.js` (`theater/web/ctraj.js`), `/v1/feed/*` (the coordinator's feed routes), and the local-only `/v1/viewer/index` and `/v1/viewer/judge` |
 | `ingest.py` | runs under any roots -> `DATA/runs/<id>/run.ctraj` + LOD + `DATA/courses` |
 | `web/` | no build step: `app.js` (routes), `data.js` (sources, run model), `core.js` (sampling, alignment, outlines, constraint shapes), `run.js`, `tiers.js`, `batch.js`, `viewer.css` |
 
 On the dashboard the page reads the public feed only (no judge reports, headers cut to public keys), so it
-says what it cannot show rather than guessing. research-cluster's `coordinator/deploy.sh` copies `web/*` and
-the codec into `public/viewer/`, so `web/` stays flat (no subdirectories).
+says what it cannot show rather than guessing. A coordinator's deploy copies `web/*` and
+the codec into its `public/viewer/`, so `web/` stays flat (no subdirectories).

@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import engine  # noqa: F401  (imports numba's coverage support clear of Tools/RoboBoat/coverage.py)
+import engine  # noqa: F401  (imports numba's coverage support clear of Tools/Sim/coverage.py)
 
 pytest.importorskip('numba', reason='the engine compiles with numba (the [fast] extra)')
 

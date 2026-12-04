@@ -1,0 +1,4 @@
+# Where this crane is published: its git repo (releases at REPO/releases) and its docker image repository. A fork
+# changes these lines; CRANE_REPO_URL, CRANE_RELEASES and CRANE_IMAGE override them for one shell.
+repo: https://github.com/1unarzDev/crane_sim
+image: lunarzdev/crane

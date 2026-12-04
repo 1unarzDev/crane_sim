@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE.parents[1] / 'Sim'))
 sys.path.insert(0, str(HERE))
 import check_truth_subscribers  # noqa: E402
 import course_truth  # noqa: E402
@@ -304,7 +304,7 @@ class Truth(unittest.TestCase):
             self.assertLessEqual({'dock', 'index', 'x', 'y', 'yaw', 'width', 'depth', 'banner', 'occupied'}, b.keys())
 
     def test_json_schema(self):
-        schema = json.loads((HERE.parent / 'schema' / 'course_truth.2.json').read_text())
+        schema = json.loads((HERE.parents[1] / 'Sim' / 'schema' / 'course_truth.2.json').read_text())
         try:
             import jsonschema
         except ImportError:
@@ -399,7 +399,7 @@ Endpoint type: SUBSCRIPTION
 """
 
     def test_unlisted_subscriber_is_a_violation(self):
-        allow, topics = check_truth_subscribers.read_allowlist(HERE.parent / 'truth_allowlist.yaml')
+        allow, topics = check_truth_subscribers.read_allowlist(HERE.parents[1] / 'Sim' / 'truth_allowlist.yaml')
         self.assertIn('/crane/truth/course', topics)
         nodes = check_truth_subscribers.subscribers(self.INFO)
         self.assertEqual(nodes, ['referee_post', 'mission_planner'])

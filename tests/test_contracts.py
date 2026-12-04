@@ -80,7 +80,7 @@ def test_characterized_plant_card_keeps_its_path_and_shape():
 
 
 def test_sim_up_path_verbs_and_exit_codes():
-    sim_up = ROOT / 'Tools' / 'RoboBoat' / 'sim_up'
+    sim_up = ROOT / 'Tools' / 'Sim' / 'sim_up'
     assert sim_up.is_file() and sim_up.stat().st_mode & 0o111, 'sim_up must stay an executable at this path'
     assert subprocess.run(['bash', '-n', str(sim_up)]).returncode == 0
     r = subprocess.run([str(sim_up), '--help'], capture_output=True, text=True, timeout=30)

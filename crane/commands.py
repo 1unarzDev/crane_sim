@@ -16,7 +16,7 @@ from dataclasses import dataclass, field, replace
 
 from crane import select
 
-CRANE_RUN = '${CRANE_DIR:-$HOME/crane_ml}/bin/crane'     # how astro calls crane (no shell, no install)
+CRANE_RUN = '${CRANE_DIR:-$HOME/crane_ml}/bin/crane'     # how a host tool calls crane (no shell, no install)
 
 
 @dataclass(frozen=True)
@@ -153,29 +153,29 @@ COMMANDS = [
                     'and drives on /thrusters/pwm. --tier T0 refuses naming crane run. '
                     '--dry-run prints the resolved player argv and docker run (crane.sim.plan/1 with --json). Exit 0 '
                     'ready, 1 the world failed, 2 usage, config or a sim already running. Everything specific comes '
-                    'from config/domains/DOMAIN.yaml tiers.T2 and the stack (stacks.NAME, config/stacks). A sim '
+                    'from config/domains/DOMAIN.yaml tiers.T2 and the stack (a stack file on the stack path, Docs/Sim.md). A sim '
                     '(config/sims/NAME.yaml, ~/.config/crane/sims) names domain, course and fidelity; this '
                     "machine's ~/.config/crane/crane.yaml sim block names its default sim, display, player and "
                     'stack; flags win (crane sim show explains each value). The ROS_DOMAIN_ID is the sim\'s own '
                     '(101 minus the instance), never a robot\'s; the ROS side discovers on loopback only. A script never takes over a sim a person '
                     'started: its T1 world goes to the next instance, its T2 world is refused. Env: CRANE_SIM, '
-                    'ROS_DOMAIN_ID (only when the stack\'s robot_env names the sim, e.g. ASTRO_ROBOT=sim), ASTRO_STATE / MHSEALS_HARDWARE_CONFIG (passed into '
-                    'the ROS side), CRANE_SIM_OWNER, the image env, SIM_UP_*, CRANE_PLAYER, HEAVY. '
-                    'Same as Tools/RoboBoat/sim_up up.',
+                    'ROS_DOMAIN_ID (only when the stack\'s robot_env names the sim), the stack\'s state_env (passed into '
+                    'the ROS side), CRANE_STACKS, CRANE_SIM_OWNER, the image env, SIM_UP_*, CRANE_PLAYER, HEAVY. '
+                    'Same as Tools/Sim/sim_up up.',
             params=(P('sim', nargs='?', default='auto', free='a sim name (crane sim list)',
                       description="Which sim to start, e.g. roboboat-high (default auto: this machine's, from crane "
                       'sim use; else the domain defaults).'),
                     P('--fidelity', default='auto', description='How detailed the sim is: twin (light, no 3-D '
                       'world), low, high or eval (default auto: the sim\'s, else low).'),
-                    P('--stack', default='auto', description='The software beside the world: astro (the robot\'s '
-                      'own), bridge (crane\'s ROS link, bring your own nodes) or none (default auto: astro when '
-                      'astro_dock is here, else bridge).'),
+                    P('--stack', default='auto', description='The software beside the world: a team\'s stack (its '
+                      'stack file on the stack path), bridge (crane\'s ROS link, bring your own nodes) or none '
+                      '(default auto: the first team stack whose checkout is here, else bridge).'),
                     P('--fresh', 'bool', description='Restart the sim even if the same one is already up '
                       '(default off).'),
                     P('--seed', 'int', default=1, description='Which course layout to build; the same number always '
                       'gives the same buoys, e.g. 3 (default 1).'),
-                    sel('env', default='course:roboboat_2026', description='Which world to load, written KIND:NAME, '
-                        'e.g. course:roboboat_2026 (the default); --course NAME is a shortcut.'),
+                    sel('env', default='auto', description='Which world to load, written KIND:NAME, e.g. course:FAMILY '
+                        "(default auto: the domain's env.default); --course NAME is a shortcut."),
                     sel('card', type='path', default='none', description="The boat's physics settings: a fitted "
                         'profile file or a card name, e.g. characterized (default none: the built-in boat).'),
                     P('--profile', default='auto', free='a preset name the player defines (config/domains/'
@@ -201,20 +201,20 @@ COMMANDS = [
                       description='T1 only: course (the default) or a rectangular pool whose walls the lidar sees, '
                       'pool for 10 by 4.5 metres or pool:LxW for another size, e.g. pool:9x5; the boat starts '
                       '1.5 metres from one end, facing along it. --env pool:LxW does the same.'),
-                    sel('robot', default='blastoise', free="a robot name from the domain's config",
-                        description='Which robot to put in the world, e.g. blastoise (the default).'),
+                    sel('robot', default='auto', free="a robot name from the domain's config",
+                        description="Which robot to put in the world (default auto: the domain's robot.default)."),
                     P('--set', metavar='K=V', repeat=True, default='none', free='a course setting name and value',
                       description='Pin one course setting as TASK_ID.PARAM=VALUE, e.g. a gate spacing in '
                       'metres; give it again for more (default none).'),
                     sel('domain', default='boat', free='a domain name: one file per domain in config/domains',
                         description='Which kind of robot world to use, e.g. boat (the default) or sub.'),
                     P('--nav', metavar='NAME:=VALUE', repeat=True, default='none', free='a navigation launch '
-                      'argument as NAME:=VALUE', description='Hand the navigation part a launch argument, e.g. '
+                      'argument as NAME:=VALUE', description='Hand the stack\'s launch an argument, e.g. '
                       'preset:=pool; give it again for more. A restart of nav reuses them (default none).'),
                     P('--nav-args', metavar='"A:=x B:=y"', default='none', free='several NAME:=VALUE words in one '
                       'quoted text', description='Several --nav at once in one quoted text, e.g. '
-                      '"preset:=pool params_file:=/path/variant.yaml"; a path must be under the workspace, '
-                      '~/.config/astro or ~/.config/mhseals so the robot container sees it (default none).'),
+                      '"preset:=pool params_file:=/path/variant.yaml"; a path must be under a folder the stack mounts '
+                      '(the workspace, its config folders) so the robot container sees it (default none).'),
                     _instance(),
                     P('--dry-run', 'bool', description='Show exactly what would start, without starting anything '
                       '(default off).'),
@@ -227,18 +227,18 @@ COMMANDS = [
                       'crane sim up --tier T1 --odom truth --rate 2', 'crane sim up --tier T1 --world pool',
                       'crane sim up --tier T1 --world pool --nav preset:=pool', 'crane sim up --tier T1 --instance 2',
                       'crane sim up --dry-run'),
-            raw='Tools/RoboBoat/sim_up up'),
+            raw='Tools/Sim/sim_up up'),
     Command(('sim', 'down'), 'Stop the simulator that crane sim up started.', 'crane.wrap:sim', passthrough=True,
             flags=(JSON,), json='crane.sim.down/1', export=True, about='one line saying what was stopped.',
             notes='Only stops what crane sim up started; other programs are left alone. Safe to run when nothing '
                   'is running.',
             details="Stops the player's process group (TERM, then KILL after 10 s) and the sim_up_ros container. "
-                    'Same as Tools/RoboBoat/sim_up down.',
+                    'Same as Tools/Sim/sim_up down.',
             params=(_instance(),
                     P('--force', 'bool', description="Stop it even when a person started it and this is a script "
                       '(default off).'),
                     P('--json', 'bool', description='Print what was stopped as one JSON document, for scripts.')),
-            examples=('crane sim down', 'crane sim down --instance 2'), raw='Tools/RoboBoat/sim_up down'),
+            examples=('crane sim down', 'crane sim down --instance 2'), raw='Tools/Sim/sim_up down'),
     Command(('sim', 'restart'), 'Restart one part of the running simulator (navigation, ROS or the 3-D world) and '
             'keep the rest, e.g. after changing navigation settings.',
             'crane.wrap:sim', passthrough=True, flags=(JSON,), json='crane.sim.restart/1', export=True,
@@ -257,12 +257,12 @@ COMMANDS = [
                       'only), ros (all the robot software) or player (the 3-D world).'),
                     P('words', 'list', nargs='*', metavar='NAME:=VALUE', default='none', free='navigation launch '
                       'arguments as NAME:=VALUE', description='Only with nav: launch arguments for the navigation '
-                      'part, e.g. preset:=pool. They replace the ones from the last start; with none, those are '
+                      'launch, e.g. preset:=pool. They replace the ones from the last start; with none, those are '
                       'used again (default none).'),
                     P('--nav-args', metavar='"A:=x B:=y"', default='none', free='several NAME:=VALUE words in one '
                       'quoted text', description='The same words in one quoted text, e.g. "preset:=pool '
-                      'params_file:=/path/variant.yaml"; a path must be under the workspace, ~/.config/astro or '
-                      '~/.config/mhseals (default none).'),
+                      'params_file:=/path/variant.yaml"; a path must be under a folder the stack mounts (default '
+                      'none).'),
                     P('--display', choices=('window', 'headless'), default='none', description='Only with '
                       'player: bring it back in a window or headless (default none: as it was).'),
                     _instance(),
@@ -278,11 +278,11 @@ COMMANDS = [
             about='the status block (what is running, the course and current, the log files), ending with next:.',
             details='The block: mode, ROS_DOMAIN_ID, endpoint, player, ROS container, course, current, logs, next. '
                     '--json: {schema, domain, mode, player, ros, course, current, logs, next}. Same as '
-                    'Tools/RoboBoat/sim_up status.',
+                    'Tools/Sim/sim_up status.',
             params=(_instance(),
                     P('--json', 'bool', description='Print the status as one JSON document instead of text, for '
                       'scripts.')),
-            examples=('crane sim status', 'crane sim status --instance 2'), raw='Tools/RoboBoat/sim_up status'),
+            examples=('crane sim status', 'crane sim status --instance 2'), raw='Tools/Sim/sim_up status'),
     Command(('sim', 'check'), 'Check the running simulator is ready to drive (world, course, boat, robot software, '
             'navigation); can wait until it is.', 'crane.wrap:sim', passthrough=True, flags=(JSON,),
             json='crane.sim.check/1', export=True,
@@ -291,7 +291,7 @@ COMMANDS = [
                   '--wait 120 rather than checking once.',
             details='Exit 1 when not ready, 75 when --wait SECONDS pass first. --json: {schema, ready, exit, failed, '
                     'notices, checks[{name, ok, detail}]}. `crane sim check CHECK INPUTS` runs an offline '
-                    'Tools/SimCheck check on recorded results instead. Same as Tools/RoboBoat/sim_up check.',
+                    'Tools/SimCheck check on recorded results instead. Same as Tools/Sim/sim_up check.',
             params=(P('--wait', 'int', description='Keep checking every 2 seconds until ready, for at most this many '
                       'seconds, e.g. 120 (default: check once).'),
                     _instance(),
@@ -299,17 +299,17 @@ COMMANDS = [
                       'scripts.'),
                     sel('domain', free='a domain name: one file per domain in config/domains',
                         description='Which kind of robot world is running, e.g. boat (the default).')),
-            examples=('crane sim check --wait 120',), raw='Tools/RoboBoat/sim_up check'),
+            examples=('crane sim check --wait 120',), raw='Tools/Sim/sim_up check'),
     Command(('sim', 'logs'), "Show the last lines of the simulator's logs, to see why something went wrong.",
             'crane.wrap:sim', passthrough=True, export=True,
             about='the last lines of each log, under its file path.',
             details='The logs: player (the Unity player log), stdout (its console output) and ros (the ROS container). '
-                    'Same as Tools/RoboBoat/sim_up logs.',
+                    'Same as Tools/Sim/sim_up logs.',
             params=(P('which', 'list', nargs='*', choices=('player', 'stdout', 'ros', 't1'),
                       description='Which logs: player, stdout, ros or t1 (default the running tier\'s).'),
                     P('-n', 'int', default=40, description='How many lines of each log to show, e.g. 100 (default 40).'),
                     _instance()),
-            examples=('crane sim logs ros -n 100',), raw='Tools/RoboBoat/sim_up logs'),
+            examples=('crane sim logs ros -n 100',), raw='Tools/Sim/sim_up logs'),
 
     Command(('sim', 'list'), 'List the sims you can start by name, with this machine\'s default marked.',
             'crane.wrap:sim', passthrough=True, flags=(JSON,), json='crane.sim.list/1', export=True,
@@ -337,7 +337,7 @@ COMMANDS = [
                       description='The sim a bare up starts, e.g. roboboat-high; none clears it.'),
                     P('--display', choices=('auto', 'window', 'headless'), default='auto',
                       description='How this machine shows the 3-D world (default auto).'),
-                    P('--stack', default='auto', description='This machine\'s stack: auto, astro, bridge or none.'),
+                    P('--stack', default='auto', description='This machine\'s stack: auto, bridge, none or a team\'s.'),
                     P('--player', 'path', description='This machine\'s simulator program.'),
                     P('--json', 'bool', description='Print the saved settings as JSON, for scripts.')),
             examples=('crane sim use roboboat-high', 'crane sim use roboboat-high --display window'),
@@ -419,7 +419,8 @@ COMMANDS = [
                       'sim, e.g. speed-surge or all, with results named as astro names them.'),
                     sel('card', repeat=True, description="The robot's physics numbers: a profile file or a card name "
                         "from the domain's card folder, e.g. /tmp/fit/profile.json (repeatable)."),
-                    P('--tests', 'path', description="With --astro-test: astro's tests file, or a bundle holding one."),
+                    P('--tests', 'path', description="With --astro-test: astro's tests file, or a bundle holding one "
+                                                     "(default: tests_file in ~/.config/crane/crane.yaml)."),
                     P('--space', description="With --astro-test: which size of test space, e.g. large (the default)."),
                     P('--amp', 'float', description="With --astro-test: how hard to push, as an effort fraction, e.g. "
                       "0.5 (default the test's)."),
@@ -779,12 +780,12 @@ COMMANDS = [
                   'build it), then each seed with its course hash.',
             notes='Edit config/courses/FAMILY.yaml, then run this; T0, T1 and theater read the files it writes and '
                   'the 3-D world builds the same course from the same file and seed. --dry-run writes nothing.',
-            details='Runs the C# generator through coursegen (Tools/RoboBoat/cli, dotnet) once per seed and copies '
+            details='Runs the C# generator through coursegen (Tools/Sim/cli, dotnet) once per seed and copies '
                     "each truth into every tier's out folder (consume: truth or replay); a tier with consume: "
                     'generate (T2) gets --crane-course-config CONFIG --crane-course-seed N instead. Seeds default '
                     "to the config's sampling.seeds. The config's sha256 is part of every truth's identity "
                     '(generator.identity.options.config_sha256). One truth by hand: coursegen --config CONFIG '
-                    '--seed N --out FILE (Tools/RoboBoat/cli/README.md).',
+                    '--seed N --out FILE (Tools/Sim/cli/README.md).',
             params=(P('config', 'path', metavar='CONFIG', description='A course config, config/courses/FAMILY.yaml, '
                       'or just FAMILY.'),
                     sel('seeds', description="Which seeds, e.g. 0:5 (0 to 4) or 1,4,9 (default: the config's "
@@ -814,18 +815,18 @@ COMMANDS = [
             'crane.wrap:course', passthrough=True, about='one row per rule, pass or fail.',
             notes='Give it a course file, e.g. one crane env gen made.',
             details='The independent constraint check of a course truth. Options: TRUTH.json [--spec S] [--json].',
-            examples=('crane env validate /tmp/c3.json',), raw='python3 Tools/RoboBoat/validate.py'),
+            examples=('crane env validate /tmp/c3.json',), raw='python3 Tools/Sim/validate.py'),
     Command(('env', 'render'), 'Draw a course file as a picture (SVG).', 'crane.wrap:course', passthrough=True,
             about='the SVG on stdout; redirect it to a file.',
             notes='Give it a course file; open the SVG in a web browser to look at it.',
             details='Options: TRUTH.json [--track T.jsonl] (a track to draw over it).',
-            examples=('crane env render /tmp/c3.json > c3.svg',), raw='python3 Tools/RoboBoat/render.py'),
+            examples=('crane env render /tmp/c3.json > c3.svg',), raw='python3 Tools/Sim/render.py'),
     Command(('env', 'explain'), "Describe a course file in words: its tasks, objects and checks.",
-            today='python3 Tools/RoboBoat/course_truth.py summary TRUTH.json', examples=('crane env explain /tmp/c3.json',)),
+            today='python3 Tools/Sim/course_truth.py summary TRUTH.json', examples=('crane env explain /tmp/c3.json',)),
     Command(('env', 'diff'), 'Show two course files side by side.',
-            today='python3 Tools/RoboBoat/course_truth.py diff A B', examples=('crane env diff a.json b.json',)),
+            today='python3 Tools/Sim/course_truth.py diff A B', examples=('crane env diff a.json b.json',)),
     Command(('env', 'coverage'), 'Show how well a set of courses covers the range of task settings and corner cases.',
-            today='python3 Tools/RoboBoat/coverage.py TRUTH.json...', examples=('crane env coverage /tmp/courses',)),
+            today='python3 Tools/Sim/coverage.py TRUTH.json...', examples=('crane env coverage /tmp/courses',)),
 
     # ---- card, fit, field, compare, judge, check --------------------------------------------------------------
     Command(('card', 'show'), "Show a robot's plant card: its physics numbers, how sure each one is, and how well "
@@ -871,17 +872,17 @@ COMMANDS = [
                     P('--out', 'path', description='Where to save the results, e.g. /tmp/fit (default BUNDLE.fit/ '
                       'beside the first bundle, else ~/.cache/crane/fit/BUNDLE/).'),
                     P('--bags', 'path', repeat=True, metavar='DIR', description='A folder of recordings to read as '
-                      'well, e.g. ~/astro_dock/bags/sim/2026-11-24/bags (only read; repeatable).'),
+                      'well, e.g. bags/2026-11-24 (only read; repeatable).'),
                     P('--base', free='a profile name the gate knows', description='The settings to start from and '
                       'update, e.g. Ideal (the default).'),
                     sel('robot', free='any name; it labels the card', description="The name to give the robot's "
-                        'card, e.g. astro/blastoise (default astro/ plus the state file name).'),
+                        'card, e.g. FAMILY/ROBOT (default named from the bundle\'s state file).'),
                     P('--n', 'int', default=64, description='How many simulated tries per held-out check, e.g. 128 '
                       '(more is slower and steadier).'),
                     P('--no-card', 'bool', description='Stop after the settings; make no plant card (default off).'),
                     P('--factorial', 'path', metavar='SPEC', description='Also write card variants from a plan file '
                       '(measured vs default per number), e.g. spec.yaml.')),
-            examples=('crane fit bundle-173031.tgz --bags ~/astro_dock/bags/sim/2026-11-24/bags --out /tmp/fit',),
+            examples=('crane fit bundle-173031.tgz --bags bags/2026-11-24 --out /tmp/fit',),
             raw='python3 -m Tools.Characterization.from_bundle'),
     Command(('field', 'import'), 'Turn a real-robot recording into a run that crane can replay, view and compare '
             'with the sim.', 'crane.field:main', export=True,
@@ -899,7 +900,7 @@ COMMANDS = [
                       'e.g. odom=ned, when its name does not say.'),
                     P('--hz', 'float', default=20.0, description='How many position samples per second to keep.'),
                     sel('domain', default='boat', description='Which kind of robot it is, e.g. boat.')),
-            examples=('crane field import ~/astro_dock/bags/sim/2026-11-24/bags/171208-smoke --out /tmp/field',)),
+            examples=('crane field import bags/2026-11-24/171208-smoke --out /tmp/field',)),
     Command(('compare',), 'Compare two sets of runs side by side (e.g. the boat vs the sim).', 'crane.compare:main',
             flags=(JSON,), json='crane.compare/1', export=True,
             about='a table on screen and, with --out, compare.json and compare.md. With --bounds, pass or FAIL per row '
@@ -969,7 +970,7 @@ COMMANDS = [
         ('smoke', 'A quick does-it-basically-work check on recorded results.', 'crane sim check smoke INPUTS',
          'crane check smoke results.json'),
         ('truth-subscribers', "Check no robot software secretly reads the simulator's ground truth.",
-         'python3 Tools/RoboBoat/check_truth_subscribers.py', 'crane check truth-subscribers'))],
+         'python3 Tools/Sim/check_truth_subscribers.py', 'crane check truth-subscribers'))],
 
     # ---- view, board, media -----------------------------------------------------------------------------------
     Command(('view',), 'Watch runs replay, or try settings live.', 'crane.view.app:main', export=True,
@@ -1179,7 +1180,7 @@ COMMANDS = [
             details='Tags crane:KIND-<commit12>. core < 300 MB compressed; gpu = python:3.12-slim + jax[cuda12] + '
                     'numba, < 4 GB; sim = core + the player + xvfb/Mesa Vulkan, about 1.2 GB. sim takes the tarball '
                     'from --player (default the newest Builds/crane-player-*.tar.* with its .sha256) and is built on '
-                    'the core image of the same run. .github/workflows/images.yml pushes lunarzdev/crane:KIND-<sha> '
+                    'the core image of the same run. .github/workflows/images.yml pushes IMAGE:KIND-<sha> (IMAGE: config/release.yaml) '
                     '(never :latest).',
             params=(P('kinds', 'list', nargs='*', choices=('core', 'gpu', 'sim'), metavar='KIND',
                       description='Which images: core, gpu, sim (default core).'),
@@ -1206,9 +1207,9 @@ COMMANDS = [
                     'rsync when it has no checkout), makes its .venv (install.sh), sends the T2 player with --player '
                     '(sha256 checked there, current + prev kept), then runs crane doctor there. Touches only '
                     '~/crane_ml, ~/.local/bin/crane and the player store (~/.local/share/crane/player) on HOST. '
-                    "Refuses (exit 2) a robot computer (a host whose roles in astro's registry, "
-                    'ASTRO_PROFILES/*/devices.yaml, include a robot role and no operator role; '
-                    'config/deploy.yaml), a host with less free space than the player (tarball and unpacked) plus '
+                    'Refuses (exit 2) a robot computer (when this machine names a host_registry in '
+                    '~/.config/crane/crane.yaml: a host whose roles in its */devices.yaml include one of its '
+                    'robot_roles and none of its allowed_roles), a host with less free space than the player (tarball and unpacked) plus '
                     '1 GB, a checkout that cannot fast-forward, or a ~/crane_ml that is neither a crane checkout nor '
                     'an earlier deploy. The .venv step runs install.sh --yes --no-clone --components LIST there (uv, '
                     'Python 3.12) when HOST has no .venv or --components is given. The player tarball is --tarball, '
@@ -1273,7 +1274,7 @@ COMMANDS = [
             about='a table of checks (ok, off, missing, warn or FAIL, each with a reason), then next:.',
             notes='Safe to run any time; it changes nothing. Things marked missing are optional extras; only FAIL '
                   'needs fixing.',
-            details='Checks python, the extras, the T2 player and its flags, heavy, astro_dock and the GPU. Exit 1 only '
+            details='Checks python, the extras, the T2 player and its flags, heavy, the team stacks and the GPU. Exit 1 only '
                     'when the core (python >= 3.10, numpy, pyyaml) is broken. --json: {schema, ok, checks[{name, '
                     'state, detail}], next[]}.',
             params=(P('--json', 'bool', description='Print the checks as one JSON document instead of a table, for '
@@ -1281,14 +1282,14 @@ COMMANDS = [
             examples=('crane doctor',)),
     Command(('setup',), 'Install crane on this computer step by step: it looks at the machine, suggests what to '
             'install, then does it.', 'crane.setup:main', flags=(JSON, DRY), json='crane.setup/1', export=True,
-            about='what it found (system, cores, GPU, docker, astro, Unity, screen), the choices with sizes and '
+            about='what it found (system, cores, GPU, docker, team stacks, Unity, screen), the choices with sizes and '
                   'times, one line per install step, then crane doctor.',
-            notes='Answer the questions, or add --yes to take the suggestions. It never touches astro\'s own images '
-                  'or workspaces.',
+            notes='Answer the questions, or add --yes to take the suggestions. It never touches a team\'s own '
+                  'images or workspaces.',
             details='Interactive with rich and questionary (the [setup] extra), else plain prompts; --yes takes the '
                     'defaults or --components/--domains. Components: core, fast, gpu, view, field, data (pip extras, '
-                    'through install.sh), player (the release player, crane update --player-only), astro (a read-only '
-                    'check of the astro integration). The choices are saved to ~/.config/crane/setup.json. --dry-run '
+                    'through install.sh), player (the release player, crane update --player-only), stack (a read-only '
+                    'check of the team stacks on the stack path). The choices are saved to ~/.config/crane/setup.json. --dry-run '
                     'stops after the plan.',
             params=(P('--yes', 'bool', description='Ask nothing: take the suggestions, or the lists given.'),
                     P('--components', metavar='A,B', description='Which parts to install, e.g. core,fast,player '
@@ -1436,8 +1437,8 @@ CORE = frozenset({'crane sim', 'crane sim up', 'crane sim down', 'crane sim list
 # astro's picker (`choices_from`): a command printing one choice per line, run when the param is missing on a TTY.
 _RUNS = 'ls -1td ${CRANE_RUNS:-$HOME/.cache/crane/runs}/*/*/*/*/s* 2>/dev/null | head -n 30'   # DOMAIN/TIER/KEY/VARIANT/sN
 PICKERS = {
-    ('crane fit', 'bundles'): ('ls -1t ${ASTRO_DATA:-$HOME/astro_dock/bags}/*/bundle-*.tgz '
-                               '${ASTRO_DATA:-$HOME/astro_dock/bags}/*/*/bundle-*.tgz 2>/dev/null | head -n 30'),
+    ('crane fit', 'bundles'): ('ls -1t ${CRANE_DATA:-.}/*/bundle-*.tgz ${CRANE_DATA:-.}/*/*/bundle-*.tgz '
+                               '2>/dev/null | head -n 30'),     # CRANE_DATA: where the robot tooling keeps its days
     ('crane view', 'runs'): _RUNS,
     ('crane compare', 'runs'): _RUNS,
     **{('crane sim up', f'--{w}'): f'{CRANE_RUN} sim up --list {w}' for w in ('seed', 'env', 'current', 'tier', 'fidelity', 'stack')},
@@ -1458,6 +1459,8 @@ AUTO = {
     ('crane sim up', 'sim'): _SIMS,
     ('crane sim show', 'sim'): _SIMS,
     ('crane sim up', '--fidelity'): f'{CRANE_RUN} sim up --list fidelity | cut -f1',
+    ('crane sim up', '--env'): f'{CRANE_RUN} sim up --list env | cut -f1',
+    ('crane sim up', '--robot'): None,
     ('crane sim up', '--stack'): f'{CRANE_RUN} sim up --list stack | cut -f1',
     ('crane sim up', '--tier'): None,
     ('crane sim up', '--profile'): None,
@@ -1468,9 +1471,9 @@ AUTO = {
 
 
 def help_yaml():
-    lines = ["# crane's commands for astro's help browser and verbs (`astro help crane`). Generated from",
-             '# crane/commands.py by `crane help --write`; `crane help --check` fails when it drifts. Schema:',
-             "# astro_dock/.devcontainer/astro-help.py. Each run line is crane's launcher, which needs no install.",
+    lines = ["# crane's commands for a host tool's help browser (help.yaml schema: package, commands with run, params,",
+             '# choices_from pickers). Generated from crane/commands.py by `crane help --write`; `crane help --check`',
+             "# fails when it drifts; `crane help --json` is the same registry as JSON. Each run line is crane's launcher.",
              'package: crane',
              'summary: ' + _scalar('Robot simulators and experiments: start the 3-D sim, fit it to a test day, '
                                    'compare boat and sim; crane help lists every command.'),
