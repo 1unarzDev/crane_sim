@@ -3,7 +3,8 @@
 To run the sim and nothing else, install the release. It needs no clone and no Unity:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/1unarzDev/crane_sim/main/install.sh | bash -s -- --release
+REPO=https://github.com/OWNER/crane_sim      # where your crane is published: config/release.yaml's repo
+curl -fsSL "${REPO/github.com/raw.githubusercontent.com}/main/install.sh" | CRANE_REPO_URL=$REPO bash -s -- --release
 ```
 
 That installs the release wheel (sha256 checked) as a uv tool, the player for this OS, a **CRANE sim** desktop
@@ -43,10 +44,10 @@ and prints every step before running it; `--dry-run` only prints the steps.
 ## crane setup
 The wizard runs in four steps:
 
-1. **Detect.** The OS, cores, memory, disk, GPU and driver, docker, astro_dock, the Unity editor and the display.
+1. **Detect.** The OS, cores, memory, disk, GPU and driver, docker, the team stacks on the stack path, the Unity editor and the display.
 2. **Choose.** Components and domains (`config/domains/*.yaml`), with their sizes and time estimates. The defaults
    follow the machine: `fast` on 4+ cores, `gpu` with an NVIDIA driver, `view` with a display, and `player` and
-   `astro` with astro_dock.
+   `stack` with a team stack on the stack path (`Docs/Sim.md`).
 3. **Install.** The extras go through `install.sh --yes --no-clone --components ...`, and the player through
    `crane update --player-only`.
 4. **Check.** `astro` checks each domain's T2 host tooling, read-only: its checkout, its vessel profile, a sim

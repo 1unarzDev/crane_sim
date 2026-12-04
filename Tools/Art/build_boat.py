@@ -1,6 +1,6 @@
 """Blastoise visual model for the Unity HDRP sim (public GPL repo).
 
-blender -b --factory-startup --python /tmp/crane-art/boat/build_boat.py
+BOAT_BLEND=/path/to/roboboat_blastoise.blend blender -b --factory-startup --python /tmp/crane-art/boat/build_boat.py
 
 Reads the textured CAD-packet .blend (read only), removes the two vendor sensor meshes (non-redistributable)
 and replaces them with look-alikes modelled here from primitives, decimates only the dense team parts,
@@ -10,7 +10,7 @@ writes blastoise_visual.obj/.mtl (+ carbon_twill_albedo.png) in Unity's axis con
 import bpy, bmesh, math, os, json
 from mathutils import Vector, Matrix
 
-SRC = "/home/lunarz/blastoise_cad_packet_2026-11-25/4_blender_textured/roboboat_blastoise.blend"
+SRC = os.environ["BOAT_BLEND"]   # the CAD packet's textured .blend (4_blender_textured/roboboat_blastoise.blend)
 OUT = "/tmp/crane-art/boat"
 OBJ = os.path.join(OUT, "blastoise_visual.obj")
 MTL = os.path.join(OUT, "blastoise_visual.mtl")

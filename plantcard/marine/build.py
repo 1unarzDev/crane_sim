@@ -39,7 +39,7 @@ def _clean(o):
     return o
 
 
-def build(trials=fieldtrials.DEFAULT_DIR, stores=(None,), n=128, log=print):
+def build(trials, stores=(None,), n=128, log=print):
     doc0, parts0 = seed.prior_doc()
     c0 = C.Card(doc0, parts0)
     ev = fieldtrials.load(trials, [t['name'] for t in c0.family.config['thrusters']], log=log)
@@ -86,7 +86,7 @@ def build(trials=fieldtrials.DEFAULT_DIR, stores=(None,), n=128, log=print):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--trials', default=str(fieldtrials.DEFAULT_DIR))
+    ap.add_argument('--trials', required=True, help='the field-trials folder (agent_*.json and their bags)')
     ap.add_argument('--store', default=None, help='card store (default $PLANTCARD_STORE or ~/.cache/plantcards)')
     ap.add_argument('--repo', action='store_true', help='also write the cards into plantcard/cards (git-tracked)')
     ap.add_argument('--n', type=int, default=128, help='rollouts per held-out segment')

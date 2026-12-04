@@ -81,11 +81,7 @@ def checks():
         rows.append(('heavy', 'ok' if os.access(paths.HEAVY, os.X_OK) else 'FAIL', str(paths.HEAVY)))
     else:
         rows.append(('heavy', 'off', 'a personal machine: the player starts at once (HEAVY=on queues it)'))
-    dock = paths.ASTRO_DOCK
-    sim_profile = dock / 'profiles' / 'sim' / 'profile.yaml'
-    rows.append(('astro_dock', 'ok' if sim_profile.is_file() else 'off',
-                 f'{dock} (sim profile): the astro stack' if sim_profile.is_file() else
-                 'optional: without it crane sim runs its own bridge stack'))
+    rows.append(('stacks', *_stacks()))
     rows.append(('docker', 'ok' if shutil.which('docker') else 'missing', 'the ROS side of crane sim'))
     rows.append(('bridge image', *_bridge_image()))
     rows.append(('xvfb-run', 'ok' if shutil.which('xvfb-run') else 'off',
@@ -116,15 +112,28 @@ def _runner():
     return 'ok', f'{r.name} ({where})' if where.is_file() else f'{r.name}: jobs run here (no {where})'
 
 
+def _stacks():
+    """The team stacks on the stack path (crane/sim/stacks.py), or off: crane sim runs its own bridge stack."""
+    from crane.sim import stacks
+    try:
+        own = paths.CONFIG / 'stacks'
+        found = {n: p for n, p in stacks.files().items() if p.parent != own}
+    except stacks.StackError as error:
+        return 'warn', str(error)
+    if found:
+        return 'ok', ', '.join(f'{n} ({p})' for n, p in found.items())
+    return 'off', 'optional: no team stack on the stack path (CRANE_STACKS, stacks: in crane.yaml); crane sim runs its bridge'
+
+
 def _on_path():
-    """A standalone `crane` (install.sh's ~/.local/bin/crane link) on PATH; astro needs only bin/crane."""
+    """A standalone `crane` (install.sh's ~/.local/bin/crane link) on PATH; a host tool can run bin/crane."""
     found = shutil.which('crane')
     if found:
         return 'ok', found
     link = paths.HOME / '.local' / 'bin' / 'crane'
     if link.exists():
         return 'warn', f'{link} exists but its dir is not on PATH: export PATH="$HOME/.local/bin:$PATH" in ~/.bashrc'
-    return 'warn', f'no standalone crane (astro runs bin/crane): cd {paths.ROOT} && ./install.sh --yes --no-clone'
+    return 'warn', f'no standalone crane (bin/crane still runs): cd {paths.ROOT} && ./install.sh --yes --no-clone'
 
 
 def _bridge_image():

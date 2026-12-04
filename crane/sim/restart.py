@@ -106,11 +106,9 @@ def nav(cfg, t2, run, as_json=False, new=None):
         raise SimError(f'no ros.restart.nav recipe in config/domains/{cfg.get("name")}.yaml: {me} restart ros '
                        'restarts the whole ROS side instead', 2)
     _need_container(t2)
-    saved = world._read(run / 'ros.overrides')       # what up launched with: a T1 world keeps its disabled parts
-    overrides = saved or ros.get('overrides') or ''
-    overrides = config.subst(overrides, port=_read_port(run)) if '{port}' in overrides else overrides
+    launch = world._read(run / 'ros.launch') or world.base_launch(t2, _read_port(run))
     args = new if new else world.read_nav(run)
-    overrides = config.with_nav(overrides, args, recipe.get('args_part'), t2, run)
+    words = config.nav_words(args, t2, run)
     values = {'match': recipe['match']} if recipe.get('match') else {}
     stop_s = float(recipe.get('stop_s', 20))
 
@@ -133,7 +131,7 @@ def nav(cfg, t2, run, as_json=False, new=None):
     if not recipe.get('alive') or not (gone(stop_s) or (run_all(recipe.get('kill') or []) or gone(stop_s))):
         raise SimError(f'the nav processes did not exit (see {run}/ros.log); not starting a second set: '
                        f'{me} restart ros', 1)
-    start_values = {'launch': ros.get('launch') or '', 'overrides': shlex.quote(overrides)}
+    start_values = {'launch': launch, 'args': words}
     with_log = ' >>{} 2>&1'.format(shlex.quote(str(run / 'ros.log')))
     for cmd in recipe.get('start') or []:
         text = config.subst(cmd, **start_values)
@@ -153,27 +151,18 @@ def nav(cfg, t2, run, as_json=False, new=None):
 
 
 def docker_with_nav(docker, t2, run):
-    """The saved docker run argv, its launch carrying the base overrides up saved plus the latest nav.args (merged as
-    restart nav merges them), so a nav argument given by a later restart nav is not lost."""
-    saved = world._read(run / 'ros.overrides')
-    base = saved if saved is not None else (t2.get('ros') or {}).get('overrides') or ''
-    base = config.subst(base, port=_read_port(run)) if '{port}' in base and (run / 'port').exists() else base
-    nav = world.read_nav(run)
-    if not nav:
+    """The saved docker run argv, its launch carrying the latest nav.args after the launch up saved, so a nav
+    argument given by a later restart nav is not lost."""
+    base = world._read(run / 'ros.launch')
+    script, head, tail = docker[-1], f'exec ros2 launch {base}', f' >{run}/ros.log 2>&1'
+    at = script.find(head) if base else -1
+    if at < 0 or not script.endswith(tail):
         return docker
-    overrides = config.with_nav(base, nav, config.nav_part(t2), t2, run)
-    script, marker = docker[-1], " overrides:='"
-    tail = f" >{run}/ros.log 2>&1"
-    end = script.rfind("'" + tail) if marker in script else script.rfind(tail)
-    if end < 0:
-        return docker
-    start = script.find(marker) if marker in script else end
-    head = script[:start]
-    return [*docker[:-1], f"{head}{marker}{overrides}'{tail}"]
+    return [*docker[:-1], script[:at] + head + config.nav_words(world.read_nav(run), t2, run) + tail]
 
 
 def ros(cfg, t2, run, as_json=False):
-    """Remove and re-run the ROS container with the argv up saved (the latest nav args in its overrides); wait for
+    """Remove and re-run the ROS container with the argv up saved (with the latest nav args); wait for
     the endpoint and the ready nodes."""
     ros_cfg = t2.get('ros') or {}
     me = config.invoked_as()

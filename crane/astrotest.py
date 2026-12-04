@@ -27,10 +27,9 @@ import sys
 from pathlib import Path
 
 
-from crane import paths, tiers
+from crane import paths, settings, tiers
 
 CHAR = paths.ROOT / 'Tools' / 'Characterization'
-DEFAULT_TESTS = paths.ASTRO_DOCK / 'src' / 'mhseals_hardware' / 'config' / 'tests.yaml'
 HZ = 50.0
 
 
@@ -41,9 +40,14 @@ def characterization():
     return astro_tests
 
 
-def load_spec(where):
-    """astro's tests file from a YAML path or from a bundle's state/tests.yaml."""
+def load_spec(where=None):
+    """astro's tests file from a YAML path or from a bundle's state/tests.yaml; WHERE None: this machine's
+    tests_file (CRANE_TESTS_FILE, or tests_file: in ~/.config/crane/crane.yaml)."""
     A = characterization()
+    where = where or settings.path_of('tests_file')
+    if not where:
+        raise LookupError('no tests file: give --tests FILE or a bundle, or name one as tests_file: in '
+                          f'{settings.path()} (CRANE_TESTS_FILE)')
     p = Path(where).expanduser()
     if p.suffix in ('.tgz', '.gz'):
         import tarfile
@@ -54,7 +58,7 @@ def load_spec(where):
                 raise LookupError(f'{p}: no tests.yaml in the bundle')
             return A.Spec(yaml.safe_load(tar.extractfile(member).read()) or {}, f'{p}:{member.name}')
     if not p.is_file():
-        raise LookupError(f'no tests file at {p} (give --tests FILE, a bundle, or set ASTRO_DOCK)')
+        raise LookupError(f'no tests file at {p} (give --tests FILE or a bundle, or set tests_file: in {settings.path()})')
     return A.Spec.load(p)
 
 
@@ -132,7 +136,7 @@ def main(args):
         profile = ((cfg.get('vehicle') or {}).get('profile') or ((cfg.get('adapter') or {}).get('options') or {})
                    .get('profile') or 'Tools/Characterization/profiles/characterized.json')
         variants = cards(args.card, paths.ROOT / profile)
-        spec = load_spec(args.tests or DEFAULT_TESTS)
+        spec = load_spec(args.tests)
         names = spec.expand(args.astro_test)
     except (LookupError, KeyError, ValueError) as error:
         print(f'crane run: {error}', file=sys.stderr)

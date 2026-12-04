@@ -6,6 +6,7 @@ import math
 import os
 import re
 import shutil
+import shlex
 import signal
 import socket
 import subprocess
@@ -107,8 +108,8 @@ def _sh(argv, env, timeout=60):
 
 def test_in_container_maps_only_a_home_path_prefix():
     home = str(config.home()).rstrip('/')
-    assert world.in_container(f'{home}/.config/mhseals/sim.yaml', '/home/roboboat') == '/home/roboboat/.config/mhseals/sim.yaml'
-    assert world.in_container(f'{home}x/y', '/home/roboboat') == f'{home}x/y'       # a path prefix, not a string one
+    assert world.in_container(f'{home}/.config/team/sim.yaml', '/home/robot') == '/home/robot/.config/team/sim.yaml'
+    assert world.in_container(f'{home}x/y', '/home/robot') == f'{home}x/y'       # a path prefix, not a string one
 
 
 def test_resolve_gives_the_boat_player_argv_from_the_domain_config(tmp_path):
@@ -148,8 +149,8 @@ def test_resolve_gives_the_boat_player_argv_from_the_domain_config(tmp_path):
 
 
 def test_the_ros_domain_id_is_the_sims_own_never_a_robots(tmp_path, monkeypatch):
-    t2 = stacks.apply(player.load_domain('boat'), 'astro')['tiers']['T2']
-    for k in ('ROS_DOMAIN_ID', 'ASTRO_STATE', 'ASTRO_VESSEL', 'ASTRO_ROBOT', 'MHSEALS_HARDWARE_CONFIG', 'ASTRO_PROFILES',
+    t2 = stacks.apply(player.load_domain('boat'), 'team')['tiers']['T2']
+    for k in ('ROS_DOMAIN_ID', 'ASTRO_STATE', 'ASTRO_VESSEL', 'ASTRO_ROBOT', 'TEAM_STATE', 'ASTRO_PROFILES',
               'SIM_UP_VESSEL', 'SIM_UP_ROBOT'):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv('HOME', str(tmp_path))
@@ -166,7 +167,7 @@ def test_the_ros_domain_id_is_the_sims_own_never_a_robots(tmp_path, monkeypatch)
     assert config.domain_id(t2) == 9                                   # profiles.env, ~ expanded
     # astro on the boat (astro crane on the operator laptop) exports the robot's domain and state
     monkeypatch.setenv('ROS_DOMAIN_ID', '42')
-    monkeypatch.setenv('ASTRO_STATE', '~/.config/mhseals/hardware.yaml')
+    monkeypatch.setenv('ASTRO_STATE', '~/.config/team/state.yaml')
     monkeypatch.setenv('ASTRO_ROBOT', 'blastoise')
     assert config.domain_id(t2) == 9                                   # not trusted: it is not the sim robot's
     monkeypatch.setenv('ASTRO_ROBOT', 'sim')
@@ -242,7 +243,8 @@ def test_check_status_and_refusals_on_a_fake_state_dir(world_env, monkeypatch, c
         assert check.main(['--wait']) == 2 and 'wants a value' in capsys.readouterr().err
         cfg, t2 = config.domain('boat')
         s = world.state(cfg, t2, run)
-        assert s['player']['running'] and s['ros']['running'] and s['course']['ready']
+        assert s['player']['running'] and s['ros']['running'] and s['course']['ready'] and s['stack'] == 'team'
+        assert '  stack:     team' in world.status_lines(s)
         assert '  current:   0.3 m/s toward 45 deg (--current; the scene default is 0.15 m/s toward 270 deg)' \
             in world.status_lines(s)
         # up refuses while either part runs (status first), and names the fix
@@ -360,7 +362,7 @@ def test_the_sim_path_needs_no_pyyaml(tmp_path):
     no_yaml = ('import sys; sys.modules["yaml"] = None; sys.path.insert(0, sys.argv.pop(1)); '
                'from crane.cli import main; sys.exit(main())')
     env = {k: v for k, v in os.environ.items() if k != 'PYTHONPATH'}
-    (tmp_path / 'dock').mkdir()                          # the astro stack, whose vessel profile is missing here
+    (tmp_path / 'dock').mkdir()                          # the team stack, whose robot profile is missing here
     env.update(SIM_UP_RUN=str(tmp_path / 'run'), HOME=str(tmp_path), HEAVY='none', CRANE_PLAYER=str(tmp_path / 'no'),
                ASTRO_DOCK=str(tmp_path / 'dock'))
     rc, out, err = _sh([sys.executable, '-c', no_yaml, str(ROOT), 'sim', 'status'], env)
@@ -393,12 +395,12 @@ def _crane_sim(env, *args):
 
 
 def test_restart_keeps_the_other_parts_and_updates_the_state(world_env, monkeypatch):
-    """nav kills only the recipe's nav nodes in the container and relaunches only:=navigation with the same overrides
+    """nav kills only the recipe's nav nodes in the container and relaunches the navigation layer alone
     and the current state path; ros re-runs the identical docker run, player the identical argv, each keeping the
     others; refusals and bounded waits exit 2, 1 and 75."""
     stub, run, env = world_env['stub'], world_env['run'], dict(world_env['env'])
     _exe(stub / 'bin' / 'docker', RESTART_DOCKER)
-    env.update(ROS_DOMAIN_ID=str(world_env['domain']), ASTRO_STATE=f"{env['HOME']}/.config/mhseals/sim.yaml")
+    env.update(ROS_DOMAIN_ID=str(world_env['domain']), ASTRO_STATE=f"{env['HOME']}/.config/team/sim.yaml")
     assert _crane_sim(env, 'restart', 'nav')[0] == 2                      # nothing running
     assert _crane_sim(env, 'up', '--headless')[0] == 0
     log = stub / 'docker.log'
@@ -413,8 +415,8 @@ def test_restart_keeps_the_other_parts_and_updates_the_state(world_env, monkeypa
     assert kinds[0] == 'pkill' and 'pgrep' in kinds and kinds.index('ros2 launch') > kinds.index('pgrep')
     assert '-TERM -f -- __node:=(controller_server|' in execs[0] and 'lifecycle_manager_navigation' in execs[0]
     start = next(l for l in execs if 'ros2 launch' in l)
-    assert start.startswith('exec -d -e ASTRO_STATE=/home/roboboat/.config/mhseals/sim.yaml ')
-    assert 'ros2 launch mhseals_nav device.launch.py device:=sim only:=navigation overrides:=' in start
+    assert start.startswith('exec -d -e ASTRO_STATE=/home/robot/.config/team/sim.yaml ')
+    assert 'ros2 launch team_nav bringup.launch.py layers:=navigation role:=boat_computer robot:=sim deps:=false' in start
     assert (run / 'player.pid').read_text() == pid and 'nav ' in (run / 'restarted').read_text()
     assert 'restarted: nav ' in _crane_sim(env, 'status')[1]
 
@@ -574,8 +576,8 @@ esac
 
 
 def test_t1_up_status_check_and_down_with_the_odom_modes(world_env, monkeypatch, capsys):
-    """up --tier T1 runs the node beside device:=sim in the one container (no player), with the odom mode's
-    overrides, the course from the generator or the committed truth; status shows the tier, check reads the node,
+    """up --tier T1 runs the node beside the stack's launch in the one container (no player), with the odom mode's
+    layers, the course from the generator or the committed truth; status shows the tier, check reads the node,
     restart player refuses and down clears the tier."""
     from domains.boat import coursegen
     stub, run = world_env['stub'], world_env['run']
@@ -591,10 +593,9 @@ def test_t1_up_status_check_and_down_with_the_odom_modes(world_env, monkeypatch,
         docker = (stub / 'docker_run.argv').read_text().splitlines()
         command = docker[-1]
         assert command.startswith(f'python3 /opt/crane_t1/t1node.py {run}/t1.json >{run}/t1.log 2>&1 & exec ros2 '
-                                  'launch mhseals_nav device.launch.py device:=sim overrides:=')
-        overrides = json.loads(command.split("overrides:='", 1)[1].split("'", 1)[0])
-        off = {'perception', 'sim_bridge'} | ({'localization'} if odom == 'truth' else set())
-        assert overrides == {'parts': {p: {'enabled': False} for p in off}}
+                                  'launch team_nav bringup.launch.py ')
+        assert _args(_launch_words(command))['layers'] == ('mapping,navigation' if odom == 'truth' else
+                                                           'localization,mapping,navigation')
         assert f'{ROOT}/crane/sim/t1node.py:/opt/crane_t1/t1node.py:ro' in docker
         assert f'{ROOT}/Tools/Characterization:/opt/crane_t1/plant:ro' in docker
         node = json.loads((run / 't1.json').read_text())
@@ -624,8 +625,7 @@ def test_t1_up_status_check_and_down_with_the_odom_modes(world_env, monkeypatch,
         assert node['current'] == [0.0, 0.0] and '  course:    none (pool)' in out
         assert node['course_source'] == 'pool' and set(node['lever']) == {'gps', 'imu', 'lidar'}
         assert node['world']['lidar']['topic'] == '/points' and not (run / 'course_truth.json').exists()
-        assert json.loads((stub / 'docker_run.argv').read_text().splitlines()[-1].split("overrides:='", 1)[1]
-                          .split("'", 1)[0])['parts']['perception'] == {'enabled': False}
+        assert _args(_launch_words((stub / 'docker_run.argv').read_text().splitlines()[-1])) == T1_TRUTH
         assert sim.main(['down']) == 0 and not (run / 'world').exists()
         capsys.readouterr()
     assert sim.main(['up', '--tier', 'T1', '--world', 'pool', '--dry-run']) == 0
@@ -668,28 +668,37 @@ esac
 """
 
 
+def _launch_words(line):
+    """The ros2 launch ARGS of a logged command line, up to its log redirect."""
+    return shlex.split(line.split('ros2 launch ', 1)[1].split(' >', 1)[0])
+
+
+def _args(words):
+    return dict(w.split(':=', 1) for w in words if ':=' in w)
+
+
 def _nav_launches(stub):
-    """The overrides JSON of each nav relaunch (docker exec ... only:=navigation) in the stub's log."""
-    lines = [l for l in (stub / 'docker.log').read_text().splitlines() if 'only:=navigation' in l]
-    return [json.loads(l.split("overrides:='", 1)[1].split("'", 1)[0]) for l in lines]
+    """The launch arguments of each nav relaunch (docker exec ... layers:=navigation) in the stub's log."""
+    return [_args(_launch_words(l)) for l in (stub / 'docker.log').read_text().splitlines()
+            if 'layers:=navigation ' in l]
 
 
 def _first_launch(stub, name):
-    command = (stub / f'docker_run.{name}.argv').read_text().splitlines()[-1]
-    return json.loads(command.split("overrides:='", 1)[1].split("'", 1)[0])
+    return _args(_launch_words((stub / f'docker_run.{name}.argv').read_text().splitlines()[-1]))
 
 
-T1_OFF = {p: {'enabled': False} for p in ('perception', 'sim_bridge', 'localization')}
+T1_TRUTH = {'layers': 'mapping,navigation', 'role': 'boat_computer', 'robot': 'sim', 'deps': 'false'}
+NAV = {**T1_TRUTH, 'layers': 'navigation'}
 
 
-def test_restart_nav_merges_args_into_the_running_worlds_own_overrides(world_env, capsys):
-    """NAME:=VALUE on restart nav goes under parts.navigation.args on top of what up launched with: a T1 world keeps
-    its disabled parts, a T2 world its sim_bridge port; up --nav saves them for a bare restart, new ones replace,
-    a bad word or a host path the container cannot see is refused before anything stops."""
+def test_restart_nav_relaunches_the_navigation_layer_with_the_args(world_env, capsys):
+    """NAME:=VALUE words go after the stack's launch: up --nav on the first launch, restart nav on the navigation
+    layer's start; up --nav saves them for a bare restart, new ones replace, a bad word or a host path the
+    container cannot see is refused before anything stops."""
     stub, run, tmp = world_env['stub'], world_env['run'], world_env['tmp']
     _exe(stub / 'bin' / 'docker', PARALLEL_DOCKER)
     assert sim.main(['up', '--tier', 'T1', '--world', 'pool', '--odom', 'truth', '--nav', 'preset:=pool']) == 0
-    assert _first_launch(stub, 'sim_up_ros')['parts']['navigation'] == {'args': {'preset': 'pool'}}
+    assert _first_launch(stub, 'sim_up_ros') == {**T1_TRUTH, 'preset': 'pool'}
     assert 'nav args:  preset:=pool' in capsys.readouterr().out
     assert json.loads((run / 'nav.args').read_text()) == {'preset': 'pool'}
 
@@ -698,13 +707,8 @@ def test_restart_nav_merges_args_into_the_running_worlds_own_overrides(world_env
     dock = world_env['tmp'] / 'dock'
     assert sim.main(['restart', 'nav', '--nav-args', f'preset:=pool params_file:={dock}/v.yaml']) == 0
     capsys.readouterr()
-    again, lake, mixed = _nav_launches(stub)
-    for doc in (again, lake, mixed):
-        assert {k: v for k, v in doc['parts'].items() if k != 'navigation'} == T1_OFF
-    assert again['parts']['navigation']['args'] == {'preset': 'pool'}
-    assert lake['parts']['navigation']['args'] == {'preset': 'lake'}
-    assert mixed['parts']['navigation']['args'] == {'preset': 'pool',
-                                                    'params_file': '/home/roboboat/roboboat_ws/v.yaml'}
+    assert _nav_launches(stub) == [{**NAV, 'preset': 'pool'}, {**NAV, 'preset': 'lake'},
+                                   {**NAV, 'preset': 'pool', 'params_file': '/home/robot/ws/v.yaml'}]
     n = len(_nav_launches(stub))
     execs = (stub / 'docker.log').read_text().count('exec ')
     assert sim.main(['restart', 'nav', 'preset']) == 2
@@ -718,27 +722,25 @@ def test_restart_nav_merges_args_into_the_running_worlds_own_overrides(world_env
     assert sim.main(['status']) == 0 and 'nav args:  preset:=pool' in capsys.readouterr().out
     assert sim.main(['down']) == 0 and not (run / 'nav.args').exists()
 
-    # T2: the sim_bridge port stays
-    assert sim.main(['up', '--headless']) == 0
+    # T2: the first launch carries the endpoint port, the nav relaunch the navigation layer alone
+    assert sim.main(['up', '--headless', '--nav', 'preset:=lake']) == 0
+    assert _first_launch(stub, 'sim_up_ros')['ros_port'] == str(10000 + world_env['domain'])
+    assert _first_launch(stub, 'sim_up_ros')['preset'] == 'lake'
     assert sim.main(['restart', 'nav', 'preset:=pool']) == 0, capsys.readouterr()
-    parts = _nav_launches(stub)[-1]['parts']
-    assert parts['sim_bridge']['args']['ros_port'] == str(10000 + world_env['domain'])
-    assert parts['navigation']['args'] == {'preset': 'pool'}
+    assert _nav_launches(stub)[-1] == {**NAV, 'preset': 'pool'}
     assert sim.main(['down']) == 0
 
 
 def test_restart_ros_relaunches_with_the_latest_nav_args(world_env, capsys):
-    """up without nav args, restart nav preset:=pool, restart ros: the new docker run carries the preset and keeps
-    T1's disabled parts."""
+    """up without nav args, restart nav preset:=pool, restart ros: the new docker run carries the preset after T1's
+    launch."""
     stub = world_env['stub']
     _exe(stub / 'bin' / 'docker', PARALLEL_DOCKER)
     assert sim.main(['up', '--tier', 'T1', '--world', 'pool', '--odom', 'truth']) == 0
-    assert 'navigation' not in _first_launch(stub, 'sim_up_ros')['parts']
+    assert _first_launch(stub, 'sim_up_ros') == T1_TRUTH
     assert sim.main(['restart', 'nav', 'preset:=pool']) == 0
     assert sim.main(['restart', 'ros']) == 0, capsys.readouterr()
-    parts = _first_launch(stub, 'sim_up_ros')['parts']
-    assert parts['navigation'] == {'args': {'preset': 'pool'}}
-    assert {k: v for k, v in parts.items() if k != 'navigation'} == T1_OFF
+    assert _first_launch(stub, 'sim_up_ros') == {**T1_TRUTH, 'preset': 'pool'}
     command = (stub / 'docker_run.sim_up_ros.argv').read_text().splitlines()[-1]
     assert command.startswith('python3 /opt/crane_t1/t1node.py') and command.endswith('/ros.log 2>&1')
     assert sim.main(['down']) == 0
@@ -886,10 +888,10 @@ def test_up_clears_a_world_whose_player_exited(world_env):
 
 
 @pytest.mark.parametrize('stack, discovery, want', [
-    ('astro', None, ['ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST', 'ASTRO_ROBOT=sim']),
+    ('team', None, ['ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST', 'ASTRO_ROBOT=sim']),
     ('bridge', None, ['ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST']),          # no robot_env: no robot name
-    ('astro', 'SUBNET', ['ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET', 'ASTRO_ROBOT=sim']),
-    ('astro', 'none', ['ASTRO_ROBOT=sim'])])
+    ('team', 'SUBNET', ['ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET', 'ASTRO_ROBOT=sim']),
+    ('team', 'none', ['ASTRO_ROBOT=sim'])])
 def test_the_ros_container_gets_loopback_discovery_and_the_stacks_robot_env(stack, discovery, want, tmp_path,
                                                                             monkeypatch):
     t2 = stacks.apply(player.load_domain('boat'), stack)['tiers']['T2']

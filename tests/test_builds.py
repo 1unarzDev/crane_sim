@@ -171,33 +171,35 @@ def test_deploy_over_the_local_transport_to_a_bare_host_and_to_a_git_checkout(tm
     assert [p.name for p in (other / 'crane_ml').iterdir()] == ['notes.txt']
 
 
-def test_deploy_refuses_robot_computers_from_astros_registry_and_by_name_without_it(tmp_path, home):
+def test_deploy_refuses_robot_computers_by_the_host_registrys_roles(tmp_path, home):
     from crane import deploy
     reg = tmp_path / 'profiles'
-    (reg / 'vessel').mkdir(parents=True)
-    (reg / 'vessel' / 'devices.yaml').write_text(
+    (reg / 'robot').mkdir(parents=True)
+    (reg / 'robot' / 'devices.yaml').write_text(
         'hosts:\n'
         '  hull-brain: {roles: [boat_computer], user: r}\n'
         '  shore: {roles: [operator, gateway], address: $SHORE_IP}   # the station: allowed\n'
         '  eyes: {roles: [camera_host], address: 10.0.0.7}\n')
-    (reg / 'vessel' / 'network.env').write_text('SHORE_IP=10.0.0.2\n')
+    (reg / 'robot' / 'network.env').write_text('SHORE_IP=10.0.0.2\n')
     (reg / 'sim').mkdir()
     (reg / 'sim' / 'devices.yaml').write_text('hosts:\n  localhost: {roles: [boat_computer, operator]}\n')
-    env = {**_env(home, tmp_path / 'no-releases'), 'ASTRO_PROFILES': str(reg)}
+    settings = tmp_path / 'crane.yaml'
+    settings.write_text(f'host_registry: {{path: {reg}, robot_roles: [boat_computer, camera_host], '
+                        'allowed_roles: [operator]}\n')
+    env = {**_env(home, tmp_path / 'no-releases'), 'CRANE_CONFIG': str(settings)}
 
     # refused before anything runs (no ssh): one line naming the fix
     for host in ('hull-brain', 'r@hull-brain', '10.0.0.7'):
         out = _crane(env, 'deploy', host, '--dry-run')
         name = host.rsplit('@', 1)[-1]
-        assert (out.returncode, out.stderr) == (
-            2, f'crane deploy: {name} is a robot computer; robot code goes through `astro hot`\n'), host
+        assert (out.returncode, out.stderr) == (2, f'crane deploy: {deploy.ROBOT_REFUSAL.format(host=name)}\n'), host
     # the station (by name or its $KEY address) and a host the registry does not list are allowed
-    cfg = deploy.guard_config()
+    cfg = {'path': str(reg), 'robot_roles': ['boat_computer', 'camera_host'], 'allowed_roles': ['operator']}
     for host in ('shore', 'me@10.0.0.2', 'localhost', 'innovation', 'spare-jetson', 'local:/tmp/h'):   # roles only
-        assert deploy.robot_guard(host, cfg, {'ASTRO_PROFILES': str(reg)}) == (None, []), host
-    # no registry: a warning, never a refusal (the decision is by registry role only)
-    gone = {'ASTRO_PROFILES': str(tmp_path / 'missing')}
-    refusal, warnings = deploy.robot_guard('hull-odroid', cfg, gone)
+        assert deploy.robot_guard(host, cfg) == (None, []), host
+    # no registry named: nothing is refused; an unreadable one: a warning, never a refusal
+    assert deploy.guard_config() == {} and deploy.robot_guard('hull-brain') == (None, [])
+    refusal, warnings = deploy.robot_guard('hull-brain', {**cfg, 'path': str(tmp_path / 'missing')})
     assert refusal is None and len(warnings) == 1 and 'not checked for a robot role' in warnings[0]
 
 
@@ -237,15 +239,15 @@ def test_crafted_tarballs_and_mismatched_release_players_are_refused(tmp_path):
 
 def test_setup_plans_without_asking_or_writing(tmp_path, home):
     env = _env(home, tmp_path / 'no-releases')
-    proc = _crane(env, 'setup', '--yes', '--dry-run', '--json', '--components', 'fast,player,astro',
+    proc = _crane(env, 'setup', '--yes', '--dry-run', '--json', '--components', 'fast,player,stack',
                   '--domains', 'boat')
     assert proc.returncode == 0, proc.stderr
     doc = json.loads(proc.stdout)
-    assert doc['components'] == ['core', 'fast', 'player', 'astro'] and doc['domains'] == ['boat']
+    assert doc['components'] == ['core', 'fast', 'player', 'stack'] and doc['domains'] == ['boat']
     steps = {s['step']: s for s in doc['steps']}
     assert steps['install']['argv'][-1] == 'core,fast' and '--yes' in steps['install']['argv']
     assert steps['player']['argv'][-2:] == ['update', '--player-only']
-    assert set(steps) >= {'astro', 'save', 'doctor'} and doc['total_mb'] > 0
+    assert set(steps) >= {'stack', 'save', 'doctor'} and doc['total_mb'] > 0
     assert not (home / '.config').exists() and not (home / '.local').exists()
     bad = _crane(env, 'setup', '--yes', '--components', 'core,astro-images')
     assert bad.returncode == 2 and 'unknown component' in bad.stderr

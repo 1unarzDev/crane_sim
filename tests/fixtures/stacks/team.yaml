@@ -1,0 +1,57 @@
+# A team's stack as a team ships one (crane/sim/stacks.py): the fixture the sim tests run a team stack with.
+# Its host tooling's env names are the ones its tests export.
+about: "a team's software in its own container"
+domains: [boat]
+T2:
+  robot: sim                                  # the astro robot profile whose network.env names ROS_DOMAIN_ID
+  host:
+    dock: {env: ASTRO_DOCK, default: '~/dock'}
+    profiles: {env: ASTRO_PROFILES, file: {env: ASTRO_PROFILES_CONFIG, default: '~/.config/astro/profiles.env',
+                                           key: ASTRO_PROFILES}, default: '{dock}/profiles'}
+    robot_env: ASTRO_ROBOT
+    vessel_env: ASTRO_VESSEL                  # astro's old name for robot_env: trusted too, never passed in
+    heavy: '{dock}/.handoff/tools/heavy'      # the guard when crane's bin/heavy is missing
+    up: astro sim up
+  state: {env: ASTRO_STATE, default: '~/.config/team/hardware_sim.yaml'}
+  teleop:
+    topic: /cmd_vel/manual_velocity
+    kind: velocity
+    state: {topic: /command_mux/state, field: input, driving: manual, held: [hold, rc]}
+  ros:
+    launch: team_nav bringup.launch.py layers:=sensors,localization,perception,navigation,mapping role:=boat_computer,camera_host robot:=sim deps:=false ros_port:={port}
+    container: sim_up_ros
+    label: sim_up=1
+    ip: 127.0.0.1
+    port_base: 10000                          # the ROS-TCP endpoint: port_base + ROS_DOMAIN_ID
+    endpoint_s: 60
+    ready_nodes: [ekf_local, rtabmap, bt_navigator]
+    ready_s: 120                              # crane sim restart ros: how long to wait for ready_nodes
+    restart:
+      nav:
+        match: '__node:=(controller_server|planner_server|behavior_server|bt_navigator|waypoint_follower|velocity_smoother|lifecycle_manager_navigation)( |$)'
+        stop: ['pkill -TERM -f -- {match}']
+        alive: 'pgrep -f -- {match}'              # exit 0 while any is left
+        kill: ['pkill -KILL -f -- {match}']
+        stop_s: 20                                # TERM, then this long, then KILL; then the same again
+        start: ['ros2 launch team_nav bringup.launch.py layers:=navigation role:=boat_computer robot:=sim deps:=false{args}']
+        ready: {nodes: [bt_navigator], state: 'ros2 lifecycle get /{node}', expect: active}
+        ready_s: 90
+    image: {env: ASTRO_IMAGE, compose: .devcontainer/docker-compose.yml}
+    user: robot
+    home: /home/robot
+    workspace: /home/robot/ws
+    state_env: [ASTRO_STATE, TEAM_STATE]
+    env: ['ROS_WS={ws}', 'BASH_ENV={ws}/.devcontainer/dev.bashrc',
+          'FASTRTPS_DEFAULT_PROFILES_FILE={ws}/config/fastdds.xml', 'FASTDDS_DEFAULT_PROFILES_FILE={ws}/config/fastdds.xml']
+    mounts: ['{dock}:{ws}', '{run}:{run}', '{home}/.config/team:/home/robot/.config/team',
+             '{home}/.config/astro:/home/robot/.config/astro']
+    dirs: ['{home}/.config/team', '{home}/.config/astro', '{dock}/bags/sim']
+  next_up: ['astro on sim', 'astro up drive',
+            'astro rec start ... ; astro test ... ; astro trial ...   (astro sim down when done)']
+  next_down: ['astro sim up']
+T1:
+  ros:
+    launch:
+      sensors: team_nav bringup.launch.py layers:=localization,mapping,navigation role:=boat_computer robot:=sim deps:=false
+      truth: team_nav bringup.launch.py layers:=mapping,navigation role:=boat_computer robot:=sim deps:=false
+    ready_nodes: {sensors: [ekf_local, bt_navigator], truth: [bt_navigator]}

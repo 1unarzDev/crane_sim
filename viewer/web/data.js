@@ -1,6 +1,6 @@
 // data.js: where runs come from. One page, two sources with the same feed routes (replay.ts):
 //   local  `python -m viewer serve` adds /v1/viewer/index (runs, studies, tier pairs) and judge reports
-//   feed   the dashboard at crane.lunarz.dev: runs, courses, ghosts and fleets only
+//   feed   a coordinator's dashboard: runs, courses, ghosts and fleets only
 // A run becomes {id, header, tier, arm, seed, study, track{t,x,y,yaw,v}, events, layers, outline, t0, zero, channels},
 // with every time on the run's clock from its task_started (or its first pose). Events keep the lane the server
 // gave them (crane.run/1 records: the domain's lanes, `log` for log lines), else one from their kind.

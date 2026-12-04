@@ -72,12 +72,12 @@ def config(path=CONFIG):
         c = yaml.safe_load(path.read_text()) or {}
     except (OSError, yaml.YAMLError) as e:
         raise SystemExit(f'heavy: cannot read {path}: {getattr(e, "strerror", None) or e}')
-    # Host capacity (e.g. sim_slots on a big machine) lives outside the repo: ~/.config/crane/heavy.yaml (else the
-    # older ~/.config/mhseals_agents/heavy.yaml), or HEAVY_LOCAL_CONFIG ('' disables it, as the tests do).
+    # Host capacity (e.g. sim_slots on a big machine) lives outside the repo: ~/.config/crane/heavy.yaml, or
+    # HEAVY_LOCAL_CONFIG ('' disables it, as the tests do).
     local = os.environ.get('HEAVY_LOCAL_CONFIG')
     if local is None:
-        local = next((str(p) for p in (Path.home() / '.config' / 'crane' / 'heavy.yaml',
-                                       Path.home() / '.config' / 'mhseals_agents' / 'heavy.yaml') if p.is_file()), '')
+        p = Path.home() / '.config' / 'crane' / 'heavy.yaml'
+        local = str(p) if p.is_file() else ''
     if local and path == CONFIG and Path(local).is_file():
         over = yaml.safe_load(Path(local).read_text()) or {}
         unknown = [k for k in over if k not in KEYS]

@@ -43,7 +43,7 @@ card.predict_set(x0, t, u, horizon_s=5.0, alpha=0.1)   # conformal radius from t
 ```
 
 CLI: `python3 -m plantcard show [REF]`, `python3 -m plantcard export unity|nlc|control|fastsim [REF]`,
-`python3 -m plantcard.marine.build --repo` (refit; ~2 min on one core).
+`python3 -m plantcard.marine.build --trials DIR --repo` (refit; ~2 min on one core).
 
 Fast tier: a vehicle spec `{ref: plantcard.marine.fastsim_plant:CardPlant, gain: 1.5, card: roboboat/blastoise@candidate, seed: 3}`.
 

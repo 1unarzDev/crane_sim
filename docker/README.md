@@ -6,11 +6,11 @@ docker run --rm crane:core-test python -c 'import crane_backends.fastsim, fastsi
 docker run --rm crane:core-test crane --help
 ```
 
-| Image | File | Holds | Size |
+| Image (IMAGE: `config/release.yaml`) | File | Holds | Size |
 |---|---|---|---|
-| `lunarzdev/crane:core-<sha>` | `Dockerfile.core` | python:3.12-slim, crane core (numpy, pyyaml) editable at `/opt/crane_ml`, ssh, rsync, git, curl, procps, zstd | 116 MB compressed, 336 MB unpacked |
-| `lunarzdev/crane:gpu-<sha>` | `Dockerfile.gpu` | the same plus jax[cuda12] and numba (CUDA 12 from pip wheels; the box's driver is enough) | 3.5 GB compressed (limit 4 GB) |
-| `lunarzdev/crane:sim-<sha>` | `Dockerfile.sim` | core plus the release player at `/opt/crane-player/current` (`CRANE_PLAYER`), xvfb, Mesa Vulkan/GL | 0.38 GB compressed, 1.5 GB unpacked |
+| `IMAGE:core-<sha>` | `Dockerfile.core` | python:3.12-slim, crane core (numpy, pyyaml) editable at `/opt/crane_ml`, ssh, rsync, git, curl, procps, zstd | 116 MB compressed, 336 MB unpacked |
+| `IMAGE:gpu-<sha>` | `Dockerfile.gpu` | the same plus jax[cuda12] and numba (CUDA 12 from pip wheels; the box's driver is enough) | 3.5 GB compressed (limit 4 GB) |
+| `IMAGE:sim-<sha>` | `Dockerfile.sim` | core plus the release player at `/opt/crane-player/current` (`CRANE_PLAYER`), xvfb, Mesa Vulkan/GL | 0.38 GB compressed, 1.5 GB unpacked |
 
 Tags are pinned to the commit (`KIND-<sha>`), never `:latest`. `.github/workflows/images.yml` builds, smoke-tests
 (`docker/smoke.sh KIND IMAGE`), pushes `KIND-next`, promotes it to `KIND-<sha>` and rotates old pins

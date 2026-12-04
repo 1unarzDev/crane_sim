@@ -13,7 +13,7 @@ import textwrap
 from crane import commands as reg
 from crane import output, paths
 
-TOP = 'crane: simulators and experiments for our robots (boat, sub, drones, modular).'
+TOP = 'crane: simulators and experiments for robots (boat, sub, drones, modular).'
 
 GLOSSARY = (
     ('tier', 'how detailed a simulation is. T0 abstract (no physics) and T1 dynamic (physics) are the light '
@@ -47,6 +47,11 @@ EXIT_CODES = ('exit codes: 0 ok, 1 something failed (a FAIL verdict too), 2 a mi
 TOP_EXAMPLES = '\n'.join(['examples:', *(f'  {cmd:<56}{what}' for cmd, what in EXAMPLES), '', EXIT_CODES])
 
 FLAG_PARAMS, FLAG_OF, params_of = reg.FLAG_PARAMS, reg.FLAG_OF, reg.params_of
+
+
+def _repo():
+    from crane.update import published
+    return published('repo') or 'REPO_URL'
 
 
 def first_sentence(text):
@@ -322,7 +327,7 @@ def main(argv=None):
         return output.USAGE
     if command.noun in CHECKOUT_ONLY and not paths.IS_CHECKOUT:
         return output.Output().fail(' '.join(command.words), 'needs a source checkout (this is a release install)',
-                                    'git clone https://github.com/1unarzDev/crane_sim && cd crane_sim && ./install.sh',
+                                    f'git clone {_repo()} && cd {_repo().rsplit("/", 1)[-1]} && ./install.sh',
                                     output.USAGE)
     words = len(command.words)
     rest = argv[words:]

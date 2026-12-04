@@ -5,7 +5,7 @@ name: Release
 # sha256, bytes, unpacked_bytes}}, player (Linux), wheel, sdist}). The player comes from the Player workflow's artifact for the tag (the self-hosted Unity runner builds
 # it), so this runs when that run finishes; dispatch it with a tag to (re)make a release. The tag must equal
 # pyproject's version, and the player must have been built from the tag's commit with the project's Unity.
-# Then images.yml builds lunarzdev/crane:sim-<sha> from the released player.
+# Then images.yml builds IMAGE:sim-<sha> (config/release.yaml) from the released player.
 on:
   workflow_run:
     workflows: [Player]

@@ -6,9 +6,9 @@ them with the tools install.sh and crane update use, then run crane doctor.
     crane setup --yes --dry-run --json                       # the detected machine and the plan, nothing installed
 
 The pip extras go through `install.sh --yes --no-clone --components ...` (the one installer); the player through
-`crane update --player-only` (the release player, sha256 checked, into the player store). `astro` only checks the
-astro integration: setup never builds astro images or workspaces, astro owns those. The choices are saved to
-~/.config/crane/setup.json.
+`crane update --player-only` (the release player, sha256 checked, into the player store). `stack` only checks the
+team stacks on the stack path (crane/sim/stacks.py): setup never builds a team's images or workspaces, the team owns
+those. The choices are saved to ~/.config/crane/setup.json.
 """
 
 import json
@@ -28,14 +28,14 @@ COMPONENTS = {
     'field': ('mcap: field data import', 20, 0.2),
     'data': ('pyarrow: parquet datasets', 150, 0.5),
     'player': ('the T2 Unity player from the release (crane sim)', 450, 1),
-    'astro': ('check the astro integration (read-only; astro owns its images)', 0, 0),
+    'stack': ("check the team stacks on the stack path (read-only; a team owns its images)", 0, 0),
 }
 EXTRAS = ('fast', 'gpu', 'view', 'field', 'data')
 
 
 def defaults(m):
     """The components this machine wants: core; fast on 4+ cores; gpu with an NVIDIA driver; view and player with a
-    display; player and astro with astro_dock."""
+    display; player and stack with a team stack on the stack path."""
     want = ['core']
     if m['cores'] >= 4:
         want.append('fast')
@@ -43,10 +43,10 @@ def defaults(m):
         want.append('gpu')
     if m['display']:
         want.append('view')
-    if m['display'] or m['astro_dock']:
+    if m['display'] or m['stacks']:
         want.append('player')
-    if m['astro_dock']:
-        want.append('astro')
+    if m['stacks']:
+        want.append('stack')
     return want
 
 
@@ -97,45 +97,36 @@ def plan(components, chosen_domains, m):
     if 'player' in components:
         steps.append(('player', 'the release player into ~/.local/share/crane/player (current + prev)',
                       [str(paths.ROOT / 'bin' / 'crane'), 'update', '--player-only']))
-    if 'astro' in components:
-        steps.append(('astro', 'check the astro integration (read-only)', None))
+    if 'stack' in components:
+        steps.append(('stack', 'check the team stacks (read-only)', None))
     steps.append(('save', f'{paths.USER_CONFIG / "setup.json"}: components and domains', None))
     steps.append(('doctor', 'crane doctor', None))
     return steps
 
 
-def astro_checks(chosen_domains):
-    """[(name, state, detail)] of each chosen domain's T2 host tooling: its checkout, its robot profile, whether
-    the profile's sim backend is crane, and whether it loads crane's help.yaml. Reads only."""
+def stack_checks(chosen_domains):
+    """[(name, state, detail)] of each team stack serving a chosen domain: its host checkout and its robot profile
+    (when it names them). Reads only."""
     from crane.player import ConfigError, load_domain
-    from crane.sim import config
+    from crane.sim import config, stacks
     rows = []
     for d in chosen_domains:
         try:
-            from crane.sim import stacks
-            t2 = (stacks.apply(load_domain(d), 'astro').get('tiers') or {}).get('T2') or {}
+            cfg = load_domain(d)
         except ConfigError:
             continue
-        if not t2.get('host'):
-            continue
-        dock, root = config.dock(t2), config.profiles_root(t2)
-        if not dock or not dock.is_dir():
-            rows.append((f'{d}: host', 'missing', f'no {dock}: clone it (astro owns its setup)'))
-            continue
-        profile = (root / config.robot(t2) / 'profile.yaml') if root else None
-        if not profile or not profile.is_file():
-            rows.append((f'{d}: profile', 'missing', f'no {profile}'))
-            continue
-        text = profile.read_text()
-        sim = next((ln.split(':', 1)[1].split('#')[0].strip() for ln in text.splitlines()
-                    if ln.strip().startswith('sim:')), '')
-        rows.append((f'{d}: sim backend', 'ok' if 'bin/crane sim' in sim else 'warn',
-                     f'{profile}: sim: {sim or "none"}' + ('' if 'bin/crane sim' in sim else
-                                                          ' (want ${CRANE_DIR:-~/crane_ml}/bin/crane sim)')))
-        helped = 'help.yaml' in text and 'crane' in text.split('help', 1)[-1][:200]
-        rows.append((f'{d}: help', 'ok' if helped else 'off', 'astro help crane' if helped else
-                     "astro does not load crane's help.yaml yet (an astro.help hook on astro's side)"))
-    return rows or [('astro', 'off', 'no chosen domain names T2 host tooling')]
+        for name in stacks.team(cfg):
+            t2 = (stacks.apply(cfg, name).get('tiers') or {}).get('T2') or {}
+            dock, root = config.dock(t2), config.profiles_root(t2)
+            if dock and not dock.is_dir():
+                rows.append((f'{d}: {name}', 'missing', f'no {dock}: clone it (the team owns its setup)'))
+                continue
+            profile = (root / config.robot(t2)) if root else None
+            if profile and not profile.is_dir():
+                rows.append((f'{d}: {name}', 'missing', f'no robot profile {profile}'))
+                continue
+            rows.append((f'{d}: {name}', 'ok', str(stacks.files()[name])))
+    return rows or [('stack', 'off', 'no team stack on the stack path serves the chosen domains')]
 
 
 def _ask(m, comp_default, dom_all):
@@ -168,7 +159,7 @@ def _split(text):
 
 
 def _show_machine(out, m):
-    rows = [(k, m[k] or 'none') for k in ('os', 'python', 'cores', 'cpus', 'memory', 'disk', 'gpu', 'docker', 'astro_dock',
+    rows = [(k, m[k] or 'none') for k in ('os', 'python', 'cores', 'cpus', 'memory', 'disk', 'gpu', 'docker', 'stacks',
                                           'unity', 'display', 'checkout')]
     try:
         if out.json or out.quiet or not sys.stdout.isatty():
@@ -249,8 +240,8 @@ def main(args):
             if proc.returncode:
                 out.doc({**doc, 'ok': False, 'results': results})
                 return out.fail('setup', f'{step} exited {proc.returncode}', ' '.join(argv))
-        elif step == 'astro':
-            rows = astro_checks(doms)
+        elif step == 'stack':
+            rows = stack_checks(doms)
             results.append({'step': step, 'checks': [dict(zip(('name', 'state', 'detail'), r)) for r in rows]})
             out.table(rows)
         elif step == 'save':

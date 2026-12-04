@@ -3,7 +3,7 @@
     python3 -m plantcard show   [REF] [--json]        summary of a card (default roboboat/blastoise@HEAD)
     python3 -m plantcard export VIEW [REF] [--particle K] [--n N] [--out FILE]
                                                       VIEW: unity | nlc | control | fastsim
-    python3 -m plantcard.marine.build [--repo]        refit the RoboBoat card from the field trials
+    python3 -m plantcard.marine.build --trials DIR [--repo]   refit the RoboBoat card from the field trials
 """
 
 import argparse

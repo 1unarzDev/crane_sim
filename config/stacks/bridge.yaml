@@ -1,6 +1,7 @@
 # crane's own stack: the ROS-TCP endpoint the player talks to (T2), or the T1 node alone (T1). No robot software
 # runs: bring your own nodes (eval "$(crane sim env)", then ros2 run ...). Any domain; its stacks.bridge may add keys.
 # The image: docker build -t crane-bridge:jazzy docker/bridge (crane sim up says so when it is missing).
+about: "crane's own ROS-TCP endpoint; bring your own nodes"
 T2:
   robot: sim
   host: {}
@@ -25,4 +26,3 @@ T1:
   ros:
     command: wait                                 # the T1 node is the whole world
     ready_nodes: [crane_t1]
-    overrides: ''

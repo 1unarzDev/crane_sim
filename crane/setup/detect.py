@@ -39,6 +39,15 @@ def memory_gb():
     return None
 
 
+def stacks():
+    """The team stacks on the stack path, comma separated ('' when none)."""
+    from crane.sim import stacks as found
+    try:
+        return ', '.join(n for n, p in found.files().items() if p.parent != paths.CONFIG / 'stacks')
+    except ValueError:
+        return ''
+
+
 def gpu():
     """'NAME, driver X' of the first NVIDIA GPU, or ''."""
     if not shutil.which('nvidia-smi'):
@@ -84,7 +93,7 @@ def machine():
         'free_bytes': free,
         'gpu': gpu(),
         'docker': docker(),
-        'astro_dock': str(paths.ASTRO_DOCK) if (paths.ASTRO_DOCK / 'profiles').is_dir() else '',
+        'stacks': stacks(),
         'unity': unity_editor(),
         'display': display(),
         'checkout': str(paths.ROOT) if (paths.ROOT / '.git').exists() else '',

@@ -22,7 +22,7 @@ Four words choose everything:
 |---|---|---|
 | **sim** | a named recipe: domain, course, fidelity, and any other up setting | `config/sims/NAME.yaml`; your own in `~/.config/crane/sims/` (yours win by name) |
 | **fidelity** | `twin` (T1, no Unity), `low`, `high`, `eval` (T2 with the player's interactive-low, interactive-high, evaluation-high) | the domain's `fidelity:` ladder |
-| **stack** | the software beside the world: `astro` (the robot team's container), `bridge` (crane's ROS-TCP endpoint, bring your own nodes), `none` (the player alone) | the domain's `stacks:`, `config/stacks/bridge.yaml` |
+| **stack** | the software beside the world: a team's (its container, from the team's stack file), `bridge` (crane's ROS-TCP endpoint, bring your own nodes), `none` (the player alone) | the stack path, `config/stacks/bridge.yaml` |
 | **instance** | which parallel world: 0, 1 and up, or `auto` | `--instance`, `CRANE_SIM_INSTANCE` |
 
 - **Which sim.** The SIM word, else `CRANE_SIM`, else this machine's default, else the domain's defaults (today's
@@ -32,9 +32,8 @@ Four words choose everything:
   the flags. `crane sim show [SIM] [flags]` prints each value with where it came from.
 - **Expert overrides.** `--tier` and `--profile` beat the fidelity's. `--course NAME` (or `--env course:NAME`) picks
   the course version: `crane sim up --list env` lists them.
-- **Stack auto.** astro when its checkout (`ASTRO_DOCK`, else `~/astro_dock`) is here, else bridge. The bridge
-  image is `docker build -t crane-bridge:jazzy docker/bridge`, with the team's ROS-TCP endpoint fork at astro's
-  commit.
+- **Stack auto.** The first team stack on the stack path whose checkout is here, else bridge. The bridge image is
+  `docker build -t crane-bridge:jazzy docker/bridge`.
 
 A sim file:
 
@@ -57,8 +56,8 @@ Every boat sim pairs a plant with the corrections fitted beside it (the domain's
     boat's numbers in force the twin runs straight, as the boat did (`--cross surge=0 --cross sway=0`; a residual a
     watch run measured can be given instead).
 - **The robot side** gets the same corrections. `vessel_state:` names the boat's state file, and on up crane copies
-  its correction keys into the sim's own state file (`ASTRO_STATE`, astro's
-  `~/.config/mhseals/hardware_sim.yaml`):
+  its correction keys into the sim's own state file (the stack's `state`: its env when exported, else its
+  default; a stack without one pairs nothing):
   - the copied keys are `characterization`, `decoupling`, `decoupling_negative`, `reverse_thrust_ratio`, and the
     boat's controller entries;
   - wiring and the sim's own gains stay;
@@ -81,7 +80,7 @@ You never set one. The sim's ROS_DOMAIN_ID is astro's sim profile's (101), or `c
 0..101 on Linux. A domain that another robot profile names (blastoise's 42) is always refused, so a shell on the
 boat's robot (`astro crane …` on the operator laptop) cannot put the sim on the boat's network. The ROS side runs
 with `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` (`ros.discovery` changes it), so a sim on a robot's network stays on
-loopback. To connect, run `astro on sim` (the astro stack) or `eval "$(crane sim env)"` (any tool).
+loopback. To connect, use the team's host tooling (e.g. `astro on sim`) or `eval "$(crane sim env)"` (any tool).
 
 ### Running twice, people and scripts
 
@@ -110,7 +109,7 @@ In the window, WASD and Q/E drive the boat, 1-8 and V pick camera views, and F2 
 default). With assist on, the keys ask for a body velocity within the card's envelope, so the boat goes where you
 point it instead of crabbing or yawing from the twin's real asymmetries:
 
-- **Through the robot's stack**, when the sim's stack declares a `teleop` entry (the astro stack does: the topic,
+- **Through the robot's stack**, when the sim's stack declares a `teleop` entry (a team stack may: the topic,
   velocity or effort, and the state that shows which lane drives). The keys go to that topic and the team's own
   controller drives the boat; the player writes no thrust. This needs the stack's drive layer up with its velocity
   controller. If the state doesn't show the driving lane within 0.6 s, or there is no state at all, the keys fall
@@ -170,7 +169,8 @@ sim_up status
   mode:      headless
   vessel:    sim   ROS_DOMAIN_ID 101   endpoint 127.0.0.1:10101
   player:    running, pgid 41234 (/home/me/crane_ml/Builds/CRANE-Worker/CRANE.x86_64)
-  ros:       container sim_up_ros running (device.launch.py device:=sim)
+  ros:       container sim_up_ros running (bringup.launch.py layers:=sensors,…)
+  stack:     mhseals
   course:    ready (seed 3, truth /home/me/.cache/sim_up/course_truth.json)
   current:   0.15 m/s toward 270 deg (the scene default)
   logs:      ~/.cache/sim_up/player.log  ~/.cache/sim_up/player-stdout.log  ~/.cache/sim_up/ros.log
@@ -212,8 +212,8 @@ crane sim restart player     # the player again with the same argv; ROS stays
 
 - **nav** runs the domain's `tiers.T2.ros.restart.nav` recipe inside the ROS container: TERM the Nav2 nodes
   (matched by exact `__node:=NAME`), wait up to `stop_s` (20 s), KILL if needed, start
-  `ros2 launch mhseals_nav device.launch.py device:=sim only:=navigation` (the same device profile and overrides
-  as `up`, so the same navigation args), and wait up to `ready_s` (90 s) for `bt_navigator` to be `active`. It never
+  the recipe's `start` (the stack's navigation launch alone, with the nav arguments as `NAME:=VALUE` words), and
+  wait up to `ready_s` (90 s) for `bt_navigator` to be `active`. It never
   starts a second set while the first is alive. Goals in flight are lost.
 - **ros** waits up to 60 s for the endpoint and 120 s for the ready nodes. **player** waits up to `ready_s` of the
   course (300 s).
@@ -235,23 +235,38 @@ crane sim down
   flag bundle, `required_flag`, the course truth flag, the default current, the ready and plant markers, the ROS
   launch, container, image, mounts and ready nodes, and the `next:` lines. `env`, `robot` and `card` map the
   selectors to player flags. `crane/player.py` `resolve()` builds the player argv from them.
-- **Stacks:** `stacks.NAME.T2` and `stacks.NAME.T1` lay over `tiers.T2` and `tiers.T1.sim` (`crane/sim/stacks.py`).
-  boat's `stacks.astro` holds the ROS side below (container `sim_up_ros`, the mhseals launch, mounts, restart
-  recipe) and the host tooling; `config/stacks/bridge.yaml` holds crane's (container `crane_sim_ros`, one command:
-  the endpoint, or `wait` beside the T1 node). The running world's stack is in the state dir's `stack`.
-- **Host tooling** (`stacks.astro.T2.host`, for boat astro's):
-  - An exported `ROS_DOMAIN_ID` counts only when `robot_env` names the sim robot (boat: `ASTRO_ROBOT=sim`, as
-    `astro sim` exports it; `vessel_env`, the old key, is still read). A shell on a real robot exports that robot's
-    domain, so it is ignored. `robot_env` also goes into the ROS container as `ASTRO_ROBOT=sim` (the stack's
-    `robot`), so the host tooling inside resolves the sim robot.
-  - Otherwise the id comes from the robot profile's `network.env` under `profiles` (boat: `ASTRO_PROFILES`, else
-    the `ASTRO_PROFILES=` line of `~/.config/astro/profiles.env`, else `$ASTRO_DOCK/profiles`). With no profile set
-    on the machine it is `config/sim.yaml` `ros_domain_base` (101).
-  - A domain that any other robot profile names (blastoise: 42) is refused, instance offsets included.
-  - The envs in `ros.state_env` (boat: `ASTRO_STATE`, `MHSEALS_HARDWARE_CONFIG`) go into the ROS container
-    with a leading `$HOME` mapped to `ros.home`, so its Nav2 reads the sim state's `nav2_limits`.
+- **Stacks:** a stack file's `T2` and `T1` lay over `tiers.T2` and `tiers.T1.sim` (`crane/sim/stacks.py`), and the
+  domain's `stacks.NAME` may add keys over it. `config/stacks/bridge.yaml` is crane's (container `crane_sim_ros`, one
+  command: the endpoint, or `wait` beside the T1 node). The running world's stack is in the state dir's `stack`.
+- **Host tooling** (a team stack's `T2.host`):
+  - An exported `ROS_DOMAIN_ID` counts only when `robot_env` names the sim robot (`vessel_env`, the old key, is
+    still read). A shell on a real robot exports that robot's domain, so it is ignored. `robot_env` also goes into
+    the ROS container set to the stack's `robot`, so the host tooling inside resolves the sim robot.
+  - Otherwise the id comes from the robot profile's `network.env` under `profiles` (its env, else the `KEY=` line of
+    its file, else its default). With no profile set on the machine it is `config/sim.yaml` `ros_domain_base` (101).
+  - A domain that any other robot profile names is refused, instance offsets included.
+  - The envs in `ros.state_env` go into the ROS container with a leading `$HOME` mapped to `ros.home`, so its
+    nodes read the sim's state.
   - `dock` is the checkout the ROS container mounts; `heavy` the guard when crane's `bin/heavy` is missing; `up`
     the host's own command, named in fixes.
+
+### Plug in a team's stack
+
+A team ships one file, `NAME.yaml`, in its own repo and points crane at its folder: `CRANE_STACKS=DIR` (`:`
+separated), or once per machine in `~/.config/crane/crane.yaml`:
+
+```yaml
+stacks: [~/ws/src/team_pkg/config/crane]
+```
+
+`crane sim up --list stack` then offers `NAME`, and `auto` picks it when its `T2.host.dock` exists. The file holds
+`about`, `domains` (the domains it serves) and the `T2`/`T1` sections above: `ros.launch` (the `ros2 launch` ARGS;
+`{port}` is the endpoint port; nav arguments are appended), `container`, `image`, `user`, `home`, `workspace`,
+`env`, `mounts` (a nav argument's host path under a mount is passed as the container sees it), `dirs`,
+`ready_nodes`, `restart.nav` (`{match}`, `{args}`), `state` (the drive state file paired with the card), `teleop`
+(the window keys' topic, kind and mux state), `host` and `next_up`/`next_down`. `T1.ros.launch` and
+`T1.ros.ready_nodes` may be keyed by odom mode (`sensors`, `truth`). tests/fixtures/stacks/team.yaml is a complete
+example.
 - **Environment:** `SIM_UP_ROBOT` (`SIM_UP_VESSEL`, its old name), `SIM_UP_RUN` (the state dir, `~/.cache/sim_up`), `SIM_UP_READY_S`,
   `CRANE_PLAYER`, `HEAVY` (default crane's `bin/heavy`; `none` runs bare) and the image env named in
-  `ros.image.env` (boat: `ASTRO_IMAGE`).
+  `ros.image.env`.
