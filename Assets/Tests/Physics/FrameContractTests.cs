@@ -135,5 +135,58 @@ namespace Sim.Tests.Physics {
                 UnityEngine.Object.DestroyImmediate(go);
             }
         }
+
+        /// <summary>Hydrostatic force on a body-frame model: weight-balancing, world-vertical, as Buoyancy.Accumulate.</summary>
+        private sealed class VerticalLift : IForceModel {
+            public float Newtons;
+            public WrenchRoute Route => WrenchRoute.Hydro;
+            public void Accumulate(in PlantState s, ref Wrench w) =>
+                w.Force += s.Frame.BodyLinear(new Vector3(0f, Newtons, 0f));
+        }
+
+        [Test]
+        public void TrimmedBoatAtNeutralInCalmWaterDoesNotCreep([Values(0f, 2f)] float pitchDeg) {
+            // Weight and buoyancy cancel at any trim, so a boat with no thrust and no current stays put.
+            // The planar part of buoyancy goes through the added-mass coupling while Unity applies gravity
+            // alone, so a trimmed hull used to get a steady along-hull force of m g sin(trim) A11/(m + A11).
+            SimulationMode mode = UnityEngine.Physics.simulationMode;
+            var go = new GameObject("boat");
+            try {
+                UnityEngine.Physics.simulationMode = SimulationMode.Script;
+                go.transform.rotation = Quaternion.Euler(pitchDeg, 0f, 0f);
+                var body = go.AddComponent<ArticulationBody>();
+                body.useGravity = true;
+                body.linearDamping = body.angularDamping = 0;
+                body.mass = 30;
+                body.automaticCenterOfMass = false;
+                body.centerOfMass = Vector3.zero;
+                body.automaticInertiaTensor = false;
+                body.inertiaTensor = new Vector3(2.2f, 4.1f, 2.0f);
+                body.inertiaTensorRotation = Quaternion.identity;
+                MarineSurfaceParameters p = Kit.Ideal();
+                MarinePlanarModel model = p.PlanarModel(30, 4.1f);
+                var plant = go.AddComponent<TestPlant>();
+                var frame = new BodyFrame(go.transform, Quaternion.identity);
+                plant.Setup(body, frame, new FlowMedium(), new AddedMassCoupling(model),
+                    new MarineHydrodynamics(model, p.heave.Axis, p.roll.Axis, p.pitch.Axis, Vector3.zero),
+                    new VerticalLift { Newtons = 30f * -UnityEngine.Physics.gravity.y });
+                const float dt = 0.02f;
+                float worst = 0f;
+                for (int k = 0; k < 1000; k++) {
+                    // Hold heave, roll and pitch fixed: only the planar drift is under test.
+                    body.linearVelocity = new Vector3(body.linearVelocity.x, 0f, body.linearVelocity.z);
+                    body.angularVelocity = Vector3.zero;
+                    Assert.That(plant.Step(dt, k * dt), Is.True);
+                    UnityEngine.Physics.Simulate(dt);
+                    Vector3 v = body.linearVelocity;
+                    worst = Mathf.Max(worst, new Vector2(v.x, v.z).magnitude);
+                }
+                Assert.That(worst, Is.LessThan(0.02f), $"pitch {pitchDeg} deg");
+            }
+            finally {
+                UnityEngine.Physics.simulationMode = mode;
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
     }
 }
