@@ -18,3 +18,5 @@
 *.blend filter=lfs diff=lfs merge=lfs -text
 *.ctraj binary
 *.pack binary
+# Unity binary-serialized assets: never line-ending converted (text eol=lf above corrupted the shore terrain)
+Assets/Terrain/*.asset binary
