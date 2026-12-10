@@ -136,6 +136,13 @@ crane sim up --card characterized --env course:roboboat_2026 --profile interacti
    (60 s) for it.
 2. The player starts through `heavy unity` in its own process group: in a window (`--window`), or under
    `xvfb-run` (`--headless`). up waits up to `ready_s` (300 s, `SIM_UP_READY_S`) for the domain's ready marker.
+   So the sim doesn't load the machine, crane adds two things. It caps Unity's job workers at about half the
+   cores (2 to 6; Unity's default of one per core spins). A headless player also runs as a batch player
+   (`-batchmode`): it renders only the sensor cameras, when they need a frame, instead of drawing the viewer and
+   presenting to xvfb every frame. That took a headless player from about 3.5 cores to under 1 on a 24-core
+   laptop, with the same camera, LiDAR, detection and clock rates. With no saved render tier it is given the one
+   this device starts on (minimal on integrated or software graphics). `crane sim up -- -job-worker-count N` or
+   `-- --crane-sim-profile T` overrides these, and `CRANE_SIM_BATCH=0` runs headless as a window again.
 
 What you'll see: `crane sim: ROS side starting (domain 101, endpoint port 10101, …)`, `crane sim: player queued
 on heavy unity (headless), waiting up to 300 s for the course`, then the status block (`--json`: the progress

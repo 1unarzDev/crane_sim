@@ -318,15 +318,75 @@ def docker_args(t2, run, d, port, img, nav=None):
     return a
 
 
-def launch_cmd(t2, guard, mode, player, args):
-    """guard + the display wrapper + the player: what runs in the player's own process group. The player runs at
-    normal priority: on a few-core machine a niced player lost its boot to the ROS stack starting beside it."""
+def job_workers(cores=None):
+    """Unity's job workers: about half the cores, 2 to 6. Unity's own default (one per core) spins them while
+    they wait, a core or more of CPU for nothing on a sim that needs few."""
+    return max(2, min(6, (cores or os.cpu_count() or 4) // 2))
+
+
+def headless_quality():
+    """The render tier a headless player is given, or None: its saved one (manual, or measured on this device)
+    applies on its own. A batch player never measures (it takes full without a saved tier), so without one crane
+    names the tier this device starts on, the player's own rule (doctor.start_quality): minimal on an integrated
+    or software GPU."""
+    from crane import doctor
+    try:
+        saved = json.loads((doctor._player_data() / 'crane-sim-profile.json').read_text())
+    except (OSError, ValueError):
+        saved = {}
+    if saved.get('profile') in doctor.QUALITIES:
+        return None
+    devices = [d for d in doctor.graphics_devices() if d[1] != 'cpu'] or doctor.graphics_devices()
+    if not devices:
+        return None
+    name, kind = next((d for d in devices if d[1] == 'discrete'), devices[0])
+    if kind == 'cpu' or doctor.integrated_or_software(name):
+        return doctor.start_quality(name)
+    return doctor.start_quality(name, doctor._vram_mb())
+
+
+def tuning(mode, args, quality=None):
+    """The player args crane puts ahead of the resolved ones for MODE, unless ARGS name them already:
+    - headless: -batchmode. Nobody watches a headless player, yet as a window (under xvfb) it drew the viewer and
+      spun its Vulkan present thread every frame, about 3-4 cores on a 24-core laptop; a batch player renders the
+      sensor cameras on demand and keeps HDRP's water updating (CraneRuntimeOptions), at a fifth of the CPU with
+      the same camera, LiDAR, detection and clock rates. Its tier: headless_quality. CRANE_SIM_BATCH=0 turns it off.
+    - always: -job-worker-count (job_workers)."""
+    out = []
+    batch = os.environ.get('CRANE_SIM_BATCH', '1') != '0'          # CRANE_SIM_BATCH=0: headless as a window again
+    if mode == 'headless' and batch and '-batchmode' not in args and '--crane-evidence-overlay' not in args:
+        out.append('-batchmode')                 # (the evidence overlay captures the window: it keeps one)
+    if '-job-worker-count' not in args:
+        out += ['-job-worker-count', str(job_workers())]
+    if mode == 'headless' and '--crane-sim-profile' not in args:
+        q = quality if quality is not None else headless_quality()
+        if q:
+            out += ['--crane-sim-profile', q]
+    return out
+
+
+TUNING = {'-batchmode': 0, '-job-worker-count': 1, '--crane-sim-profile': 1}   # flag: values after it
+
+
+def untuned(args):
+    """ARGS without the tuning crane put at their front (a saved launch's, before its display is swapped)."""
+    args, i = list(args), 0
+    while i < len(args) and args[i] in TUNING:
+        i += 1 + TUNING[args[i]]
+    return args[i:]
+
+
+def launch_cmd(t2, guard, mode, player, args, quality=None):
+    """guard + the display wrapper + the player + its tuning for MODE: what runs in the player's own process group.
+    The player runs at normal priority: on a few-core machine a niced player lost its boot to the ROS stack starting
+    beside it; the tuning (fewer job workers, batch mode headless) is what keeps it from loading the machine."""
     width, height = (t2.get('screen') or [1280, 720])[:2]
     view = ['env', 'SDL_VIDEODRIVER=x11']   # the owner's display (XWayland under Wayland)
     if mode == 'headless':                 # only xvfb's display: with WAYLAND_DISPLAY set, SDL would pick Wayland
         view = ['env', '-u', 'WAYLAND_DISPLAY', 'SDL_VIDEODRIVER=x11', 'xvfb-run', '-a', '-s',
                 f'-screen 0 {width}x{height}x24']
-    return [*guard, *view, player, *args]
+    args = untuned(args)
+    return [*guard, *view, player, *tuning(mode, args, quality), *args]
 
 
 def _tail(path, n=20):

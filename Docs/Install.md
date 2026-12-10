@@ -3,13 +3,13 @@
 To run the sim and nothing else, install the release. It needs no clone and no Unity:
 
 ```sh
-curl -fsSL https://github.com/1unarzDev/crane_sim/releases/download/v0.3.2/install.sh | bash -s -- --release --version 0.3.2
+curl -fsSL https://github.com/1unarzDev/crane_sim/releases/download/v0.3.3/install.sh | bash -s -- --release --version 0.3.3
 ```
 
 On Windows (PowerShell):
 
 ```powershell
-$env:CRANE_VERSION='0.3.2'; irm https://github.com/1unarzDev/crane_sim/releases/download/v0.3.2/install.ps1 | iex
+$env:CRANE_VERSION='0.3.3'; irm https://github.com/1unarzDev/crane_sim/releases/download/v0.3.3/install.ps1 | iex
 ```
 
 Change the version in both places for another release; without `--version` (or `CRANE_VERSION`) it takes the

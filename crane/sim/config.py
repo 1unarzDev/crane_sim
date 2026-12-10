@@ -491,20 +491,24 @@ def heavy(t2):
 
 
 def image(t2):
-    """The ROS image: $ros.image.env, else the host checkout's compose file's ${ENV:-IMAGE} default."""
+    """The ROS image: $ros.image.env, else the host checkout's compose ${ENV:-IMAGE} default, its override file
+    first (docker-compose.override.yml beside it, as docker compose reads it: astro's setup writes this machine's
+    image there, e.g. the cuda one)."""
     spec = (t2.get('ros') or {}).get('image') or {}
     var = spec.get('env')
     if var and os.environ.get(var):
         return os.environ[var]
     root = dock(t2)
     compose = root / (spec.get('compose') or '.devcontainer/docker-compose.yml') if root else None
-    try:
-        for line in compose.read_text().splitlines() if compose and var else ():
-            m = re.search(r'\$\{' + re.escape(var) + r':-([^}]*)\}', line)
-            if m:
-                return m.group(1)
-    except OSError:
-        pass
+    files = [compose.with_name(compose.stem + '.override' + compose.suffix), compose] if compose and var else []
+    for path in files:
+        try:
+            for line in path.read_text().splitlines():
+                m = re.search(r'\$\{' + re.escape(var) + r':-([^}]*)\}', line)
+                if m:
+                    return m.group(1)
+        except OSError:
+            pass
     if spec.get('default'):
         return str(spec['default'])
     if not var:

@@ -126,14 +126,43 @@ def test_stacks_lay_over_the_domain_from_the_stack_path(home, monkeypatch):
                                '-p ROS_TCP_PORT:=10101 >')
 
 
-def test_watch_swaps_only_the_players_display_wrapper():
+def test_watch_swaps_only_the_players_display_wrapper(monkeypatch):
     from crane.sim import restart
+    monkeypatch.setattr(world, 'headless_quality', lambda: 'minimal')
+    monkeypatch.setattr(world.os, 'cpu_count', lambda: 24)
     t2 = {'screen': [640, 480]}
     headless = world.launch_cmd(t2, ['/x/heavy', 'unity'], 'headless', '/p/CRANE.x86_64', ['--crane-profile', 'interactive-high'])
+    assert headless[headless.index('/p/CRANE.x86_64') + 1:] == [
+        '-batchmode', '-job-worker-count', '6', '--crane-sim-profile', 'minimal', '--crane-profile', 'interactive-high']
     window = restart.with_display(t2, headless, 'window')
     assert window == ['/x/heavy', 'unity', 'env', 'SDL_VIDEODRIVER=x11', '/p/CRANE.x86_64',
-                      '--crane-profile', 'interactive-high']
+                      '-job-worker-count', '6', '--crane-profile', 'interactive-high']
     assert restart.with_display(t2, window, 'headless') == headless
+
+
+def test_player_tuning_keeps_what_the_user_named():
+    """A user's own -job-worker-count or tier (crane sim up -- ARGS) wins; workers are about half the cores, 2-6."""
+    assert world.tuning('window', ['-job-worker-count', '1']) == []
+    assert world.tuning('headless', ['--crane-sim-profile', 'full'], quality='minimal')[:1] == ['-batchmode']
+    assert '--crane-sim-profile' not in world.tuning('headless', ['--crane-sim-profile', 'full'], quality='minimal')
+    assert [world.job_workers(n) for n in (2, 4, 8, 24, 64)] == [2, 2, 4, 6, 6]
+    assert '-batchmode' not in world.tuning('headless', ['--crane-evidence-overlay'], quality='')
+
+
+def test_the_ros_image_comes_from_the_compose_override_first(tmp_path, monkeypatch):
+    """astro's setup writes this machine's image (e.g. the cuda one) into docker-compose.override.yml."""
+    from crane.sim import config
+    dc = tmp_path / '.devcontainer'
+    dc.mkdir()
+    (dc / 'docker-compose.yml').write_text('    image: ${ASTRO_IMAGE:-team/astro:core}\n')
+    t2 = {'ros': {'image': {'env': 'ASTRO_IMAGE'}}}
+    monkeypatch.delenv('ASTRO_IMAGE', raising=False)
+    monkeypatch.setattr(config, 'dock', lambda t2: tmp_path)
+    assert config.image(t2) == 'team/astro:core'
+    (dc / 'docker-compose.override.yml').write_text('    image: ${ASTRO_IMAGE:-team/astro:cuda}\n')
+    assert config.image(t2) == 'team/astro:cuda'
+    monkeypatch.setenv('ASTRO_IMAGE', 'mine')
+    assert config.image(t2) == 'mine'
 
 
 def test_reset_calls_the_worlds_service_and_names_a_failure(monkeypatch, capsys):
