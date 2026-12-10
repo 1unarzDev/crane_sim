@@ -792,7 +792,7 @@ def refuse_second_t2(t2, run):
     n = config.instance()
     if not n:
         return
-    name = t2['ros']['container']
+    name = (t2.get('ros') or {}).get('container') or f'sim_up_ros_{n}'   # --stack none: no ROS container of its own
     base = name[:-len(f'_{n}')]
     others = [(config.state_base(), base)] + [(config.state_base() / str(i), f'{base}_{i}')
                                                for i in config.instances() if i != n]
