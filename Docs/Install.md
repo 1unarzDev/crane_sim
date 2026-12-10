@@ -3,9 +3,17 @@
 To run the sim and nothing else, install the release. It needs no clone and no Unity:
 
 ```sh
-REPO=https://github.com/OWNER/crane_sim      # where your crane is published: config/release.yaml's repo
-curl -fsSL "${REPO/github.com/raw.githubusercontent.com}/main/install.sh" | CRANE_REPO_URL=$REPO bash -s -- --release
+curl -fsSL https://github.com/1unarzDev/crane_sim/releases/download/v0.3.0/install.sh | bash -s -- --release --version 0.3.0
 ```
+
+On Windows (PowerShell):
+
+```powershell
+$env:CRANE_VERSION='0.3.0'; irm https://github.com/1unarzDev/crane_sim/releases/download/v0.3.0/install.ps1 | iex
+```
+
+Change the version in both places for another release; without `--version` (or `CRANE_VERSION`) it takes the
+latest. Linux needs `curl` and `zstd` (`sudo apt install curl zstd`).
 
 That installs the release wheel (sha256 checked) as a uv tool, the player for this OS, a **CRANE sim** desktop
 entry that opens the sim window, and the install record `~/.local/share/crane/install.json` (kind, version,

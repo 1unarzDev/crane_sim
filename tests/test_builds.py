@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+import crane
 from crane import build, paths, update
 
 ROOT = paths.ROOT
@@ -369,7 +370,7 @@ def test_install_sh_release_installs_the_wheel_player_record_and_desktop_entry_a
     assert f'Exec={home}/.local/bin/crane sim up --display window' in entry
     doctor = subprocess.run([str(home / '.local' / 'bin' / 'crane'), 'doctor'], capture_output=True, text=True,
                             env=env, cwd=tmp_path, timeout=120)
-    assert 'release 0.2.0' in doctor.stdout and 'needs a source checkout' not in doctor.stdout
+    assert f'release {crane.__version__}' in doctor.stdout and 'needs a source checkout' not in doctor.stdout
 
     doc['wheel']['sha256'] = '0' * 64
     (d / 'release.json').write_text(json.dumps(doc))

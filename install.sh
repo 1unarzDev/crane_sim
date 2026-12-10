@@ -5,7 +5,7 @@
 #   ./install.sh [--yes] [--dir D] [--components core,fast,gpu,view,field,data,setup,player] [--domains boat,...]
 #                [--no-clone] [--dry-run]
 #   ./install.sh --release [--version V] [--adopt | --bin DIR] [--no-desktop] [--yes] [--dry-run]
-#   curl -fsSL RAW/install.sh | CRANE_REPO_URL=REPO bash -s -- --release --yes    # REPO: config/release.yaml's repo
+#   curl -fsSL https://github.com/1unarzDev/crane_sim/releases/download/vX.Y.Z/install.sh | bash -s -- --release --version X.Y.Z --yes
 #
 # --release installs what a member needs and nothing else: the release wheel (sha256 checked) as a uv tool, the
 # release player (crane update --player-only), a desktop entry that opens the sim window, and the install record
@@ -20,15 +20,18 @@
 # how to get one). A terminal run without --yes or --components installs core and setup, then hands over to
 # `crane setup` (the wizard: components, domains, sizes, the player, crane doctor).
 set -euo pipefail
+# All of it in one function run on the last line, so a download cut short runs nothing.
+main() {
 
 yes=0 dir='' components=core domains='' clone=1 dry=0 given=0 player=0
 release=0 version='' adopt=0 bindir='' desktop=1
 here=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)
-# Where crane is published: CRANE_REPO_URL, else config/release.yaml beside this script (a checkout); piped from
-# curl there is no checkout, so CRANE_REPO_URL names it. CRANE_RELEASES overrides the releases (default REPO/releases).
+[ -f "$here/pyproject.toml" ] || [ -f "$here/config/release.yaml" ] || here=''   # piped: no checkout
+# Where crane is published: CRANE_REPO_URL, else config/release.yaml beside this script (a checkout), else crane_sim
+# (piped from curl there is no checkout). CRANE_RELEASES overrides the releases (default REPO/releases).
 published=''
 [ -n "$here" ] && [ -f "$here/config/release.yaml" ] && published=$(sed -n 's/^repo: *//p' "$here/config/release.yaml")
-REPO_URL=${CRANE_REPO_URL:-$published}
+REPO_URL=${CRANE_REPO_URL:-${published:-https://github.com/1unarzDev/crane_sim}}
 REPO_URL=${REPO_URL%.git}
 RELEASES=${CRANE_RELEASES:-${REPO_URL:+$REPO_URL/releases}}
 need_repo() { [ -n "$REPO_URL" ] || die "no crane repo to $1: set CRANE_REPO_URL=https://github.com/OWNER/REPO (config/release.yaml's repo)"; }
@@ -86,6 +89,7 @@ kind_of() {
 
 if [ "$release" = 1 ]; then
   [ "$dry" = 1 ] || command -v curl >/dev/null || die "curl is needed to fetch the release"
+  [ "$dry" = 1 ] || command -v zstd >/dev/null || die "zstd is needed to unpack the player (e.g. sudo apt install zstd)"
   record=$HOME/.local/share/crane/install.json
   existing=$(command -v crane || true)
   if [ -n "$existing" ] && [ ! -f "$record" ]; then
@@ -128,7 +132,7 @@ if [ "$release" = 1 ]; then
   crane="$bindir/crane"
   "$crane" --version
   py=$(dirname "$(readlink -f "$crane")")/python
-  run "$crane" update --player-only
+  run "$crane" update --player-only ${version:+--version "$version"}
   run "$py" -m crane.install record --kind release --components core,player
   if [ "$desktop" = 1 ] && [ "$(uname -s)" = Linux ]; then run "$py" -m crane.install desktop; fi
   case ":$PATH:" in *":$bindir:"*) ;; *) say "add $bindir to PATH (e.g. in ~/.bashrc: export PATH=\"$bindir:\$PATH\")" ;; esac
@@ -215,3 +219,6 @@ if [ "$wizard" = 1 ]; then
   exec "$venv/bin/python" -m crane setup </dev/tty
 fi
 say "done. Next: crane doctor"
+}
+
+main "$@"
