@@ -4,7 +4,7 @@
 #   ./install.sh                     # on a terminal: core and the wizard's extra, then `crane setup` asks the rest
 #   ./install.sh [--yes] [--dir D] [--components core,fast,gpu,view,field,data,setup,player] [--domains boat,...]
 #                [--no-clone] [--dry-run]
-#   ./install.sh --release [--version V] [--switch] [--adopt | --bin DIR] [--no-desktop] [--yes] [--dry-run]
+#   ./install.sh --release [--version V] [--switch] [--adopt | --bin DIR] [--no-desktop] [--no-gpu-driver] [--yes] [--dry-run]
 #   curl -fsSL https://github.com/1unarzDev/crane_sim/releases/download/vX.Y.Z/install.sh | bash -s -- --release --version X.Y.Z --yes
 #
 # --release installs what a member needs and nothing else: the release wheel (sha256 checked) as a uv tool, the
@@ -20,7 +20,9 @@
 #
 # From a checkout it installs that checkout; otherwise the checkout the install record names, else ~/crane_ml when
 # it is one (its name before crane_sim), else it clones (or updates) the repo into --dir (default ~/crane_sim).
-# Idempotent, never uses sudo, prints every step before it runs it. --dry-run prints them only.
+# Idempotent, prints every step before it runs it. --dry-run prints them only. sudo only for the GPU's Vulkan
+# driver (crane/gpu.py): the player renders through Vulkan, and an integrated Intel or AMD GPU often lacks Mesa's
+# (vulkan-intel, mesa-vulkan-drivers); asked first on a terminal (--yes: not asked), --no-gpu-driver skips it.
 # Components: core (numpy, pyyaml; always), fast (numba), gpu (jax CUDA 12), view (PySide6, pyqtgraph),
 # field (mcap), data (pyarrow, for parquet), setup (rich, questionary), player (the release T2 player, sha256
 # checked, into ~/.local/share/crane/player through `crane update --player-only`; without a release yet it says
@@ -31,7 +33,7 @@ set -euo pipefail
 main() {
 
 yes=0 dir='' components=core domains='' clone=1 dry=0 given=0 player=0
-release=0 version='' adopt=0 bindir='' desktop=1 switch=0
+release=0 version='' adopt=0 bindir='' desktop=1 switch=0 gpudrv=1
 here=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)
 [ -f "$here/pyproject.toml" ] || [ -f "$here/config/release.yaml" ] || here=''   # piped: no checkout
 # Where crane is published: CRANE_REPO_URL, else config/release.yaml beside this script (a checkout), else crane_sim
@@ -57,6 +59,7 @@ while [ $# -gt 0 ]; do
     --no-clone) clone=0; shift ;;
     --dry-run) dry=1; shift ;;
     --release) release=1; shift ;;
+    --no-gpu-driver) gpudrv=0; shift ;;
     --version) version=${2#v}; shift 2 ;;
     --adopt) adopt=1; shift ;;
     --switch) switch=1; shift ;;
@@ -101,6 +104,12 @@ kind_of() {
 }
 # The python beside a crane (its venv's); records go through it.
 py_of() { echo "$(dirname "$(readlink -f "$1")")/python"; }
+# The GPU's Vulkan driver, through crane's python PY (crane/gpu.py); never fails the install.
+gpu_driver() {
+  [ "$gpudrv" = 1 ] && [ "$(uname -s)" = Linux ] || return 0
+  if [ "$dry" = 1 ]; then printf '+ %s -I -m crane.gpu --install\n' "$1"; return 0; fi
+  "$1" -I -m crane.gpu --install $([ "$yes" = 1 ] && echo --yes) || say "could not check the GPU's Vulkan driver (crane doctor shows it)"
+}
 
 if [ "$release" = 1 ]; then
   [ "$dry" = 1 ] || command -v curl >/dev/null || die "curl is needed to fetch the release"
@@ -156,6 +165,7 @@ if [ "$release" = 1 ]; then
   crane="$relbin/crane"
   "$crane" --version
   py=$(py_of "$crane")
+  gpu_driver "$py"
   run "$crane" update --player-only ${version:+--version "$version"}
   if [ "$take" = 1 ]; then
     run mkdir -p "$bindir"
@@ -250,6 +260,8 @@ run ln -sfn "$venv/bin/crane" "$bin/crane"
 [ "$was" = release ] && say "crane is this checkout now; the release stays in $relbin (install.sh --release --switch: back to it)"
 [ "$dry" = 1 ] || "$bin/crane" --version
 case ":$PATH:" in *":$bin:"*) ;; *) say "add $bin to PATH (e.g. in ~/.bashrc: export PATH=\"$bin:\$PATH\")" ;; esac
+
+gpu_driver "$venv/bin/python"
 
 # 5. the T2 player from the release (crane/update.py: sha256 checked, current + prev in the player store)
 if [ "$player" = 1 ]; then

@@ -90,6 +90,8 @@ def checks():
                  'or crane sim use SIM --display window'))
     rows.append(('sim', *_machine_sim()))
     rows.append(('gpu', *_gpu()))
+    from crane import gpu
+    rows.append(('vulkan', *gpu.status()))
     rows.append(('quality', *_quality()))
     rows.append(('runner', *_runner()))
     rows.append(('memory', *_memory()))

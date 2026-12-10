@@ -3,13 +3,13 @@
 To run the sim and nothing else, install the release. It needs no clone and no Unity:
 
 ```sh
-curl -fsSL https://github.com/1unarzDev/crane_sim/releases/download/v0.3.4/install.sh | bash -s -- --release --version 0.3.4
+curl -fsSL https://github.com/1unarzDev/crane_sim/releases/download/v0.3.5/install.sh | bash -s -- --release --version 0.3.5
 ```
 
 On Windows (PowerShell):
 
 ```powershell
-$env:CRANE_VERSION='0.3.4'; irm https://github.com/1unarzDev/crane_sim/releases/download/v0.3.4/install.ps1 | iex
+$env:CRANE_VERSION='0.3.5'; irm https://github.com/1unarzDev/crane_sim/releases/download/v0.3.5/install.ps1 | iex
 ```
 
 Change the version in both places for another release; without `--version` (or `CRANE_VERSION`) it takes the
@@ -51,9 +51,25 @@ crane deploy HOST --player                      # another machine, over ssh
 crane doctor
 ```
 
+## The GPU's Vulkan driver
+The player renders through Vulkan only. A GPU without its vendor's Vulkan driver fails at start with a Vulkan
+error; integrated Intel and AMD GPUs get theirs from Mesa, which many desktop installs leave out. On Linux both
+install modes check every GPU in the computer (`python -m crane.gpu`) and install what is missing through the
+package manager, asking first (`--yes`: without asking; `--no-gpu-driver`: skip):
+
+| distribution | Intel | AMD |
+|---|---|---|
+| Arch | `vulkan-intel` | `vulkan-radeon` |
+| Debian, Ubuntu, Fedora | `mesa-vulkan-drivers` | `mesa-vulkan-drivers` |
+| openSUSE | `libvulkan_intel` | `libvulkan_radeon` |
+
+NVIDIA's Vulkan driver comes with NVIDIA's own driver. On Windows, install.ps1 warns when `vulkan-1.dll` is missing:
+install the current driver from Intel, AMD or NVIDIA. `crane doctor`'s vulkan row shows the same check.
+
 ## install.sh
 It installs from a checkout, else the checkout the install record names, else `~/crane_ml` when it is one (the
-name before crane_sim), else it clones one into `--dir` (default `~/crane_sim`). It needs no sudo, is safe to rerun
+name before crane_sim), else it clones one into `--dir` (default `~/crane_sim`). It needs no sudo except for the
+GPU's Vulkan driver, is safe to rerun
 and prints every step before running it; `--dry-run` only prints the steps.
 
 - **The venv.** uv, a Python 3.12 venv at `<repo>/.venv`, crane installed editable with the chosen extras, and

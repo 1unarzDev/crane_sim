@@ -54,6 +54,11 @@ function Install-Crane {
         Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
     }
 
+    # The player renders through Vulkan: its loader comes with every current GPU driver.
+    if (-not (Test-Path (Join-Path $env:SystemRoot 'System32\vulkan-1.dll'))) {
+        Write-Warning 'no Vulkan (vulkan-1.dll): the sim cannot render. Install the current graphics driver from Intel, AMD or NVIDIA (not the Windows Update one), then run crane doctor'
+    }
+
     $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
     if (($userPath -split ';') -notcontains $bin) {
         [Environment]::SetEnvironmentVariable('Path', "$bin;$userPath", 'User')
