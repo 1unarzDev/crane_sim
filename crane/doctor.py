@@ -313,8 +313,25 @@ def _install():
     if not rec:
         kind = 'dev checkout' if paths.IS_CHECKOUT else 'release'
         return 'off', f'no install record ({kind} here; install.sh writes {install.record_path()})'
-    return 'ok', f"{rec['kind']} {rec.get('version')}" + (f" ({str(rec['commit'])[:12]})" if rec.get('commit') else '') \
-        + f", {','.join(rec.get('components') or [])}"
+    found = install.installs(rec)
+    active = install.kind_of(install.on_path() or '', rec)
+    mine = install.this_kind(rec)
+
+    def one(kind):
+        e = found[kind]
+        where = e.get('root') if kind == 'dev' else e.get('crane')
+        return (f"{kind} {e.get('version')}" + (f" ({str(e['commit'])[:12]})" if e.get('commit') else '') +
+                (f' at {where}' if where else ''))
+    order = sorted(found, key=lambda k: k != active)
+    text = '; '.join(one(k) + (' (crane on PATH)' if k == active and len(found) > 1 else ' (beside it)'
+                                if len(found) > 1 else '') for k in order)
+    text += f", {','.join(rec.get('components') or [])}"
+    if active and mine != active:
+        return 'warn', (f'this is the {mine} crane; `crane` on PATH runs the {active} one. {text}. Switch: '
+                        + ('install.sh --release --switch' if mine == 'release' else 'install.sh in the checkout'))
+    if not active and install.on_path():
+        return 'warn', f'`crane` on PATH ({install.on_path()}) is none of the recorded installs. {text}'
+    return 'ok', text
 
 
 def next_commands(rows):

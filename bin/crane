@@ -1,7 +1,7 @@
 #!/bin/sh
-# crane's launcher: runs this checkout's crane with no install (astro calls it by absolute path, without a shell).
+# crane's launcher: runs this checkout's crane with no install (install.sh links ~/.local/bin/crane to the venv's).
 #
-#   ${CRANE_DIR:-$HOME/crane_ml}/bin/crane doctor
+#   ~/crane_sim/bin/crane doctor
 #
 # The repo root is found from this file's own path (symlinks followed). Python is <root>/.venv/bin/python when
 # present, else python3 on PATH. PYTHONPATH gets the root first, and the root, not the current dir, leads sys.path,

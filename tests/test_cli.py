@@ -340,8 +340,8 @@ def test_help_yaml_and_cli_md_are_generated_and_keep_astros_names(tmp_path, caps
                           'crane sim check', 'crane bench player', 'crane bench fast', 'crane build player',
                           'crane card show', 'crane card export', 'crane field import'}
     for command in data['commands']:
-        words = shlex.split(command['run'].replace('${CRANE_DIR:-$HOME/crane_ml}', str(ROOT)))
-        assert words[0] == str(LAUNCHER) and command['name'].split() == ['crane', *words[1:]]
+        words = shlex.split(command['run'])          # crane on PATH: install.sh's link, a checkout's or a release's
+        assert words[0] == 'crane' and command['name'].split() == words
         assert reg.find(words[1:]), command['name']
         for param in command.get('params') or []:
             assert param['name'] and set(param) <= {'name', 'type', 'default', 'choices', 'choices_from', 'description',

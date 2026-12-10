@@ -4,16 +4,23 @@
 #   ./install.sh                     # on a terminal: core and the wizard's extra, then `crane setup` asks the rest
 #   ./install.sh [--yes] [--dir D] [--components core,fast,gpu,view,field,data,setup,player] [--domains boat,...]
 #                [--no-clone] [--dry-run]
-#   ./install.sh --release [--version V] [--adopt | --bin DIR] [--no-desktop] [--yes] [--dry-run]
+#   ./install.sh --release [--version V] [--switch] [--adopt | --bin DIR] [--no-desktop] [--yes] [--dry-run]
 #   curl -fsSL https://github.com/1unarzDev/crane_sim/releases/download/vX.Y.Z/install.sh | bash -s -- --release --version X.Y.Z --yes
 #
 # --release installs what a member needs and nothing else: the release wheel (sha256 checked) as a uv tool, the
 # release player (crane update --player-only), a desktop entry that opens the sim window, and the install record
-# (~/.local/share/crane/install.json). No clone, no Unity, no dev extras. A crane already on PATH without a record
-# is left as it is: --adopt records it in place, --bin DIR puts the release crane beside it in DIR.
+# (~/.local/share/crane/install.json). No clone, no Unity, no dev extras.
 #
-# From a checkout it installs that checkout; otherwise it clones (or updates) the repo into --dir (default
-# ~/crane_ml). Idempotent, never uses sudo, prints every step before it runs it. --dry-run prints them only.
+# A checkout and a release live side by side. The release goes into ~/.local/share/crane/bin; `crane` is the
+# link ~/.local/bin/crane (--bin DIR: DIR/crane), and only an explicit step moves it: installing a checkout (this
+# script run from it, or with --dir) points it at that checkout, and --release points it at the release only when
+# there is no crane there yet or it is a release already, else with --switch. So a developer who tries the release
+# keeps running their checkout until they ask; crane doctor names both and which one `crane` runs. --adopt records
+# a crane already there (a checkout or a cluster install) as it is and installs nothing.
+#
+# From a checkout it installs that checkout; otherwise the checkout the install record names, else ~/crane_ml when
+# it is one (its name before crane_sim), else it clones (or updates) the repo into --dir (default ~/crane_sim).
+# Idempotent, never uses sudo, prints every step before it runs it. --dry-run prints them only.
 # Components: core (numpy, pyyaml; always), fast (numba), gpu (jax CUDA 12), view (PySide6, pyqtgraph),
 # field (mcap), data (pyarrow, for parquet), setup (rich, questionary), player (the release T2 player, sha256
 # checked, into ~/.local/share/crane/player through `crane update --player-only`; without a release yet it says
@@ -24,7 +31,7 @@ set -euo pipefail
 main() {
 
 yes=0 dir='' components=core domains='' clone=1 dry=0 given=0 player=0
-release=0 version='' adopt=0 bindir='' desktop=1
+release=0 version='' adopt=0 bindir='' desktop=1 switch=0
 here=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)
 [ -f "$here/pyproject.toml" ] || [ -f "$here/config/release.yaml" ] || here=''   # piped: no checkout
 # Where crane is published: CRANE_REPO_URL, else config/release.yaml beside this script (a checkout), else crane_sim
@@ -52,6 +59,7 @@ while [ $# -gt 0 ]; do
     --release) release=1; shift ;;
     --version) version=${2#v}; shift 2 ;;
     --adopt) adopt=1; shift ;;
+    --switch) switch=1; shift ;;
     --bin) bindir=$2; shift 2 ;;
     --no-desktop) desktop=0; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -77,43 +85,55 @@ find_uv() {
   fi
 }
 
-# The kind of a crane found on PATH: dev (a checkout's venv), cluster (/opt/crane_ml, its updater owns it), else other.
+data=$HOME/.local/share/crane
+relbin=$data/bin                                   # the release's crane (uv tool's bin), whatever `crane` runs
+# The kind of a crane: dev (a checkout's venv), release (a uv tool), cluster (/opt/crane_ml, its updater owns it),
+# none (nothing there), else other.
 kind_of() {
+  [ -e "$1" ] || { echo none; return; }
   local real; real=$(readlink -f "$1" 2>/dev/null || echo "$1")
   case $real in
     /opt/crane_ml/*|/opt/crane-venv/*) echo cluster ;;
     */.venv/bin/crane) [ -f "${real%/.venv/bin/crane}/pyproject.toml" ] && echo dev || echo other ;;
+    */uv/tools/crane/bin/crane|"$(readlink -f "$relbin")"/*) echo release ;;
     *) echo other ;;
   esac
 }
+# The python beside a crane (its venv's); records go through it.
+py_of() { echo "$(dirname "$(readlink -f "$1")")/python"; }
 
 if [ "$release" = 1 ]; then
   [ "$dry" = 1 ] || command -v curl >/dev/null || die "curl is needed to fetch the release"
   [ "$dry" = 1 ] || command -v zstd >/dev/null || die "zstd is needed to unpack the player (e.g. sudo apt install zstd)"
-  record=$HOME/.local/share/crane/install.json
-  existing=$(command -v crane || true)
-  if [ -n "$existing" ] && [ ! -f "$record" ]; then
-    kind=$(kind_of "$existing")
-    if [ "$adopt" = 1 ]; then
-      [ "$kind" = other ] && die "crane at $existing is not a checkout or a cluster install: --bin DIR installs beside it"
-      run "$existing" --version
-      py=$(dirname "$(readlink -f "$existing")")/python
-      run "$py" -m crane.install record --kind "$kind" --components core
-      say "adopted $existing ($kind) as it is"; exit 0
-    elif [ -z "$bindir" ]; then
-      say "found crane at $existing ($kind) and no install record; it stays as it is"
-      [ "$kind" = cluster ] && say "a cluster-managed install: its own updater keeps it current"
-      die "re-run with --adopt (record it in place) or --bin DIR (the release crane beside it in DIR)"
-    fi
+  record=$data/install.json
+  bindir=${bindir:-$HOME/.local/bin}
+  link=$bindir/crane
+  existing=$link
+  [ -e "$existing" ] || existing=$(command -v crane || echo "$link")
+  kind=$(kind_of "$existing")
+  if [ "$adopt" = 1 ]; then
+    case $kind in dev|cluster|release) ;; *) die "no checkout or cluster crane at $existing to adopt" ;; esac
+    run "$existing" --version
+    run "$(py_of "$existing")" -I -m crane.install record --kind "$kind" --components core
+    say "adopted $existing ($kind) as it is"; exit 0
+  fi
+  # Who `crane` is afterwards: the release when nothing (or a release) is there, or --switch; else what is there.
+  take=0
+  case $kind in none|release) take=1 ;; esac
+  [ "$switch" = 1 ] && take=1
+  if [ "$take" = 0 ]; then
+    say "crane is the $kind install at $(readlink -f "$existing"); it stays so (--switch makes crane the release)"
+    [ "$kind" = cluster ] && say "a cluster-managed install: its own updater keeps it current"
+  elif [ "$kind" = dev ] || [ "$kind" = other ] || [ "$kind" = cluster ]; then
+    say "--switch: crane becomes the release (the $kind install at $(readlink -f "$existing") stays as it is)"
   fi
   [ -n "$RELEASES" ] || need_repo "install a release from"
   find_uv
-  bindir=${bindir:-$HOME/.local/bin}
   base=${RELEASES%/}
   case $base in *://*) ;; *) base="file://$(cd "$base" && pwd)" ;; esac
   if [ -n "$version" ]; then url="$base/download/v$version"; else url="$base/latest/download"; fi
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-  say "plan: the release wheel from $url, uv tool crane in $bindir, the player, the install record"
+  say "plan: the release wheel from $url, uv tool crane in $relbin$([ "$take" = 1 ] && echo " (crane: $link)"), the player, the install record"
   [ "$desktop" = 1 ] && [ "$(uname -s)" = Linux ] && say "plan: a desktop entry (CRANE sim) that opens the sim window"
   if [ "$yes" = 0 ] && [ "$dry" = 0 ] && [ -r /dev/tty ] && [ -t 1 ]; then
     read -r -p "install: go ahead? [Y/n] " answer </dev/tty || answer=n
@@ -128,15 +148,31 @@ if [ "$release" = 1 ]; then
   curl -fsSL "$url/$wheel" -o "$tmp/$wheel" || die "cannot fetch $url/$wheel"
   got=$( (sha256sum "$tmp/$wheel" 2>/dev/null || shasum -a 256 "$tmp/$wheel") | cut -d' ' -f1)
   [ "$got" = "$sha" ] || die "$wheel has sha256 ${got:0:12}, the release says ${sha:0:12}"
-  run env UV_TOOL_BIN_DIR="$bindir" "$uv" tool install --quiet --force --python 3.12 "$tmp/$wheel"
-  crane="$bindir/crane"
+  # A release from before side-by-side installs linked ~/.local/bin/crane itself: uv drops that link now.
+  before=$(readlink "$link" 2>/dev/null || true)
+  run env UV_TOOL_BIN_DIR="$relbin" "$uv" tool install --quiet --force --python 3.12 "$tmp/$wheel"
+  # uv removes the bin links an earlier release install made; put back a crane that was not ours to move.
+  if [ "$take" = 0 ] && [ -n "$before" ] && [ ! -e "$link" ]; then run ln -sfn "$before" "$link"; fi
+  crane="$relbin/crane"
   "$crane" --version
-  py=$(dirname "$(readlink -f "$crane")")/python
+  py=$(py_of "$crane")
   run "$crane" update --player-only ${version:+--version "$version"}
-  run "$py" -m crane.install record --kind release --components core,player
-  if [ "$desktop" = 1 ] && [ "$(uname -s)" = Linux ]; then run "$py" -m crane.install desktop; fi
+  if [ "$take" = 1 ]; then
+    run mkdir -p "$bindir"
+    run ln -sfn "$crane" "$link"
+    run "$py" -I -m crane.install record --kind release --components core,player
+  else
+    # the crane that stays (a checkout from before side-by-side installs has no entry yet), then the release beside it
+    [ "$kind" = dev ] && run "$py" -I -m crane.install record --kind dev --crane "$(readlink -f "$existing")"
+    run "$py" -I -m crane.install record --kind release --components core,player --inactive
+  fi
+  if [ "$desktop" = 1 ] && [ "$(uname -s)" = Linux ]; then run "$py" -I -m crane.install desktop; fi
   case ":$PATH:" in *":$bindir:"*) ;; *) say "add $bindir to PATH (e.g. in ~/.bashrc: export PATH=\"$bindir:\$PATH\")" ;; esac
-  say "done. Next: crane doctor, then crane sim up"
+  if [ "$take" = 1 ]; then
+    say "done: crane is the release. Next: crane doctor, then crane sim up"
+  else
+    say "done: the release is $crane; crane is still the $kind install (--switch to change that)"
+  fi
   exit 0
 fi
 
@@ -162,7 +198,15 @@ if [ -z "$dir" ] && [ -n "$here" ] && [ -f "$here/pyproject.toml" ] && [ -d "$he
   repo=$here
   say "repo: this checkout, $repo"
 else
-  repo=${dir:-$HOME/crane_ml}
+  # --dir, else the checkout the install record names, else ~/crane_ml (the name before crane_sim), else ~/crane_sim
+  repo=$dir
+  if [ -z "$repo" ]; then
+    known=$(sed -n '/"installs"/,$p' "$data/install.json" 2>/dev/null | sed -n '/"dev"/,/}/s/.*"root": *"\([^"]*\)".*/\1/p' | head -1)
+    for d in "$known" "$HOME/crane_ml"; do
+      [ -n "$d" ] && [ -f "$d/pyproject.toml" ] && [ -d "$d/crane" ] && { repo=$d; break; }
+    done
+    repo=${repo:-$HOME/crane_sim}
+  fi
   if [ -d "$repo/.git" ]; then
     if [ "$clone" = 1 ]; then run git -C "$repo" pull --ff-only; else say "repo: $repo (--no-clone: not updated)"; fi
   elif [ "$clone" = 1 ]; then
@@ -199,24 +243,26 @@ else
 fi
 run "$uv" pip install --quiet --python "$venv/bin/python" -e "$spec"
 
-# 4. the command
+# 4. the command: crane is this checkout now (a release beside it stays installed; --release --switch goes back)
+was=$(kind_of "$bin/crane")
 run mkdir -p "$bin"
 run ln -sfn "$venv/bin/crane" "$bin/crane"
+[ "$was" = release ] && say "crane is this checkout now; the release stays in $relbin (install.sh --release --switch: back to it)"
 [ "$dry" = 1 ] || "$bin/crane" --version
 case ":$PATH:" in *":$bin:"*) ;; *) say "add $bin to PATH (e.g. in ~/.bashrc: export PATH=\"$bin:\$PATH\")" ;; esac
 
 # 5. the T2 player from the release (crane/update.py: sha256 checked, current + prev in the player store)
 if [ "$player" = 1 ]; then
-  run "$venv/bin/python" -m crane update --player-only
+  run "$venv/bin/python" -I -m crane update --player-only
 fi
 
 # 6. the install record (crane update and crane doctor key off it)
-run "$venv/bin/python" -m crane.install record --kind dev --components "core${extras:+,$(IFS=,; echo "${extras[*]}")}$([ "$player" = 1 ] && echo ,player)"
+run "$venv/bin/python" -I -m crane.install record --kind dev --components "core${extras:+,$(IFS=,; echo "${extras[*]}")}$([ "$player" = 1 ] && echo ,player)"
 
 # 7. a terminal run without components: the wizard takes over
 if [ "$wizard" = 1 ]; then
   say "handing over to crane setup"
-  exec "$venv/bin/python" -m crane setup </dev/tty
+  exec "$venv/bin/python" -I -m crane setup </dev/tty
 fi
 say "done. Next: crane doctor"
 }

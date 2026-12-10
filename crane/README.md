@@ -10,7 +10,8 @@ crane help                                                    # every noun and v
 
 `crane NOUN [VERB] [selectors] [flags]`. `crane NOUN VERB --help` gives the options, an example, what you'll see and
 the low-level equivalent. Without an install, `bin/crane` runs this checkout (it prefers `.venv/bin/python`, else
-`python3`); astro calls `${CRANE_DIR:-~/crane_ml}/bin/crane` without a shell. The core is stdlib plus numpy and
+`python3`); astro calls `crane` on PATH (install.sh's `~/.local/bin/crane`, a checkout's or a release's) and reads
+`help.yaml` through `~/.local/share/crane/root`, the active install's root. The core is stdlib plus numpy and
 pyyaml; each command imports what it needs only when it runs, and `crane sim` and `crane help` are stdlib only.
 
 Every command, its params and examples: [Docs/CLI.md](../Docs/CLI.md), generated from the registry.

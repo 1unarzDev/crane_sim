@@ -5,25 +5,25 @@ package: crane
 summary: "Robot simulators and experiments: start the 3-D sim, fit it to a test day, compare boat and sim; crane help lists every command."
 commands:
   - name: crane sim up
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim up
+    run: crane sim up
     summary: Start the simulator and wait until the course is ready to drive.
     level: core
     ros: Tools/Sim/sim_up up
     notes: Name the sim to start, e.g. crane sim up roboboat-high (crane sim list shows them); with none it starts this machine's default (crane sim use SIM). If the same sim is already up it is reused at once; a different one is refused (--fresh replaces it).
     details: "Starts the Unity player through heavy unity plus its ROS side (the sim_up_ros container), then prints the status block (mode, ROS_DOMAIN_ID, endpoint, player pgid, ROS container, course, current, logs, next:). Waits up to 60 s for the ROS endpoint and 300 s (SIM_UP_READY_S) for the course. --tier T1 (tiers.T1.sim, Docs/SimT1.md): no Unity; a ROS node steps the plant-card twin and publishes what the player does (/crane/odom, /imu/raw, /gps/fix, /clock; /odom/mavros with --odom sensors; /odom/local, /odom/global and TF with --odom truth, which turns localization off) and drives on /thrusters/pwm. --tier T0 refuses naming crane run. --dry-run prints the resolved player argv and docker run (crane.sim.plan/1 with --json). Exit 0 ready, 1 the world failed, 2 usage, config or a sim already running. Everything specific comes from config/domains/DOMAIN.yaml tiers.T2 and the stack (a stack file on the stack path, Docs/Sim.md). A sim (config/sims/NAME.yaml, ~/.config/crane/sims) names domain, course and fidelity; this machine's ~/.config/crane/crane.yaml sim block names its default sim, display, player and stack; flags win (crane sim show explains each value). The ROS_DOMAIN_ID is the sim's own (101 minus the instance), never a robot's; the ROS side discovers on loopback only. A script never takes over a sim a person started: its T1 world goes to the next instance, its T2 world is refused. Env: CRANE_SIM, ROS_DOMAIN_ID (only when the stack's robot_env names the sim), the stack's state_env (passed into the ROS side), CRANE_STACKS, CRANE_SIM_OWNER, the image env, SIM_UP_*, CRANE_PLAYER, HEAVY. Same as Tools/Sim/sim_up up."
     params:
-      - {name: sim, default: auto, description: "Which sim to start, e.g. roboboat-high (default auto: this machine's, from crane sim use; else the domain defaults).", choices_from: "${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim up --list sim", required: false}
-      - {name: "--fidelity", default: auto, description: "How detailed the sim is: twin (light, no 3-D world), low, high or eval (default auto: the sim's, else low).", choices_from: "${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim up --list fidelity"}
-      - {name: "--stack", default: auto, description: "The software beside the world: a team's stack (its stack file on the stack path), bridge (crane's ROS link, bring your own nodes) or none (default auto: the first team stack whose checkout is here, else bridge).", choices_from: "${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim up --list stack"}
+      - {name: sim, default: auto, description: "Which sim to start, e.g. roboboat-high (default auto: this machine's, from crane sim use; else the domain defaults).", choices_from: crane sim up --list sim, required: false}
+      - {name: "--fidelity", default: auto, description: "How detailed the sim is: twin (light, no 3-D world), low, high or eval (default auto: the sim's, else low).", choices_from: crane sim up --list fidelity}
+      - {name: "--stack", default: auto, description: "The software beside the world: a team's stack (its stack file on the stack path), bridge (crane's ROS link, bring your own nodes) or none (default auto: the first team stack whose checkout is here, else bridge).", choices_from: crane sim up --list stack}
       - {name: "--fresh", type: bool, default: false, description: Restart the sim even if the same one is already up (default off).}
-      - {name: "--seed", type: int, default: 1, description: "Which course layout to build; the same number always gives the same buoys, e.g. 3 (default 1).", choices_from: "${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim up --list seed"}
-      - {name: "--env", default: auto, description: "Which world to load, written KIND:NAME, e.g. course:FAMILY (default auto: the domain's env.default); --course NAME is a shortcut.", choices_from: "${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim up --list env"}
+      - {name: "--seed", type: int, default: 1, description: "Which course layout to build; the same number always gives the same buoys, e.g. 3 (default 1).", choices_from: crane sim up --list seed}
+      - {name: "--env", default: auto, description: "Which world to load, written KIND:NAME, e.g. course:FAMILY (default auto: the domain's env.default); --course NAME is a shortcut.", choices_from: crane sim up --list env}
       - {name: "--card", type: path, default: none, description: "The boat's physics settings: a fitted profile file or a card name, e.g. characterized (default none: the built-in boat)."}
       - {name: "--profile", default: auto, description: "Expert: the player's quality preset, e.g. evaluation-high (default auto: the fidelity's).", free: a preset name the player defines (config/domains/DOMAIN.yaml tiers.T2.profiles)}
-      - {name: "--current", default: default, description: "The water current: default (the course's own, 0.15 metres per second toward 270 degrees), 0 for still water, or SPEED,TOWARD_DEG, e.g. 0.3,90.", choices_from: "${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim up --list current"}
+      - {name: "--current", default: default, description: "The water current: default (the course's own, 0.15 metres per second toward 270 degrees), 0 for still water, or SPEED,TOWARD_DEG, e.g. 0.3,90.", choices_from: crane sim up --list current}
       - {name: "--display", default: auto, choices: [auto, window, headless], description: auto opens a window when you have a screen and runs without one otherwise; --window and --headless are shortcuts.}
-      - {name: "--player", type: path, default: auto, description: "The simulator program to run, e.g. Builds/CRANE-Worker/CRANE.x86_64 (default auto: the newest one found).", choices_from: "for p in \"$CRANE_PLAYER\" \"${CRANE_DIR:-$HOME/crane_ml}/Builds/CRANE-Worker/CRANE.x86_64\" \"$HOME/.cache/crane-phase1/player/CRANE.x86_64\" \"$HOME/.local/share/crane/player/current/CRANE.x86_64\"; do [ -x \"$p\" ] && echo \"$p\"; done; true"}
-      - {name: "--tier", default: auto, choices: [T2, T1, T0], description: "Expert: T2 is the full 3-D simulator, T1 the light twin, T0 runs only through crane run (default auto: the fidelity's).", choices_from: "${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim up --list tier"}
+      - {name: "--player", type: path, default: auto, description: "The simulator program to run, e.g. Builds/CRANE-Worker/CRANE.x86_64 (default auto: the newest one found).", choices_from: "for p in \"$CRANE_PLAYER\" \"$HOME/.local/share/crane/root/Builds/CRANE-Worker/CRANE.x86_64\" \"$HOME/.cache/crane-phase1/player/CRANE.x86_64\" \"$HOME/.local/share/crane/player/current/CRANE.x86_64\"; do [ -x \"$p\" ] && echo \"$p\"; done; true"}
+      - {name: "--tier", default: auto, choices: [T2, T1, T0], description: "Expert: T2 is the full 3-D simulator, T1 the light twin, T0 runs only through crane run (default auto: the fidelity's).", choices_from: crane sim up --list tier}
       - {name: "--odom", default: sensors, choices: [sensors, truth], description: "T1 only: sensors feeds the robot's own position estimate like on the water (default); truth hands it perfect positions instead."}
       - {name: "--rate", type: float, default: 1, description: "T1 only: how many times faster than real time to run, e.g. 2 (default 1)."}
       - {name: "--world", default: course, description: "T1 only: course (the default) or a rectangular pool whose walls the lidar sees, pool for 10 by 4.5 metres or pool:LxW for another size, e.g. pool:9x5; the boat starts 1.5 metres from one end, facing along it. --env pool:LxW does the same.", free: pool:LENGTHxWIDTH in metres}
@@ -52,7 +52,7 @@ commands:
       - crane sim up --dry-run
 
   - name: crane sim down
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim down
+    run: crane sim down
     summary: Stop the simulator that crane sim up started.
     level: core
     ros: Tools/Sim/sim_up down
@@ -67,7 +67,7 @@ commands:
       - crane sim down --instance 2
 
   - name: crane sim restart
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim restart
+    run: crane sim restart
     summary: Restart one part of the running simulator (navigation, ROS or the 3-D world) and keep the rest, e.g. after changing navigation settings.
     level: core
     ros: docker exec CONTAINER pkill ...; docker exec -d CONTAINER ros2 launch ...
@@ -88,7 +88,7 @@ commands:
       - crane sim restart player --json
 
   - name: crane sim status
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim status
+    run: crane sim status
     summary: Show whether the simulator is running and where its parts and logs are; changes nothing.
     level: core
     ros: Tools/Sim/sim_up status
@@ -101,7 +101,7 @@ commands:
       - crane sim status --instance 2
 
   - name: crane sim check
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim check
+    run: crane sim check
     summary: Check the running simulator is ready to drive (world, course, boat, robot software, navigation); can wait until it is.
     level: core
     ros: Tools/Sim/sim_up check
@@ -116,7 +116,7 @@ commands:
       - crane sim check --wait 120
 
   - name: crane sim logs
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim logs
+    run: crane sim logs
     summary: Show the last lines of the simulator's logs, to see why something went wrong.
     level: setup
     ros: Tools/Sim/sim_up logs
@@ -129,7 +129,7 @@ commands:
       - crane sim logs ros -n 100
 
   - name: crane sim list
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim list
+    run: crane sim list
     summary: List the sims you can start by name, with this machine's default marked.
     level: core
     ros: ls config/sims ~/.config/crane/sims
@@ -140,29 +140,29 @@ commands:
       - crane sim list
 
   - name: crane sim show
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim show
+    run: crane sim show
     summary: Show what crane sim up would start and where each setting comes from; starts nothing.
     level: setup
     ros: crane sim up --dry-run
     details: "Takes the same words and options as up. --json: {schema, sim, about, identity, values, sources}; the identity is what up compares to reuse a running sim."
     params:
-      - {name: sim, default: auto, description: "Which sim, e.g. roboboat-high (default auto: this machine's).", choices_from: "${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim up --list sim", required: false}
+      - {name: sim, default: auto, description: "Which sim, e.g. roboboat-high (default auto: this machine's).", choices_from: crane sim up --list sim, required: false}
       - {name: "--json", type: bool, description: "Print it as one JSON document, for scripts."}
     examples:
       - crane sim show
       - crane sim show roboboat-high --seed 3
 
   - name: crane sim use
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim use
+    run: crane sim use
     summary: Choose the sim a bare crane sim up starts on this machine, and how it shows.
     level: core
     ros: $EDITOR ~/.config/crane/crane.yaml
     notes: e.g. crane sim use roboboat-high --display window on a laptop without xvfb; crane sim use none clears it.
     details: "Writes the sim block of ~/.config/crane/crane.yaml (CRANE_CONFIG moves it): default, display, player, stack. Other blocks are kept."
     params:
-      - {name: sim, description: "The sim a bare up starts, e.g. roboboat-high; none clears it.", choices_from: "${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim up --list sim", required: true}
+      - {name: sim, description: "The sim a bare up starts, e.g. roboboat-high; none clears it.", choices_from: crane sim up --list sim, required: true}
       - {name: "--display", default: auto, choices: [auto, window, headless], description: How this machine shows the 3-D world (default auto).}
-      - {name: "--stack", default: auto, description: "This machine's stack: auto, bridge, none or a team's.", choices_from: "${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim up --list stack | cut -f1"}
+      - {name: "--stack", default: auto, description: "This machine's stack: auto, bridge, none or a team's.", choices_from: crane sim up --list stack | cut -f1}
       - {name: "--player", type: path, description: This machine's simulator program.}
       - {name: "--json", type: bool, description: "Print the saved settings as JSON, for scripts."}
     examples:
@@ -170,7 +170,7 @@ commands:
       - crane sim use roboboat-high --display window
 
   - name: crane sim reset
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim reset
+    run: crane sim reset
     summary: Put the boat back at the start (course or pool) without restarting anything, for repeated trials.
     level: core
     ros: ros2 service call /crane/reset_to_start std_srvs/srv/Trigger
@@ -183,7 +183,7 @@ commands:
       - crane sim reset
 
   - name: crane sim watch
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim watch
+    run: crane sim watch
     summary: Open a sim that runs headless in a window, without restarting the rest.
     level: core
     ros: crane sim restart player --display window
@@ -195,7 +195,7 @@ commands:
       - crane sim watch
 
   - name: crane sim env
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane sim env
+    run: crane sim env
     summary: Print the lines that point your own ROS tools at the running sim (no astro needed).
     level: setup
     ros: export ROS_DOMAIN_ID=101
@@ -207,7 +207,7 @@ commands:
       - crane sim env --instance 2
 
   - name: crane run
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane run
+    run: crane run
     summary: Simulate many seeds quickly in a light simulator (T0 or T1) and save each run in its own folder; for the full 3-D simulator use crane sim up.
     level: setup
     ros: python3 -m fastsim.batch --config CONFIG --seeds 0:3 --out OUT
@@ -248,7 +248,7 @@ commands:
       - "crane run --domain modular --replay timelines.npz --seeds 0:24 --card example#plated"
 
   - name: crane env pack
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane env pack
+    run: crane env pack
     summary: Bundle the courses for a range of seeds into one file, so a computer that cannot make courses (a rented box) can still run them.
     level: setup
     params:
@@ -261,7 +261,7 @@ commands:
       - crane env pack --domain boat --seeds 0:64 --out boat-courses.tar.zst
 
   - name: crane card show
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane card show
+    run: crane card show
     summary: "Show a robot's plant card: its physics numbers, how sure each one is, and how well it was checked."
     level: setup
     ros: python3 -m plantcard show
@@ -274,7 +274,7 @@ commands:
       - crane card show FAMILY/ROBOT@HEAD --json
 
   - name: crane card export
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane card export
+    run: crane card export
     summary: Write a robot's plant card in the format one simulator or tool reads.
     level: setup
     ros: python3 -m plantcard export
@@ -287,7 +287,7 @@ commands:
       - crane card export fastsim --out /tmp/card.json
 
   - name: crane fit
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane fit
+    run: crane fit
     summary: Turn a day's bundle into updated simulator settings, with why for each.
     level: core
     ros: python3 -m Tools.Characterization.from_bundle
@@ -306,7 +306,7 @@ commands:
       - crane fit bundle-173031.tgz --bags bags/2026-11-24 --out /tmp/fit
 
   - name: crane field import
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane field import
+    run: crane field import
     summary: Turn a real-robot recording into a run that crane can replay, view and compare with the sim.
     level: setup
     details: "Reads a bundle (made with --bags), a rosbag2 dir or an .mcap file into crane.run/1 records: the odometry trajectory, /events and log.txt lines, frame and clock. --frame ID=enu|ned names an odometry frame id that is not a REP 103/105 name."
@@ -322,7 +322,7 @@ commands:
       - crane field import bags/2026-11-24/171208-smoke --out /tmp/field
 
   - name: crane compare
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane compare
+    run: crane compare
     summary: Compare two sets of runs side by side (e.g. the boat vs the sim).
     level: core
     notes: For boat vs sim, give the bundle with --field and the sim runs after it. With --bounds file, exit 1 means some result is further off than allowed.
@@ -345,7 +345,7 @@ commands:
       - crane compare --field bundle-173031.tgz runs/sim --bounds file --fit /tmp/fit
 
   - name: crane view
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane view
+    run: crane view
     summary: Watch runs replay, or try settings live.
     level: core
     notes: Give run folders to replay them together, or --live to drive a light sim with sliders. Promote saves the slider settings as a file crane run can use.
@@ -367,7 +367,7 @@ commands:
       - crane view /tmp/runs/base/s3 --screenshot /tmp/view.png --at 60
 
   - name: crane board
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane board
+    run: crane board
     summary: Browse and replay your runs, courses and reports in a web browser.
     level: setup
     ros: python3 -m viewer serve
@@ -380,7 +380,7 @@ commands:
       - crane board /tmp/runs
 
   - name: crane bench player
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane bench player
+    run: crane bench player
     summary: Measure how much faster than real time the 3-D simulator runs here, with one or several copies at once.
     level: setup
     ros: bin/heavy unity Tools/Bench/sweep_workers.sh 1 2 4
@@ -392,7 +392,7 @@ commands:
       - crane bench player --sweep 1 2 4
 
   - name: crane bench fast
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane bench fast
+    run: crane bench fast
     summary: Measure how many runs per second the light simulators (T0, T1) manage here.
     level: setup
     ros: python3 -m bench.fast
@@ -405,7 +405,7 @@ commands:
       - crane bench fast --domain boat --tier T1 --seeds 0:50 --out /tmp/b
 
   - name: crane build player
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane build player
+    run: crane build player
     summary: Build the 3-D simulator program (no window) from this checkout, labelled with the code version.
     level: setup
     notes: Needs this project's Unity editor installed, and waits its turn for Unity. --skip-unity only re-labels and packs a build you already have.
@@ -423,7 +423,7 @@ commands:
       - crane build player --target windows --config release --tarball
 
   - name: crane deploy
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane deploy
+    run: crane deploy
     summary: Copy this version of crane (and, if you ask, the 3-D simulator) onto another computer you work from, then check it there.
     level: setup
     ros: ssh HOST 'cd ~/crane_ml && git fetch ssh://THISHOST/REPO main && git merge --ff-only FETCH_HEAD'
@@ -445,7 +445,7 @@ commands:
       - crane deploy HOST --components core,fast --player
 
   - name: crane update
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane update
+    run: crane update
     summary: Get the latest crane and 3-D simulator on this computer.
     level: setup
     ros: git fetch && git merge --ff-only @{u}; curl -LO RELEASE/ASSET; sha256sum -c
@@ -466,7 +466,7 @@ commands:
       - crane update --version 0.3.0 --player-only
 
   - name: crane doctor
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane doctor
+    run: crane doctor
     summary: Check this computer can run the simulator; prints what to run next.
     level: core
     notes: Safe to run any time; it changes nothing. Things marked missing are optional extras; only FAIL needs fixing.
@@ -478,7 +478,7 @@ commands:
       - crane doctor
 
   - name: crane setup
-    run: ${CRANE_DIR:-$HOME/crane_ml}/bin/crane setup
+    run: crane setup
     summary: "Install crane on this computer step by step: it looks at the machine, suggests what to install, then does it."
     level: setup
     ros: ./install.sh --yes --components core,fast; crane update --player-only

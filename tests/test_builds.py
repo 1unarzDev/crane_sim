@@ -328,8 +328,8 @@ def test_a_release_wheel_runs_the_sim_without_a_checkout(tmp_path, home):
 def test_install_sh_release_installs_the_wheel_player_record_and_desktop_entry_and_leaves_other_cranes(tmp_path,
                                                                                                       home):
     """install.sh --release from a local release (CRANE_RELEASES): the wheel as a uv tool, the player into the
-    store, the install record and the desktop entry; a crane already on PATH without a record stops it until
-    --adopt or --bin; a wheel whose sha256 differs is refused."""
+    store, the install record, the root link and the desktop entry; a checkout that is `crane` stays so (the
+    release beside it, both recorded) until --switch; a wheel whose sha256 differs is refused."""
     dist, base = tmp_path / 'dist', tmp_path / 'releases'
     subprocess.run(['uv', 'build', '--quiet', '--out-dir', str(dist), str(ROOT)], check=True, timeout=600)
     wheel = next(dist.glob('crane-*.whl'))
@@ -350,16 +350,6 @@ def test_install_sh_release_installs_the_wheel_player_record_and_desktop_entry_a
         return subprocess.run(['bash', str(ROOT / 'install.sh'), '--release', '--yes', *argv], capture_output=True,
                               text=True, env=e, cwd=tmp_path, timeout=600)
 
-    # a crane on PATH with no record (here a checkout's venv) is left alone until asked
-    other = tmp_path / 'other'
-    (other / '.venv' / 'bin').mkdir(parents=True)
-    (other / 'pyproject.toml').write_text('')
-    (other / '.venv' / 'bin' / 'crane').write_text('#!/bin/sh\necho crane 0.0\n')
-    (other / '.venv' / 'bin' / 'crane').chmod(0o755)
-    stopped = install(path_extra=other / '.venv' / 'bin')
-    assert stopped.returncode == 2 and '(dev)' in stopped.stdout and '--adopt' in stopped.stderr
-    assert not (home / '.local' / 'share' / 'crane').exists()
-
     done = install()
     assert done.returncode == 0, done.stdout + done.stderr
     record = json.loads((home / '.local' / 'share' / 'crane' / 'install.json').read_text())
@@ -371,6 +361,32 @@ def test_install_sh_release_installs_the_wheel_player_record_and_desktop_entry_a
     doctor = subprocess.run([str(home / '.local' / 'bin' / 'crane'), 'doctor'], capture_output=True, text=True,
                             env=env, cwd=tmp_path, timeout=120)
     assert f'release {crane.__version__}' in doctor.stdout and 'needs a source checkout' not in doctor.stdout
+    share = home / '.local' / 'share' / 'crane'
+    assert (share / 'root' / 'help.yaml').is_file()                          # astro finds crane's verbs here
+
+    # a checkout already is `crane`: the release goes beside it, crane stays the checkout until --switch
+    link = home / '.local' / 'bin' / 'crane'
+    other = tmp_path / 'other'
+    (other / '.venv' / 'bin').mkdir(parents=True)
+    (other / 'pyproject.toml').write_text('')
+    (other / 'help.yaml').write_text('package: crane\n')
+    py = other / '.venv' / 'bin' / 'python'
+    py.symlink_to(Path(os.path.realpath(share / 'bin' / 'crane')).with_name('python'))
+    (other / '.venv' / 'bin' / 'crane').write_text('#!/bin/sh\necho crane 0.0\n')
+    (other / '.venv' / 'bin' / 'crane').chmod(0o755)
+    link.unlink()
+    link.symlink_to(other / '.venv' / 'bin' / 'crane')
+    beside = install()
+    assert beside.returncode == 0, beside.stdout + beside.stderr
+    assert 'still the dev install' in beside.stdout and os.path.realpath(link) == str(other / '.venv' / 'bin' / 'crane')
+    record = json.loads((share / 'install.json').read_text())
+    assert set(record['installs']) == {'dev', 'release'} and record['installs']['release']['version'] == crane.__version__
+    doctor = subprocess.run([str(share / 'bin' / 'crane'), 'doctor'], capture_output=True, text=True, env=env,
+                            cwd=tmp_path, timeout=120)
+    assert '`crane` on PATH runs the dev one' in doctor.stdout and '--switch' in doctor.stdout
+    switched = install('--switch')
+    assert switched.returncode == 0 and os.path.realpath(link) == os.path.realpath(share / 'bin' / 'crane')
+    assert json.loads((share / 'install.json').read_text())['kind'] == 'release'
 
     doc['wheel']['sha256'] = '0' * 64
     (d / 'release.json').write_text(json.dumps(doc))

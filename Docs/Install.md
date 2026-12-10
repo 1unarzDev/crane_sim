@@ -3,13 +3,13 @@
 To run the sim and nothing else, install the release. It needs no clone and no Unity:
 
 ```sh
-curl -fsSL https://github.com/1unarzDev/crane_sim/releases/download/v0.3.1/install.sh | bash -s -- --release --version 0.3.1
+curl -fsSL https://github.com/1unarzDev/crane_sim/releases/download/v0.3.2/install.sh | bash -s -- --release --version 0.3.2
 ```
 
 On Windows (PowerShell):
 
 ```powershell
-$env:CRANE_VERSION='0.3.1'; irm https://github.com/1unarzDev/crane_sim/releases/download/v0.3.1/install.ps1 | iex
+$env:CRANE_VERSION='0.3.2'; irm https://github.com/1unarzDev/crane_sim/releases/download/v0.3.2/install.ps1 | iex
 ```
 
 Change the version in both places for another release; without `--version` (or `CRANE_VERSION`) it takes the
@@ -19,9 +19,26 @@ That installs the release wheel (sha256 checked) as a uv tool, the player for th
 entry that opens the sim window, and the install record `~/.local/share/crane/install.json` (kind, version,
 player, components and the tools they found). `crane update` and `crane doctor` read the record; doctor names
 any tool your components need and this machine lacks, with its fix (`config/tools.yaml`). Docker is only needed
-for the ROS side. A `crane` already on PATH with no record is left alone: `--adopt` records it in place, and
-`--bin DIR` installs the release beside it. Cluster-managed installs (`/opt/crane_ml`) are never touched. The
-commands that need the Unity project (`crane build`, `bench`, `deploy`) say so.
+for the ROS side. Cluster-managed installs (`/opt/crane_ml`) are never touched. The commands that need the Unity
+project (`crane build`, `bench`, `deploy`) say so.
+
+## A checkout and a release on one machine
+Both can be installed at once. `crane` is the link `~/.local/bin/crane`, and only an explicit step moves it:
+
+| You run | The release | `crane` runs |
+| --- | --- | --- |
+| the release one-liner, no crane yet (or a release) | installed in `~/.local/share/crane/bin` | the release |
+| the release one-liner, a checkout is `crane` | installed beside it | still the checkout |
+| the release one-liner with `--switch` | installed | the release |
+| `./install.sh` in a checkout | stays installed | that checkout |
+
+So trying the student install on a dev machine never swaps your checkout out from under you. `crane --version`
+says which one ran (`crane 0.3.2 (dev ~/crane_sim)` or `(release)`), and `crane doctor`'s install row lists both
+and which one is on PATH; run from the other one, it warns and says how to switch. The record lists every install
+(`installs:` in `install.json`), and the active one points `~/.local/share/crane/root` at its files: host tools
+such as astro call `crane` on PATH and read crane's `help.yaml` there, so nothing depends on where a checkout
+lives. Both installs share the player store; installing a release makes its player current (the previous one is
+kept as `prev`). `--adopt` records a crane already there without installing anything.
 
 To develop crane, use a checkout:
 
@@ -35,11 +52,12 @@ crane doctor
 ```
 
 ## install.sh
-It installs from a checkout (or clones one into `--dir`, default `~/crane_ml`). It needs no sudo, is safe to rerun
+It installs from a checkout, else the checkout the install record names, else `~/crane_ml` when it is one (the
+name before crane_sim), else it clones one into `--dir` (default `~/crane_sim`). It needs no sudo, is safe to rerun
 and prints every step before running it; `--dry-run` only prints the steps.
 
 - **The venv.** uv, a Python 3.12 venv at `<repo>/.venv`, crane installed editable with the chosen extras, and
-  `~/.local/bin/crane`.
+  `~/.local/bin/crane` pointing at it (a release stays installed beside it).
 - **Components.**
   - `core` (numpy, pyyaml) is always installed.
   - The extras: `fast` (numba), `gpu` (jax[cuda12]), `view` (PySide6, pyqtgraph), `field` (mcap), `data`

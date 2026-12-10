@@ -1,13 +1,18 @@
 """The install record: what kind of crane this is and what it was installed with, the one thing crane update and
 crane doctor key off. install.sh (and install.ps1) write it; nothing else does.
 
-    python3 -m crane.install record --kind dev|release|cluster [--components core,player]
+    python3 -m crane.install record --kind dev|release|cluster [--components core,player] [--crane PATH] [--inactive]
     python3 -m crane.install show
     python3 -m crane.install desktop          # the desktop entry (Linux) that opens the sim window
 
 ~/.local/share/crane/install.json (%LOCALAPPDATA%\\crane\\install.json on Windows): {schema: crane.install/1, kind,
-version, commit, player, os, components, tools: {name: {path, version}}}. The tools each component needs are data
-(config/tools.yaml); missing() names the ones this machine lacks now, with their fix. Stdlib only.
+version, commit, crane, root, player, os, components, tools: {name: {path, version}}, installs: {KIND: {crane, root,
+version, commit, components}}}. The top level is the active install (the one `crane` on PATH runs, as install.sh
+linked it); installs holds every install on this machine, so a git checkout (dev) and a release live side by side
+and crane doctor names both. Recording the active one also points ~/.local/share/crane/root at its files (the
+checkout, or the wheel's bundled root): host tools find crane's help.yaml there, whichever install it is.
+The tools each component needs are data (config/tools.yaml); missing() names the ones this machine lacks now, with
+their fix. Stdlib only.
 """
 
 import json
@@ -36,6 +41,23 @@ def data_dir():
 
 def record_path():
     return data_dir() / 'install.json'
+
+
+def root_link():
+    """The link to the active install's root (help.yaml, config, a checkout's Builds) for host tools."""
+    return data_dir() / 'root'
+
+
+def this_crane():
+    """This install's crane program: beside the interpreter (a checkout's .venv/bin, a uv tool's bin)."""
+    return Path(sys.executable).parent / ('crane.exe' if os.name == 'nt' else 'crane')
+
+
+def _real(path):
+    try:
+        return Path(path).expanduser().resolve()
+    except (OSError, RuntimeError, TypeError):
+        return None
 
 
 def tools_table():
@@ -113,14 +135,95 @@ def _player():
     return {'name': cur, 'sha256': sha.read_text().split()[0] if sha.is_file() else None}
 
 
-def build_record(kind, components):
+def _root_of(crane):
+    """The checkout a dev crane (ROOT/.venv/bin/crane) belongs to, else None."""
+    real = _real(crane)
+    if real and real.parent.parent.name == '.venv' and (real.parents[2] / 'pyproject.toml').is_file():
+        return real.parents[2]
+    return None
+
+
+def build_record(kind, components, crane=None):
+    """The record of an install: this one, or (CRANE) another crane on this machine, asked for its --version."""
     from crane import __version__
     if kind not in KINDS:
         raise ValueError(f'kind {kind!r}: one of {", ".join(KINDS)}')
     components = sorted({'core', *components})
-    return {'schema': SCHEMA, 'kind': kind, 'version': __version__, 'commit': _commit(), 'player': _player(),
+    crane = Path(crane).expanduser() if crane else this_crane()
+    own = _real(crane) == _real(this_crane())
+    if own:
+        version, commit, root = __version__, _commit(), paths.ROOT
+    else:
+        words = (_version(str(crane)) or '').split()
+        version = words[1] if len(words) > 1 and words[0] == 'crane' else None
+        commit, root = None, _root_of(crane)
+    return {'schema': SCHEMA, 'kind': kind, 'version': version, 'commit': commit, 'crane': str(crane),
+            'root': str(root) if root else None, 'player': _player(),
             'os': {'name': os_name(), 'release': platform.release(), 'machine': platform.machine()},
             'components': components, 'tools': tools(components)}
+
+
+ENTRY = ('crane', 'root', 'version', 'commit', 'components')
+
+
+def register(kind, components, crane=None, active=True, path=None):
+    """Record an install in installs; ACTIVE (the one `crane` on PATH runs) also becomes the top level and the root
+    link. A record from before installs (one install) keeps that install as an entry. Returns the record's path."""
+    old = read(path) or {}
+    rec = build_record(kind, components, crane)
+    installs = dict(old.get('installs') or {})
+    if old.get('kind') and old['kind'] not in installs:
+        installs[old['kind']] = {k: old.get(k) for k in ENTRY}
+    installs[kind] = {k: rec.get(k) for k in ENTRY}
+    top = rec if active or not old.get('kind') else {k: v for k, v in old.items() if k != 'installs'}
+    out = write({**top, 'installs': installs}, path)
+    if active and path is None and rec.get('root'):
+        link_root(rec['root'])
+    return out
+
+
+def link_root(root, link=None):
+    """Point the root link at ROOT (a symlink; nothing where symlinks are not allowed)."""
+    link = Path(link or root_link())
+    try:
+        link.parent.mkdir(parents=True, exist_ok=True)
+        tmp = link.with_name(link.name + '.tmp')
+        tmp.unlink(missing_ok=True)
+        tmp.symlink_to(root, target_is_directory=True)
+        tmp.replace(link)
+    except OSError:
+        return None
+    return link
+
+
+def installs(rec=None):
+    """{kind: entry} of every install the record knows (a record from before installs: its one install)."""
+    rec = read() if rec is None else rec
+    if not rec:
+        return {}
+    found = dict(rec.get('installs') or {})
+    if rec.get('kind') and rec['kind'] not in found:
+        found[rec['kind']] = {k: rec.get(k) for k in ENTRY}
+    return found
+
+
+def kind_of(crane, rec=None):
+    """The kind of the install whose crane is CRANE (paths compared resolved), else None."""
+    real = _real(crane)
+    return next((k for k, e in installs(rec).items() if e.get('crane') and _real(e['crane']) == real), None)
+
+
+def on_path():
+    """The crane a shell runs (`crane` on PATH), else ~/.local/bin/crane when it exists, else None."""
+    found = shutil.which('crane')
+    if not found and (paths.HOME / '.local' / 'bin' / 'crane').exists():
+        found = str(paths.HOME / '.local' / 'bin' / 'crane')
+    return found
+
+
+def this_kind(rec=None):
+    """This install's kind: as recorded for this crane, else dev in a checkout, else release."""
+    return kind_of(this_crane(), rec) or ('dev' if paths.IS_CHECKOUT else 'release')
 
 
 def write(rec, path=None):
@@ -162,12 +265,15 @@ def main(argv=None):
     rec = sub.add_parser('record')
     rec.add_argument('--kind', choices=KINDS, required=True)
     rec.add_argument('--components', default='core')
+    rec.add_argument('--crane', help='another install\'s crane to record (default: this one)')
+    rec.add_argument('--inactive', action='store_true', help='record it beside the active install, not as it')
     sub.add_parser('show')
     sub.add_parser('desktop')
     a = ap.parse_args(argv)
     if a.cmd == 'record':
-        path = write(build_record(a.kind, [c for c in a.components.split(',') if c]))
-        print(f'install: record {path}')
+        path = register(a.kind, [c for c in a.components.split(',') if c], a.crane, active=not a.inactive)
+        print(f'install: record {path}' + (f' ({a.kind}, beside the active install)' if a.inactive else
+                                           f' ({a.kind}, active)'))
     elif a.cmd == 'show':
         doc = read()
         if not doc:

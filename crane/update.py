@@ -483,12 +483,16 @@ def main(args):
 
 
 def _refresh_record(store):
-    """Rewrite the install record (same kind and components) after an update; none: an install that never had one.
-    A code update runs in a new process, so the version it records is the one installed when crane next runs."""
+    """Rewrite this install's entry in the record (same kind and components) after an update, and the top level when
+    it is the active one; none: an install that never had one. A code update runs in a new process, so the version
+    it records is the one installed when crane next runs."""
     from crane import install
     rec = install.read()
     if rec and Path(store) == paths.PLAYER_STORE:
-        install.write(install.build_record(rec['kind'], rec.get('components') or []))
+        kind = install.this_kind(rec)
+        entry = install.installs(rec).get(kind) or {}
+        install.register(kind, entry.get('components') or rec.get('components') or [],
+                         active=rec.get('kind') == kind)
 
 
 def _install_local(args, out, store):

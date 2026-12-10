@@ -16,7 +16,7 @@ from dataclasses import dataclass, field, replace
 
 from crane import select
 
-CRANE_RUN = '${CRANE_DIR:-$HOME/crane_ml}/bin/crane'     # how a host tool calls crane (no shell, no install)
+CRANE_RUN = 'crane'     # how a host tool calls crane: the one on PATH (~/.local/bin/crane, install.sh's link)
 
 
 @dataclass(frozen=True)
@@ -1450,7 +1450,7 @@ PICKERS = {
 FORMS = frozenset({'crane sim up'})
 # Params crane detects when unset: `default: auto` in help.yaml (astro shows "(auto: FOUND)"), with the detection
 # command as choices_from when there is one (its first line is what auto finds).
-_PLAYERS = ('for p in "$CRANE_PLAYER" "${CRANE_DIR:-$HOME/crane_ml}/Builds/CRANE-Worker/CRANE.x86_64" '
+_PLAYERS = ('for p in "$CRANE_PLAYER" "$HOME/.local/share/crane/root/Builds/CRANE-Worker/CRANE.x86_64" '
             '"$HOME/.cache/crane-phase1/player/CRANE.x86_64" "$HOME/.local/share/crane/player/current/CRANE.x86_64"; '
             'do [ -x "$p" ] && echo "$p"; done; true')
 _SIMS = f'{CRANE_RUN} sim up --list sim | cut -f1'          # this machine's default first

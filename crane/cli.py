@@ -288,8 +288,8 @@ def _verbs(noun):
 
 
 def _version():
-    from crane import __version__
-    return f'crane {__version__}'
+    from crane import __version__, paths
+    return f'crane {__version__} ({"dev " + str(paths.ROOT) if paths.IS_CHECKOUT else "release"})'
 
 
 def _leading_flags(argv):
