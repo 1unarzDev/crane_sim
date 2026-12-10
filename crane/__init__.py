@@ -3,4 +3,4 @@
 The core is stdlib plus numpy and pyyaml; each verb imports what it needs when it runs.
 """
 
-__version__ = '0.3.3'
+__version__ = '0.3.4'

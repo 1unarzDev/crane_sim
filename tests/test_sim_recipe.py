@@ -220,3 +220,23 @@ def test_the_pipeline_cache_outlives_a_reboot(tmp_path):
     live.unlink()                                            # a reboot
     assert psocache.sync(exe, tmp, keep) == 'restored' and live.read_bytes() == b'pso' * 10
     assert psocache.sync(tmp_path / 'nowhere' / 'x', tmp, keep) is None
+
+
+def test_a_release_takes_its_installed_player_before_an_old_phase1_link(tmp_path, monkeypatch):
+    """tranquility had an old ~/.cache/crane-phase1 player; a release crane must run the player it installed."""
+    from crane import paths
+    from crane.sim import config
+    exe = []
+    for rel in ('.cache/crane-phase1/player/CRANE.x86_64', '.local/share/crane/player/current/CRANE.x86_64'):
+        p = tmp_path / rel
+        p.parent.mkdir(parents=True)
+        p.write_text('#!/bin/sh\n')
+        p.chmod(0o755)
+        exe.append(str(p))
+    monkeypatch.delenv('CRANE_PLAYER', raising=False)
+    monkeypatch.setattr(config, 'home', lambda: tmp_path)
+    monkeypatch.setattr(paths, 'PLAYER_BUILD', tmp_path / 'none')
+    monkeypatch.setattr(paths, 'IS_CHECKOUT', False)
+    assert config.find_player({}) == exe[1]
+    monkeypatch.setattr(paths, 'IS_CHECKOUT', True)              # a checkout keeps its own build and link first
+    assert config.find_player({}) == exe[0]

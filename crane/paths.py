@@ -25,10 +25,13 @@ PLAYER_STORE = HOME / '.local' / 'share' / 'crane' / 'player'   # <commit12>/ pe
 
 
 def player_candidates():
-    """Players in the order sim_up tries them, then the installed ones (crane update, crane deploy): current, prev."""
+    """Players in the order sim_up tries them (CRANE_PLAYER; a checkout's own build and the phase-1 link before the
+    installed ones; a release's installed player first, so a stale phase-1 link never wins over it), then prev."""
     out = [Path(p) for p in [os.environ.get('CRANE_PLAYER')] if p]
-    out += [PLAYER_BUILD / 'CRANE.x86_64', HOME / '.cache' / 'crane-phase1' / 'player' / 'CRANE.x86_64']
-    out += [store_player(link) for link in ('current', 'prev')]
+    local = [PLAYER_BUILD / 'CRANE.x86_64', HOME / '.cache' / 'crane-phase1' / 'player' / 'CRANE.x86_64']
+    installed = [store_player('current')]
+    out += [*local, *installed] if IS_CHECKOUT else [*installed, *local]
+    out += [store_player('prev')]
     return [p for p in out if p]
 
 

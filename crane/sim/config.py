@@ -529,13 +529,16 @@ def has_flag(player, flag):
 
 
 def find_player(t2, given=None):
-    """--player / CRANE_PLAYER, crane's build, the phase-1 player link, then the installed player (crane update):
-    the first that knows the flag."""
+    """--player / CRANE_PLAYER, then in a checkout crane's build, the phase-1 player link and the installed player
+    (crane update); a release takes its installed player before the others (an old phase-1 link on the machine
+    is another crane's): the first that knows the flag."""
     flag = t2.get('required_flag') or ''
     env = given or os.environ.get('CRANE_PLAYER') or ''
     phase1 = home() / '.cache' / 'crane-phase1' / 'player' / 'CRANE.x86_64'
     store = home() / '.local' / 'share' / 'crane' / 'player' / 'current' / 'CRANE.x86_64'
-    for c in [p for p in (env, str(paths.PLAYER_BUILD / 'CRANE.x86_64'), str(phase1), str(store)) if p]:
+    local = [str(paths.PLAYER_BUILD / 'CRANE.x86_64'), str(phase1)]
+    order = [*local, str(store)] if paths.IS_CHECKOUT else [str(store), *local]
+    for c in [p for p in (env, *order) if p]:
         if os.path.isfile(c) and os.access(c, os.X_OK) and (not flag or has_flag(c, flag)):
             return c
     raise SimError(f'no player with {flag} (tried {env + " " if env else ""}{paths.PLAYER_BUILD}, '
