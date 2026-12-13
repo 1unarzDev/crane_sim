@@ -300,6 +300,8 @@ def docker_args(t2, run, d, port, img, nav=None):
     if ros.get('label'):
         a += ['--label', ros['label']]
     a += ['--init', '--network', 'host', '--ipc', 'host']
+    if os.path.exists('/etc/localtime'):            # the host's clock zone: the stack's log times and day folders
+        a += ['-v', '/etc/localtime:/etc/localtime:ro']
     if ros.get('user'):
         a += ['--user', config.subst(ros['user'], **values)]
     a += ['-e', f'ROS_DOMAIN_ID={d}']
