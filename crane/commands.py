@@ -1431,6 +1431,24 @@ def _entries():
     return out
 
 
+# astro's one-line overview (help.yaml short:): what each command is for, in a few plain words.
+SHORT = {
+    'crane sim up': 'start the simulator, ready to drive', 'crane sim down': 'stop the simulator',
+    'crane sim restart': 'restart one part (nav, ROS or 3-D world)',
+    'crane sim status': 'is the sim running, and where are its logs', 'crane sim check': 'is the sim ready to drive?',
+    'crane sim logs': "show the sim's last log lines", 'crane sim list': 'list the sims you can start',
+    'crane sim show': 'what sim up would start, and why', 'crane sim use': 'pick the default sim for this machine',
+    'crane sim reset': 'put the boat back at the start', 'crane sim watch': 'open a window on a headless sim',
+    'crane sim env': 'point your own ROS tools at the sim', 'crane run': 'many quick runs in the light simulator',
+    'crane env pack': 'bundle courses for a rented box', 'crane card show': "show a robot's plant card",
+    'crane card export': 'write a plant card for another tool', 'crane fit': "turn a day's bundle into sim settings",
+    'crane field import': 'make a boat recording replayable', 'crane compare': 'compare two sets of runs (boat vs sim)',
+    'crane view': 'replay runs, or try settings live', 'crane board': 'browse runs and reports in a browser',
+    'crane bench player': 'how fast the 3-D sim runs here', 'crane bench fast': 'how fast the light sims run here',
+    'crane build player': 'build the 3-D simulator program', 'crane deploy': 'copy crane to another computer',
+    'crane update': 'get the latest crane and 3-D sim', 'crane doctor': 'can this computer run the sim?',
+    'crane setup': 'install crane step by step',
+}
 # astro's help browser: `astro help` shows `level: core` entries, `--all` adds `setup`. The everyday commands are core.
 CORE = frozenset({'crane sim', 'crane sim up', 'crane sim down', 'crane sim list', 'crane sim use', 'crane sim watch', 'crane sim reset', 'crane sim restart', 'crane sim status',
                   'crane sim check', 'crane view', 'crane fit', 'crane compare', 'crane doctor'})
@@ -1482,6 +1500,7 @@ def help_yaml():
         lines += [f'  - name: {_scalar(e["name"])}',
                   f'    run: {_scalar(CRANE_RUN + " " + " ".join(e["words"]))}',
                   f'    summary: {_scalar(e["summary"])}',
+                  *([f'    short: {_scalar(SHORT[e["name"]])}'] if e['name'] in SHORT else []),
                   f'    level: {"core" if e["name"] in CORE else "setup"}']
         for key in ('ros', 'notes', 'details'):
             if e.get(key):

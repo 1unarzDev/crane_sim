@@ -7,6 +7,7 @@ commands:
   - name: crane sim up
     run: crane sim up
     summary: Start the simulator and wait until the course is ready to drive.
+    short: start the simulator, ready to drive
     level: core
     ros: Tools/Sim/sim_up up
     notes: Name the sim to start, e.g. crane sim up roboboat-high (crane sim list shows them); with none it starts this machine's default (crane sim use SIM). If the same sim is already up it is reused at once; a different one is refused (--fresh replaces it).
@@ -54,6 +55,7 @@ commands:
   - name: crane sim down
     run: crane sim down
     summary: Stop the simulator that crane sim up started.
+    short: stop the simulator
     level: core
     ros: Tools/Sim/sim_up down
     notes: Only stops what crane sim up started; other programs are left alone. Safe to run when nothing is running.
@@ -69,6 +71,7 @@ commands:
   - name: crane sim restart
     run: crane sim restart
     summary: Restart one part of the running simulator (navigation, ROS or the 3-D world) and keep the rest, e.g. after changing navigation settings.
+    short: restart one part (nav, ROS or 3-D world)
     level: core
     ros: docker exec CONTAINER pkill ...; docker exec -d CONTAINER ros2 launch ...
     notes: "Use nav after editing nav settings: only the navigation restarts, so the course and boat stay where they are. Any goal the boat was driving to is lost."
@@ -90,6 +93,7 @@ commands:
   - name: crane sim status
     run: crane sim status
     summary: Show whether the simulator is running and where its parts and logs are; changes nothing.
+    short: is the sim running, and where are its logs
     level: core
     ros: Tools/Sim/sim_up status
     details: "The block: mode, ROS_DOMAIN_ID, endpoint, player, ROS container, course, current, logs, next. --json: {schema, domain, mode, player, ros, course, current, logs, next}. Same as Tools/Sim/sim_up status."
@@ -103,6 +107,7 @@ commands:
   - name: crane sim check
     run: crane sim check
     summary: Check the running simulator is ready to drive (world, course, boat, robot software, navigation); can wait until it is.
+    short: is the sim ready to drive?
     level: core
     ros: Tools/Sim/sim_up check
     notes: "Ends with `sim check: ready` when everything is up. Right after crane sim up, give it time with --wait 120 rather than checking once."
@@ -118,6 +123,7 @@ commands:
   - name: crane sim logs
     run: crane sim logs
     summary: Show the last lines of the simulator's logs, to see why something went wrong.
+    short: show the sim's last log lines
     level: setup
     ros: Tools/Sim/sim_up logs
     details: "The logs: player (the Unity player log), stdout (its console output) and ros (the ROS container). Same as Tools/Sim/sim_up logs."
@@ -131,6 +137,7 @@ commands:
   - name: crane sim list
     run: crane sim list
     summary: List the sims you can start by name, with this machine's default marked.
+    short: list the sims you can start
     level: core
     ros: ls config/sims ~/.config/crane/sims
     details: The repo's config/sims/*.yaml and your own ~/.config/crane/sims/*.yaml (yours win by name).
@@ -142,6 +149,7 @@ commands:
   - name: crane sim show
     run: crane sim show
     summary: Show what crane sim up would start and where each setting comes from; starts nothing.
+    short: what sim up would start, and why
     level: setup
     ros: crane sim up --dry-run
     details: "Takes the same words and options as up. --json: {schema, sim, about, identity, values, sources}; the identity is what up compares to reuse a running sim."
@@ -155,6 +163,7 @@ commands:
   - name: crane sim use
     run: crane sim use
     summary: Choose the sim a bare crane sim up starts on this machine, and how it shows.
+    short: pick the default sim for this machine
     level: core
     ros: $EDITOR ~/.config/crane/crane.yaml
     notes: e.g. crane sim use roboboat-high --display window on a laptop without xvfb; crane sim use none clears it.
@@ -172,6 +181,7 @@ commands:
   - name: crane sim reset
     run: crane sim reset
     summary: Put the boat back at the start (course or pool) without restarting anything, for repeated trials.
+    short: put the boat back at the start
     level: core
     ros: ros2 service call /crane/reset_to_start std_srvs/srv/Trigger
     notes: The robot software keeps running; a goal it was driving to is not cancelled, so stop it first.
@@ -185,6 +195,7 @@ commands:
   - name: crane sim watch
     run: crane sim watch
     summary: Open a sim that runs headless in a window, without restarting the rest.
+    short: open a window on a headless sim
     level: core
     ros: crane sim restart player --display window
     notes: Only the 3-D world restarts (the boat goes back to the start); the robot software and the course stay. Run it from the desktop session that has the screen.
@@ -197,6 +208,7 @@ commands:
   - name: crane sim env
     run: crane sim env
     summary: Print the lines that point your own ROS tools at the running sim (no astro needed).
+    short: point your own ROS tools at the sim
     level: setup
     ros: export ROS_DOMAIN_ID=101
     notes: Run eval "$(crane sim env)" in a shell, then ros2 topic list sees the sim. With astro, astro on sim does the same.
@@ -209,6 +221,7 @@ commands:
   - name: crane run
     run: crane run
     summary: Simulate many seeds quickly in a light simulator (T0 or T1) and save each run in its own folder; for the full 3-D simulator use crane sim up.
+    short: many quick runs in the light simulator
     level: setup
     ros: python3 -m fastsim.batch --config CONFIG --seeds 0:3 --out OUT
     notes: You need --domain (or --config) and --seeds, e.g. crane run --domain toy --seeds 0:3. Rerunning the same command reuses finished runs instead of running them again.
@@ -250,6 +263,7 @@ commands:
   - name: crane env pack
     run: crane env pack
     summary: Bundle the courses for a range of seeds into one file, so a computer that cannot make courses (a rented box) can still run them.
+    short: bundle courses for a rented box
     level: setup
     params:
       - {name: "--domain", description: The domain whose scenarios to pack., required: true}
@@ -263,6 +277,7 @@ commands:
   - name: crane card show
     run: crane card show
     summary: "Show a robot's plant card: its physics numbers, how sure each one is, and how well it was checked."
+    short: show a robot's plant card
     level: setup
     ros: python3 -m plantcard show
     details: "Rows per block: parameters with their sd and status; then the validation rows. --json: the card document (robot, sha, status, blocks, validation)."
@@ -276,6 +291,7 @@ commands:
   - name: crane card export
     run: crane card export
     summary: Write a robot's plant card in the format one simulator or tool reads.
+    short: write a plant card for another tool
     level: setup
     ros: python3 -m plantcard export
     details: "Tier views: unity (T2), fastsim (T0/T1), nlc and control."
@@ -289,6 +305,7 @@ commands:
   - name: crane fit
     run: crane fit
     summary: Turn a day's bundle into updated simulator settings, with why for each.
+    short: turn a day's bundle into sim settings
     level: core
     ros: python3 -m Tools.Characterization.from_bundle
     notes: Give it the bundle astro wrote after a day of testing; add --bags DIR for the recordings too, which gives a full plant card. Use the result with crane sim up --card OUT/profile.json.
@@ -308,6 +325,7 @@ commands:
   - name: crane field import
     run: crane field import
     summary: Turn a real-robot recording into a run that crane can replay, view and compare with the sim.
+    short: make a boat recording replayable
     level: setup
     details: "Reads a bundle (made with --bags), a rosbag2 dir or an .mcap file into crane.run/1 records: the odometry trajectory, /events and log.txt lines, frame and clock. --frame ID=enu|ned names an odometry frame id that is not a REP 103/105 name."
     params:
@@ -324,6 +342,7 @@ commands:
   - name: crane compare
     run: crane compare
     summary: Compare two sets of runs side by side (e.g. the boat vs the sim).
+    short: compare two sets of runs (boat vs sim)
     level: core
     notes: For boat vs sim, give the bundle with --field and the sim runs after it. With --bounds file, exit 1 means some result is further off than allowed.
     details: "Kinds: variant A/B on one frame and clock; tier gap (--tiers, A the lower tier); field vs sim per astro test (--field BUNDLE RUNS). --bounds file reads config/fidelity/DOMAIN.yaml, --bounds FILE a file of your own, plus the fit's gate (--fit DIR, default fit-<bundle>); 'card' is not yet available. --fidelity CONFIG replays B's goal windows on CONFIG's vehicle. --json: {schema, kind, result}; with --bounds, result holds rows, gate and verdict. Exit 0 pass, 1 FAIL, 2 usage."
@@ -347,6 +366,7 @@ commands:
   - name: crane view
     run: crane view
     summary: Watch runs replay, or try settings live.
+    short: replay runs, or try settings live
     level: core
     notes: Give run folders to replay them together, or --live to drive a light sim with sliders. Promote saves the slider settings as a file crane run can use.
     details: Replays crane.run/1 dirs, fastsim run dirs or .ctraj files overlaid in one frame and clock (--offset and --transform line up runs 2, 3, ...). --live runs a T0/T1 sim in-process; Rerun from t or 0; Promote writes a crane run spec to --promote-dir. --screenshot renders offscreen to a PNG and opens no window.
@@ -369,6 +389,7 @@ commands:
   - name: crane board
     run: crane board
     summary: Browse and replay your runs, courses and reports in a web browser.
+    short: browse runs and reports in a browser
     level: setup
     ros: python3 -m viewer serve
     details: Indexes crane.run/1 records and .ctraj files, course truths and judge reports under ROOTS.
@@ -382,6 +403,7 @@ commands:
   - name: crane bench player
     run: crane bench player
     summary: Measure how much faster than real time the 3-D simulator runs here, with one or several copies at once.
+    short: how fast the 3-D sim runs here
     level: setup
     ros: bin/heavy unity Tools/Bench/sweep_workers.sh 1 2 4
     details: "Runs the Unity player through heavy unity: one worker, or a sweep over worker counts (summary.json per count). Player settings come from env (CRANE_PLAYER, CRANE_DURATION, CRANE_SCENE, ...)."
@@ -394,6 +416,7 @@ commands:
   - name: crane bench fast
     run: crane bench fast
     summary: Measure how many runs per second the light simulators (T0, T1) manage here.
+    short: how fast the light sims run here
     level: setup
     ros: python3 -m bench.fast
     details: "The scalar table B, the batched engine (--engine batched: episodes/s per backend and E, x table B, the time split) or the gate-3 equivalence report (--equivalence). Arguments go to bench.fast unchanged (python3 -m bench.fast --help)."
@@ -407,6 +430,7 @@ commands:
   - name: crane build player
     run: crane build player
     summary: Build the 3-D simulator program (no window) from this checkout, labelled with the code version.
+    short: build the 3-D simulator program
     level: setup
     notes: Needs this project's Unity editor installed, and waits its turn for Unity. --skip-unity only re-labels and packs a build you already have.
     details: "Builds the player through heavy unity and stamps Builds/CRANE-Worker/crane-build-manifest.json (Builds/CRANE-Worker-Windows/ for --target windows) with the source commit; --tarball writes Builds/crane-player-<commit12>-linux-x86_64.tar.zst (windows: -windows-x86_64.zip) and its .sha256. --config release drops the Development flag: no on-screen error console, no player-connection listener; releases ship it."
@@ -425,6 +449,7 @@ commands:
   - name: crane deploy
     run: crane deploy
     summary: Copy this version of crane (and, if you ask, the 3-D simulator) onto another computer you work from, then check it there.
+    short: copy crane to another computer
     level: setup
     ros: ssh HOST 'cd ~/crane_ml && git fetch ssh://THISHOST/REPO main && git merge --ff-only FETCH_HEAD'
     notes: "Try --dry-run first; it changes nothing there. Robot computers are refused: robot code goes through `astro hot`."
@@ -447,6 +472,7 @@ commands:
   - name: crane update
     run: crane update
     summary: Get the latest crane and 3-D simulator on this computer.
+    short: get the latest crane and 3-D sim
     level: setup
     ros: git fetch && git merge --ff-only @{u}; curl -LO RELEASE/ASSET; sha256sum -c
     notes: The previous simulator is kept, so a bad update can be rolled back. It refuses when the disk is too full, before downloading anything.
@@ -468,6 +494,7 @@ commands:
   - name: crane doctor
     run: crane doctor
     summary: Check this computer can run the simulator; prints what to run next.
+    short: can this computer run the sim?
     level: core
     notes: Safe to run any time; it changes nothing. Things marked missing are optional extras; only FAIL needs fixing.
     details: "Checks python, the extras, the T2 player and its flags, heavy, the team stacks and the GPU. Exit 1 only when the core (python >= 3.10, numpy, pyyaml) is broken. --json: {schema, ok, checks[{name, state, detail}], next[]}."
@@ -480,6 +507,7 @@ commands:
   - name: crane setup
     run: crane setup
     summary: "Install crane on this computer step by step: it looks at the machine, suggests what to install, then does it."
+    short: install crane step by step
     level: setup
     ros: ./install.sh --yes --components core,fast; crane update --player-only
     notes: Answer the questions, or add --yes to take the suggestions. It never touches a team's own images or workspaces.
