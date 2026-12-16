@@ -305,6 +305,9 @@ def docker_args(t2, run, d, port, img, nav=None):
     if ros.get('user'):
         a += ['--user', config.subst(ros['user'], **values)]
     a += ['-e', f'ROS_DOMAIN_ID={d}']
+    if config.instance():                        # the stack's shell (astro env) derives the domain from these:
+        n = config.instance()                    # without them a parallel world's stack joins instance 0's domain
+        a += ['-e', f'CRANE_SIM_INSTANCE={n}', '-e', f'ASTRO_SIM_INSTANCE={n}']
     for e in config.container_env(t2):           # loopback discovery, the sim robot's name; the stack's env may override
         a += ['-e', e]
     for e in ros.get('env') or []:
