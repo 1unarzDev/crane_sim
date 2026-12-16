@@ -1,6 +1,7 @@
 # crane's own stack: the ROS-TCP endpoint the player talks to (T2), or the T1 node alone (T1). No robot software
 # runs: bring your own nodes (eval "$(crane sim env)", then ros2 run ...). Any domain; its stacks.bridge may add keys.
-# The image: docker build -t crane-bridge:jazzy docker/bridge (crane sim up says so when it is missing).
+# The image: published with each release and pulled by the installer (crane images pull), else built from
+# docker/bridge; crane sim up fetches it when it is missing.
 about: "crane's own ROS-TCP endpoint; bring your own nodes"
 T2:
   robot: sim
@@ -19,7 +20,8 @@ T2:
     ready_s: 60
     mounts: ['{run}:{run}']
     dirs: []
-  next_up: ['eval "$(crane sim env{instance})"   # then: ros2 topic list (your nodes read the sim topics, drive its command)']
+  next_up: ['eval "$(crane sim env{instance})"   # then: ros2 topic list (your nodes read the sim topics, drive its command)',
+            'rviz2 --ros-args -p use_sim_time:=true   # in that shell: the sim on its own clock']
   next_down: ['crane sim up{instance}']
 T1:
   odom: truth                                     # no EKF here: the node publishes /odom/local and TF itself (--odom sensors for your own)

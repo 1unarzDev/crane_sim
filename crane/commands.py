@@ -364,7 +364,7 @@ COMMANDS = [
     Command(('sim', 'env'), 'Print the lines that point your own ROS tools at the running sim (no astro needed).',
             'crane.wrap:sim', passthrough=True, export=True,
             about='export lines: ROS_DOMAIN_ID, ROS_AUTOMATIC_DISCOVERY_RANGE and the endpoint.',
-            notes='Run eval "$(crane sim env)" in a shell, then ros2 topic list sees the sim. With astro, astro on '
+            notes='Run eval "$(crane sim env)" in a shell, then ros2 topic list sees the sim. With astro, astro use '
                   'sim does the same.',
             params=(_instance(),),
             examples=('crane sim env', 'crane sim env --instance 2'), raw='export ROS_DOMAIN_ID=101'),

@@ -3,13 +3,13 @@
 To run the sim and nothing else, install the release. It needs no clone and no Unity:
 
 ```sh
-curl -fsSL https://github.com/1unarzDev/crane_sim/releases/download/v0.3.5/install.sh | bash -s -- --release --version 0.3.5
+curl -fsSL https://github.com/1unarzDev/crane_sim/releases/download/v0.3.6/install.sh | bash -s -- --release --version 0.3.6
 ```
 
 On Windows (PowerShell):
 
 ```powershell
-$env:CRANE_VERSION='0.3.5'; irm https://github.com/1unarzDev/crane_sim/releases/download/v0.3.5/install.ps1 | iex
+$env:CRANE_VERSION='0.3.6'; irm https://github.com/1unarzDev/crane_sim/releases/download/v0.3.6/install.ps1 | iex
 ```
 
 Change the version in both places for another release; without `--version` (or `CRANE_VERSION`) it takes the
@@ -18,8 +18,10 @@ latest. Linux needs `curl` and `zstd` (`sudo apt install curl zstd`).
 That installs the release wheel (sha256 checked) as a uv tool, the player for this OS, a **CRANE sim** desktop
 entry that opens the sim window, and the install record `~/.local/share/crane/install.json` (kind, version,
 player, components and the tools they found). `crane update` and `crane doctor` read the record; doctor names
-any tool your components need and this machine lacks, with its fix (`config/tools.yaml`). Docker is only needed
-for the ROS side. Cluster-managed installs (`/opt/crane_ml`) are never touched. The commands that need the Unity
+any tool your components need and this machine lacks, with its fix (`config/tools.yaml`). Last it pulls the Docker
+images `crane sim up` needs (`crane images pull`; `--no-images` skips): the bridge, and the team's image when the
+team's checkout (e.g. astro_dock) is already here. Docker is only needed for the ROS side; without it the step
+says so and the install goes on. Rerunning the one-liner on a machine that has crane updates it in place. Cluster-managed installs (`/opt/crane_ml`) are never touched. The commands that need the Unity
 project (`crane build`, `bench`, `deploy`) say so.
 
 ## A checkout and a release on one machine

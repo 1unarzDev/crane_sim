@@ -5,7 +5,7 @@ crane sim list                          # the sims you can start by name (* is t
 crane sim up roboboat-high              # the RoboBoat course in the Unity world, full quality
 crane sim use roboboat-high --display window    # once per machine: a bare `crane sim up` starts it
 crane sim up && crane sim check --wait 120
-astro on sim                            # with astro: use it like the boat; without: eval "$(crane sim env)"
+astro use sim                           # with astro: use it like the boat; without: eval "$(crane sim env)"
 crane sim down
 ```
 
@@ -32,8 +32,10 @@ Four words choose everything:
   the flags. `crane sim show [SIM] [flags]` prints each value with where it came from.
 - **Expert overrides.** `--tier` and `--profile` beat the fidelity's. `--course NAME` (or `--env course:NAME`) picks
   the course version: `crane sim up --list env` lists them.
-- **Stack auto.** The first team stack on the stack path whose checkout is here, else bridge. The bridge image is
-  `docker build -t crane-bridge:jazzy docker/bridge`.
+- **Stack auto.** The first team stack on the stack path whose checkout is here, else bridge.
+- **Images.** The installer and `crane update` pull the images the stacks need (`crane images pull`; `crane images
+  status` lists them): the team stack's, and the bridge image published with each release
+  (`lunarzdev/crane:bridge-vX.Y.Z`, tagged `crane-bridge:jazzy`). `sim up` fetches one that is still missing.
 
 A sim file:
 
@@ -80,7 +82,21 @@ You never set one. The sim's ROS_DOMAIN_ID is astro's sim profile's (101), or `c
 0..101 on Linux. A domain that another robot profile names (blastoise's 42) is always refused, so a shell on the
 boat's robot (`astro crane …` on the operator laptop) cannot put the sim on the boat's network. The ROS side runs
 with `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` (`ros.discovery` changes it), so a sim on a robot's network stays on
-loopback. To connect, use the team's host tooling (e.g. `astro on sim`) or `eval "$(crane sim env)"` (any tool).
+loopback. To connect, use the team's host tooling (e.g. `astro use sim`) or `eval "$(crane sim env)"` (any tool).
+
+### Drive it from rviz (with astro)
+
+```sh
+crane sim up                 # the world and the team stack (sensors, localization, perception, drive, Nav2)
+astro start                  # a shell in the dev container (a second terminal: astro start again)
+astro use sim                # that shell on the sim's domain and clock
+astro up                     # shows what crane started; nothing to start by hand
+rviz2                        # the boat, its plan and the costmap; 2D Goal Pose sends Nav2 a goal
+astro move 0.5               # or any command: forward at 0.5 m/s for 3 s
+```
+
+`crane sim status` prints the same next steps. Without astro, `eval "$(crane sim env)"` then `ros2 ...` or
+`rviz2 --ros-args -p use_sim_time:=true` reach the sim the same way.
 
 ### Running twice, people and scripts
 
@@ -131,7 +147,7 @@ crane sim up --headless --seed 3 --current 0   # still water, for characterizati
 crane sim up --card characterized --env course:roboboat_2026 --profile interactive-high
 ```
 
-1. The ROS side starts in its container (`ros.container`, today `sim_up_ros`) on the domain's dev image, host
+1. The ROS side starts in its container (`ros.container`: `sim_up_ros` for a team stack, `crane_sim_ros` for the bridge) on its image, host
    network and IPC, with the endpoint on port `port_base + ROS_DOMAIN_ID`. up waits up to `ros.endpoint_s`
    (60 s) for it.
 2. The player starts through `heavy unity` in its own process group: in a window (`--window`), or under
@@ -181,7 +197,7 @@ sim_up status
   course:    ready (seed 3, truth /home/me/.cache/sim_up/course_truth.json)
   current:   0.15 m/s toward 270 deg (the scene default)
   logs:      ~/.cache/sim_up/player.log  ~/.cache/sim_up/player-stdout.log  ~/.cache/sim_up/ros.log
-  next:      astro on sim
+  next:      astro start, then astro use sim
              …
 ```
 

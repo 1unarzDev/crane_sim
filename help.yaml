@@ -211,7 +211,7 @@ commands:
     short: point your own ROS tools at the sim
     level: setup
     ros: export ROS_DOMAIN_ID=101
-    notes: Run eval "$(crane sim env)" in a shell, then ros2 topic list sees the sim. With astro, astro on sim does the same.
+    notes: Run eval "$(crane sim env)" in a shell, then ros2 topic list sees the sim. With astro, astro use sim does the same.
     params:
       - {name: "--instance", type: int, default: none, description: "Which parallel world to use, 0 for the default world, 1 and up, or auto for the first free one, e.g. 2: its own ROS_DOMAIN_ID (the usual one minus the number, so it stays in 0..101), port, container and state folder, so several T1 worlds can run side by side (default none: the one world; the environment variable CRANE_SIM_INSTANCE sets it too)."}
     examples:
