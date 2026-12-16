@@ -67,7 +67,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest='command', required=True)
     r = sub.add_parser('rotate')
     r.add_argument('--repository', required=True)
-    r.add_argument('--kind', required=True, choices=('core', 'gpu', 'sim'))
+    r.add_argument('--kind', required=True, choices=('core', 'gpu', 'sim', 'bridge'))
     r.add_argument('--keep', type=int, default=20)
     r.add_argument('--apply', action='store_true')
     args = ap.parse_args(argv)
