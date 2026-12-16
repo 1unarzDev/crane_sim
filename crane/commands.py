@@ -111,6 +111,7 @@ NOUNS = [
     Noun('build', 'Build the simulator program, the docker images or the Python package'),
     Noun('deploy', 'Copy crane (and the simulator) onto another computer you work from'),
     Noun('update', 'Get the latest crane and simulator on this computer'),
+    Noun('images', 'Fetch the Docker images crane sim up needs on this computer'),
     Noun('heavy', 'Take turns on this computer for big jobs (Unity, sims, test suites)'),
     Noun('doctor', 'Check this computer can run the simulator; says what to run next'),
     Noun('setup', 'A guided install of crane on this computer'),
@@ -1249,6 +1250,7 @@ COMMANDS = [
             params=(P('--version', metavar='X.Y.Z', description='Get this release, e.g. 0.3.0 (default the latest).'),
                     P('--player-only', 'bool', description='Only update the simulator.'),
                     P('--no-player', 'bool', description='Only update the code.'),
+                    P('--no-images', 'bool', description='Leave the Docker images (crane images pull) alone.'),
                     P('--tarball', 'path', description='Install this packed simulator file instead of downloading '
                       'one.'),
                     P('--sha256', metavar='HEX', description="--tarball's checksum (default read from its .sha256 "
@@ -1259,6 +1261,20 @@ COMMANDS = [
                     _json()),
             examples=('crane update', 'crane update --dry-run', 'crane update --version 0.3.0 --player-only'),
             raw='git fetch && git merge --ff-only @{u}; curl -LO RELEASE/ASSET; sha256sum -c'),
+    Command(('images', 'status'), 'List the Docker images crane sim up needs on this computer, and which are missing.',
+            'crane.wrap:images', passthrough=True, export=True,
+            about='one line per image (ok or missing) and the stack it serves, then next:.',
+            notes='Only looks. crane images pull fetches the missing ones (the installer and crane update run it).',
+            params=(P('--domain', metavar='NAME', description='The domain whose stacks to look at (default boat).'),),
+            examples=('crane images status',), raw='docker image inspect IMAGE'),
+    Command(('images', 'pull'), 'Fetch the Docker images crane sim up needs on this computer (the installer and '
+            'crane update run it).', 'crane.wrap:images_pull', passthrough=True, export=True,
+            about='one line per image (ok, pulled, built or failed) and the stack it serves.',
+            notes="The team stack's image when its checkout is here, and crane's own bridge image (the release's "
+                  'published copy, else built here). Never uses sudo.',
+            params=(P('--domain', metavar='NAME', description='The domain whose stacks to look at (default boat).'),
+                    P('--dry-run', 'bool', description='Show the docker commands; run nothing.')),
+            examples=('crane images pull', 'crane images pull --dry-run'), raw='docker pull IMAGE'),
     Command(('heavy',), 'Run a big job (Unity, a sim, a test suite) only when this computer has room, so jobs take '
             'turns instead of freezing it.', 'crane.wrap:heavy', passthrough=True,
             about="the job's own output, once it gets its turn.",

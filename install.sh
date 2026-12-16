@@ -4,12 +4,13 @@
 #   ./install.sh                     # on a terminal: core and the wizard's extra, then `crane setup` asks the rest
 #   ./install.sh [--yes] [--dir D] [--components core,fast,gpu,view,field,data,setup,player] [--domains boat,...]
 #                [--no-clone] [--dry-run]
-#   ./install.sh --release [--version V] [--switch] [--adopt | --bin DIR] [--no-desktop] [--no-gpu-driver] [--yes] [--dry-run]
+#   ./install.sh --release [--version V] [--switch] [--adopt | --bin DIR] [--no-desktop] [--no-gpu-driver] [--no-images] [--yes] [--dry-run]
 #   curl -fsSL https://github.com/1unarzDev/crane_sim/releases/download/vX.Y.Z/install.sh | bash -s -- --release --version X.Y.Z --yes
 #
 # --release installs what a member needs and nothing else: the release wheel (sha256 checked) as a uv tool, the
 # release player (crane update --player-only), a desktop entry that opens the sim window, and the install record
-# (~/.local/share/crane/install.json). No clone, no Unity, no dev extras.
+# (~/.local/share/crane/install.json), and the Docker images crane sim up needs (crane images pull). No clone, no
+# Unity, no dev extras.
 #
 # A checkout and a release live side by side. The release goes into ~/.local/share/crane/bin; `crane` is the
 # link ~/.local/bin/crane (--bin DIR: DIR/crane), and only an explicit step moves it: installing a checkout (this
@@ -33,7 +34,7 @@ set -euo pipefail
 main() {
 
 yes=0 dir='' components=core domains='' clone=1 dry=0 given=0 player=0
-release=0 version='' adopt=0 bindir='' desktop=1 switch=0 gpudrv=1
+release=0 version='' adopt=0 bindir='' desktop=1 images=1 switch=0 gpudrv=1
 here=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)
 [ -f "$here/pyproject.toml" ] || [ -f "$here/config/release.yaml" ] || here=''   # piped: no checkout
 # Where crane is published: CRANE_REPO_URL, else config/release.yaml beside this script (a checkout), else crane_sim
@@ -65,6 +66,7 @@ while [ $# -gt 0 ]; do
     --switch) switch=1; shift ;;
     --bin) bindir=$2; shift 2 ;;
     --no-desktop) desktop=0; shift ;;
+    --no-images) images=0; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown option $1 (install.sh --help)" ;;
   esac
@@ -143,6 +145,7 @@ if [ "$release" = 1 ]; then
   if [ -n "$version" ]; then url="$base/download/v$version"; else url="$base/latest/download"; fi
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
   say "plan: the release wheel from $url, uv tool crane in $relbin$([ "$take" = 1 ] && echo " (crane: $link)"), the player, the install record"
+  [ "$images" = 1 ] && say "plan: the Docker images crane sim up needs (crane images pull; --no-images skips)"
   [ "$desktop" = 1 ] && [ "$(uname -s)" = Linux ] && say "plan: a desktop entry (CRANE sim) that opens the sim window"
   if [ "$yes" = 0 ] && [ "$dry" = 0 ] && [ -r /dev/tty ] && [ -t 1 ]; then
     read -r -p "install: go ahead? [Y/n] " answer </dev/tty || answer=n
@@ -167,6 +170,8 @@ if [ "$release" = 1 ]; then
   py=$(py_of "$crane")
   gpu_driver "$py"
   run "$crane" update --player-only ${version:+--version "$version"}
+  # the Docker images crane sim up needs (the bridge, and the team stack's when its checkout is here)
+  if [ "$images" = 1 ]; then run "$crane" images pull || say "an image did not pull: crane images pull (again); crane doctor shows it"; fi
   if [ "$take" = 1 ]; then
     run mkdir -p "$bindir"
     run ln -sfn "$crane" "$link"

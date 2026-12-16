@@ -702,17 +702,18 @@ def remember(run, o):
         place.write(run, o.recipe, place.caller())
 
 
-def need_image(t2, img):
-    """The stack's image is on this machine, else one line naming how to get it (build or pull)."""
-    try:
-        out = subprocess.run(['docker', 'image', 'inspect', img], capture_output=True, timeout=30)
-    except (OSError, subprocess.TimeoutExpired):
-        return
-    if out.returncode == 0:
+def need_image(t2, img, say=None):
+    """The stack's image is on this machine: fetched now when it is not (crane/images.py: a pull, or crane's own
+    bridge built from its dir), else one line naming how to get it."""
+    from crane import images
+    if images.present(img):
         return
     build = ((t2.get('ros') or {}).get('image') or {}).get('build')
-    fix = f'docker build -t {img} {paths.ROOT / build}' if build else f'docker pull {img}'
-    raise SimError(f'no image {img} on this machine: {fix}')
+    say = say or (lambda m: _say(m, sys.stderr))
+    say(f'{img} is not on this machine yet; getting it once (crane images pull does this ahead of time)')
+    if images.fetch(img, build, say=say, stream=sys.stderr) == 'failed':
+        fix = f'docker build -t {img} {paths.ROOT / build}' if build else f'docker pull {img}'
+        raise SimError(f'no image {img} on this machine: {fix}')
 
 
 def up_t1(cfg, sec, run, o, current):

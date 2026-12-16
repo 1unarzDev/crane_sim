@@ -152,7 +152,7 @@ def _bridge_image():
     except (OSError, subprocess.TimeoutExpired):
         found = False
     return ('ok', f'{img} (crane sim --stack bridge)') if found else \
-        ('off', f'{img} not built: docker build -t {img} {paths.ROOT / (spec.get("build") or "docker/bridge")}')
+        ('off', f'{img} not here yet: crane images pull')
 
 
 def _machine_sim():

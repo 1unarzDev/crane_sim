@@ -1708,6 +1708,7 @@ The previous simulator is kept, so a bad update can be rolled back. It refuses w
 | `--version` | str | Get this release, e.g. 0.3.0 (default the latest). |
 | `--player-only` | bool | Only update the simulator. |
 | `--no-player` | bool | Only update the code. |
+| `--no-images` | bool | Leave the Docker images (crane images pull) alone. |
 | `--tarball` | path | Install this packed simulator file instead of downloading one. |
 | `--sha256` | str | --tarball's checksum (default read from its .sha256 file). |
 | `--store` | path | Where simulators are kept (default ~/.local/share/crane/player). |
@@ -1717,6 +1718,48 @@ The previous simulator is kept, so a bad update can be rolled back. It refuses w
 raw: `git fetch && git merge --ff-only @{u}; curl -LO RELEASE/ASSET; sha256sum -c`; --json: `crane.update/1`
 
 Details: Updates this checkout (git fetch + ff-only) or this install (the release wheel), then the T2 player from the release into the player store (sha256 checked, current + prev kept). The release is release.json of the latest GitHub Release, or of v<VERSION> (CRANE_RELEASES overrides the base URL or names a local dir laid out the same way). A checkout with no release yet still fast-forwards. Refuses (exit 2) when the store's disk has less free space than the player (tarball and unpacked) plus 1 GB. Exit 1 when a file fails its sha256 check. --tarball installs a local player tarball (crane deploy runs it on the host).
+
+## images
+
+Fetch the Docker images crane sim up needs on this computer.
+
+### crane images status
+
+```sh
+crane images status
+```
+
+List the Docker images crane sim up needs on this computer, and which are missing.
+
+What you'll see: one line per image (ok or missing) and the stack it serves, then next:.
+
+Only looks. crane images pull fetches the missing ones (the installer and crane update run it).
+
+| Param | Type | Description |
+|---|---|---|
+| `--domain` | str | The domain whose stacks to look at (default boat). |
+
+raw: `docker image inspect IMAGE`
+
+### crane images pull
+
+```sh
+crane images pull
+crane images pull --dry-run
+```
+
+Fetch the Docker images crane sim up needs on this computer (the installer and crane update run it).
+
+What you'll see: one line per image (ok, pulled, built or failed) and the stack it serves.
+
+The team stack's image when its checkout is here, and crane's own bridge image (the release's published copy, else built here). Never uses sudo.
+
+| Param | Type | Description |
+|---|---|---|
+| `--domain` | str | The domain whose stacks to look at (default boat). |
+| `--dry-run` | bool | Show the docker commands; run nothing. |
+
+raw: `docker pull IMAGE`
 
 ## heavy
 

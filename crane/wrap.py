@@ -34,6 +34,16 @@ def sim(rest):
     return world.main(rest)
 
 
+def images(rest):
+    from crane import images as mod
+    return mod.main(rest)
+
+
+def images_pull(rest):
+    from crane import images as mod
+    return mod.main(rest)
+
+
 def heavy(rest):
     return execute([paths.HEAVY, *rest])
 

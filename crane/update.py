@@ -469,6 +469,17 @@ def main(args):
                                     'release')
                 finally:
                     tarball.unlink(missing_ok=True)
+    # 3. the Docker images crane sim up needs (crane/images.py); a failed pull is a row, never a failed update
+    if args.player_only or getattr(args, 'no_images', False):
+        pass
+    elif out.json or out.dry_run:
+        rows.append(('images', 'later', 'crane images pull'))
+    else:
+        from crane import images
+        out.line('images: the Docker images crane sim up needs (docker shows the progress)')
+        code = images.pull(say=out.line)
+        rows.append(('images', 'ok' if code == 0 else 'warn',
+                     'crane images status (the list)' if code == 0 else 'a pull failed: crane images pull (again)'))
     doc.update(ok=True, steps=[{'part': a, 'step': b, 'detail': c} for a, b, c in rows], player_store=state)
     if not out.dry_run:
         _refresh_record(store)
