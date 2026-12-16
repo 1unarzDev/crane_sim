@@ -32,6 +32,20 @@ namespace Sim.Tests.Performance {
             }
         }
 
+        // Mesa's Intel Vulkan driver draws an R11G11B10 color buffer almost white in the window (and black in
+        // camera captures), so every tier keeps Full's RGBA16F buffer.
+        [Test]
+        public void EveryTierKeepsFullColorBufferFormat() {
+            var full = (HDRenderPipelineAsset)Load("Full").Pipeline;
+            var reference = full.currentPlatformRenderPipelineSettings.colorBufferFormat;
+            Assert.AreEqual(RenderPipelineSettings.ColorBufferFormat.R16G16B16A16, reference);
+            foreach (string name in s_Tiers) {
+                var pipeline = (HDRenderPipelineAsset)Load(name).Pipeline;
+                Assert.AreEqual(reference, pipeline.currentPlatformRenderPipelineSettings.colorBufferFormat,
+                    $"{name} ({pipeline.name})");
+            }
+        }
+
         // A lower tier never costs more: 0 Hz means "scene value", the most expensive choice.
         [Test]
         public void TiersOnlyGetCheaper() {
