@@ -24,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       kinds:
-        description: Images to build (comma list of core, gpu, sim)
+        description: Images to build (comma list of core, gpu, sim, bridge)
         default: core,gpu
         type: string
       tag:
@@ -63,9 +63,9 @@ jobs:
           kinds=${INPUT_KINDS:-core,gpu}
           tag=$INPUT_TAG
           case $GITHUB_REF in refs/tags/v*) tag=${tag:-${GITHUB_REF#refs/tags/}} ;; esac
-          case ",$kinds," in *,sim,*) test -n "$tag" || { echo "::error::sim needs a release tag (inputs.tag)"; exit 2; } ;; esac
-          json=$(printf '%s' "$kinds" | tr ',' '\n' | grep -E '^(core|gpu|sim)$' | jq -R . | jq -sc .)
-          test "$json" != "[]" || { echo "::error::no image among '$kinds' (core, gpu, sim)"; exit 2; }
+          case ",$kinds," in *,sim,*|*,bridge,*) test -n "$tag" || { echo "::error::sim and bridge need a release tag (inputs.tag)"; exit 2; } ;; esac
+          json=$(printf '%s' "$kinds" | tr ',' '\n' | grep -E '^(core|gpu|sim|bridge)$' | jq -R . | jq -sc .)
+          test "$json" != "[]" || { echo "::error::no image among '$kinds' (core, gpu, sim, bridge)"; exit 2; }
           echo "kinds=$json" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "images: $json${tag:+ (release $tag)}"
@@ -126,8 +126,8 @@ jobs:
       - name: Build ${{ matrix.kind }} without publishing
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: Dockerfile.${{ matrix.kind }}
+          context: ${{ matrix.kind == 'bridge' && 'docker/bridge' || '.' }}
+          file: ${{ matrix.kind == 'bridge' && 'docker/bridge/Dockerfile' || format('Dockerfile.{0}', matrix.kind) }}
           platforms: linux/amd64
           push: false
           load: true

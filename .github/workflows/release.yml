@@ -118,6 +118,6 @@ jobs:
     needs: release
     uses: ./.github/workflows/images.yml
     with:
-      kinds: sim
+      kinds: sim,bridge
       tag: ${{ needs.release.outputs.tag }}
     secrets: inherit

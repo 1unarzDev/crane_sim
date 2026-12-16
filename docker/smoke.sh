@@ -1,15 +1,25 @@
 #!/usr/bin/env bash
-# Smoke-test a crane image: docker/smoke.sh KIND IMAGE (KIND core, gpu or sim). Exit 1 on the first failure.
+# Smoke-test a crane image: docker/smoke.sh KIND IMAGE (KIND core, gpu, sim or bridge). Exit 1 on the first failure.
 #
 # Every image: crane importable with its backends, the CLI, compute's boot.sh tools, no ENTRYPOINT, the size limit
 # (compressed, as gzip -1 of docker save). gpu: jax and numba import and compute (on CPU here). sim: the player is
 # installed with its sha256, and boots the scene headless (-nographics) to CRANE_PLANT_APPLIED within 60 s; then
 # the rendering probe (Vulkan) is reported, not required: on a GPU-less runner Unity refuses Mesa's llvmpipe.
 set -euo pipefail
-kind=${1:?KIND (core, gpu, sim)} image=${2:?IMAGE}
-declare -A limit_mb=([core]=300 [gpu]=4000 [sim]=1500)
+kind=${1:?KIND (core, gpu, sim, bridge)} image=${2:?IMAGE}
+declare -A limit_mb=([core]=300 [gpu]=4000 [sim]=1500 [bridge]=600)
 fail() { echo "smoke $kind: $*" >&2; exit 1; }
 inside() { docker run --rm --network none "$image" "$@"; }
+
+# bridge: crane's ROS side (docker/bridge), not a crane image: ROS 2 and the endpoint, nothing else
+if [ "$kind" = bridge ]; then
+  inside bash -c 'ros2 pkg list | grep -qx ros_tcp_endpoint' || fail "no ros_tcp_endpoint in the image"
+  inside bash -c 'ros2 pkg executables ros_tcp_endpoint | grep -q default_server_endpoint' || fail "no default_server_endpoint"
+  mb=$(( $(docker save "$image" | gzip -1 | wc -c) / 1000000 ))
+  echo "$image: ${mb} MB compressed (limit ${limit_mb[$kind]} MB)"
+  test "$mb" -lt "${limit_mb[$kind]}" || fail "${mb} MB is over ${limit_mb[$kind]} MB"
+  echo "smoke $kind: ok"; exit 0
+fi
 
 inside python -c 'import crane_backends.fastsim, fastsim, judge.stats' || fail "crane does not import"
 inside crane --help >/dev/null || fail "crane --help failed"
